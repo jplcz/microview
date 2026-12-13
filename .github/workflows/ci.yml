@@ -1,0 +1,105 @@
+# SPDX-FileCopyrightText: 2026 Jarosław Pelczar
+#
+# SPDX-License-Identifier: BSD-2-Clause
+
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux GCC
+            cxx: g++
+            flags: ""
+          - name: Linux Clang
+            cxx: clang++
+            flags: ""
+          - name: Linux Clang sanitizers
+            cxx: clang++
+            flags: "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
+          # The library built as a shared object, and the tests linked against it.
+          - name: Linux Clang shared
+            cxx: clang++
+            flags: ""
+            cmake_extra: "-DJPLCZ_MICROVIEW_BUILD_SHARED=ON"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the optional backends' libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build pkg-config libncurses-dev libsdl2-dev
+
+      # Every optional backend is required here (ON). reloco, microfmt and structo are fetched from Git.
+      - name: Configure
+        run: >-
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}"
+          -DJPLCZ_MICROVIEW_WITH_NCURSES=ON
+          -DJPLCZ_MICROVIEW_WITH_SDL2=ON
+          ${{ matrix.cmake_extra }}
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --parallel 4
+
+  install:
+    name: Install and consume
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install ninja
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+
+      - name: Install the package
+        run: |
+          cmake -S . -B build -G Ninja -DJPLCZ_MICROVIEW_BUILD_TESTS=OFF -DJPLCZ_MICROVIEW_BUILD_EXAMPLES=OFF \
+            "-DCMAKE_INSTALL_PREFIX=$RUNNER_TEMP/prefix"
+          cmake --install build
+
+      - name: Build a consumer against it
+        run: |
+          mkdir -p "$RUNNER_TEMP/consumer"
+          cat > "$RUNNER_TEMP/consumer/CMakeLists.txt" <<'CMAKE'
+          cmake_minimum_required(VERSION 3.20)
+          project(consumer CXX)
+          find_package(jplcz_microview REQUIRED)
+          add_executable(consumer main.cpp)
+          target_link_libraries(consumer PRIVATE jplcz_microview::microview)
+          CMAKE
+          cat > "$RUNNER_TEMP/consumer/main.cpp" <<'CPP'
+          #include <microview/application.hpp>
+          #include <microview/backends/memory_backend.hpp>
+          int main() {
+            microview::memory_backend m({20, 5});
+            microview::application app(m);
+            return app.start() ? 0 : 1;
+          }
+          CPP
+          cmake -S "$RUNNER_TEMP/consumer" -B "$RUNNER_TEMP/consumer/build" -G Ninja \
+            "-DCMAKE_PREFIX_PATH=$RUNNER_TEMP/prefix"
+          cmake --build "$RUNNER_TEMP/consumer/build"
+          "$RUNNER_TEMP/consumer/build/consumer"

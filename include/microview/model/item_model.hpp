@@ -1,0 +1,318 @@
+// SPDX-FileCopyrightText: 2026 Jarosław Pelczar
+//
+// SPDX-License-Identifier: BSD-2-Clause
+
+#pragma once
+
+/**
+ * @file item_model.hpp
+ * @brief `item_model`, the data side of microview's model/view layer, and `model_listener`, how views follow it.
+ *
+ * A model describes data without saying how it is stored or drawn: how many rows and columns there are under a
+ * parent (`row_count`, `column_count`), how to name a cell (`index`, `parent`), and what each cell holds for each
+ * role (`data`). A flat list or table answers only for the top level; a tree answers again for each node. Values come
+ * back as a `reloco::any`, so a cell may hold text, a number, a flag or any type the application's views know; the
+ * common ones (`string_view`, `reloco::string`, integers, `bool`, `char32_t`, and with `RELOCO_ENABLE_FLOAT`
+ * floating point) are turned into text by `write_value`. A value
+ * that fits the `any`'s inline space (a `string_view`, a number) costs no allocation; anything bigger is allocated
+ * from the model's allocator (`make_value`).
+ *
+ * Text a model hands out as a `string_view` points into the model: it stays valid until the model changes.
+ *
+ * Models announce changes to their `model_listener`s, views and proxies alike, which they keep in an intrusive list
+ * (no allocation; a listener leaves the list when it is destroyed, and is told when the model goes first). Changes
+ * to the shape come in two steps, so listeners can look at the rows before they go and again after: a model calls
+ * `begin_insert_rows` before it adds rows and `end_insert_rows` after, and likewise for removing rows, for columns
+ * and for a whole reset. Changed values need one call, `emit_data_changed`.
+ *
+ * ```cpp
+ * struct planets final : microview::table_model {
+ *   std::size_t rows() const noexcept override { return 8; }
+ *   std::size_t columns() const noexcept override { return 2; }
+ *   result<reloco::any> data(const model_index &i, item_role role) const noexcept override {
+ *     if (role != item_role::display) return reloco::any{};
+ *     return i.column() == 0 ? make_value(names[i.row()]) : make_value(moons[i.row()]);
+ *   }
+ * };
+ * ```
+ */
+
+#include "../object.hpp"
+#include "model_index.hpp"
+
+#include <reloco/allocator.hpp>
+#include <reloco/any.hpp>
+#include <reloco/default_allocator.hpp>
+#include <reloco/fmt.hpp>
+#include <reloco/intrusive_c_list.hpp>
+#include <reloco/optional.hpp>
+#include <reloco/ordering.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <utility>
+
+namespace microview {
+
+namespace detail {
+
+// @p c with ASCII capitals made small, as an int (for comparing text ignoring ASCII case).
+[[nodiscard]] constexpr int ascii_folded(char c) noexcept { return c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c; }
+
+} // namespace detail
+
+/**
+ * @brief What a model tells the views and proxies that follow it; see the file comment. Every hook does nothing by
+ * default. A listener follows one model at a time (`item_model::listen`) and leaves it when destroyed. A hook may
+ * make its own listener leave the model, but not another one.
+ */
+class RELOCO_POINTER MICROVIEW_API model_listener {
+public:
+  model_listener() noexcept = default;
+  model_listener(const model_listener &) = delete;
+  model_listener &operator=(const model_listener &) = delete;
+  model_listener(model_listener &&) = delete;
+  model_listener &operator=(model_listener &&) = delete;
+  virtual ~model_listener();
+
+  /** @brief The model this listener follows; none when it follows none. */
+  [[nodiscard]] reloco::value_ptr<item_model> listened() const noexcept { return model_; }
+
+  /** @brief Values changed in the rectangle of cells from @p first to @p last (same parent). */
+  virtual void data_changed(const model_index &first, const model_index &last) noexcept;
+  /** @brief Header sections @p first to @p last of orientation @p o changed. */
+  virtual void header_changed(orientation o, std::size_t first, std::size_t last) noexcept;
+  /** @brief Rows @p first to @p last are about to be added under @p parent; the model does not have them yet. */
+  virtual void rows_inserting(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  /** @brief Rows @p first to @p last were added under @p parent. */
+  virtual void rows_inserted(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  /** @brief Rows @p first to @p last under @p parent are about to go; they can still be read. */
+  virtual void rows_removing(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  /** @brief Rows @p first to @p last under @p parent went. */
+  virtual void rows_removed(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  /** @brief Columns @p first to @p last are about to be added under @p parent. */
+  virtual void columns_inserting(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  /** @brief Columns @p first to @p last were added under @p parent. */
+  virtual void columns_inserted(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  /** @brief Columns @p first to @p last under @p parent are about to go. */
+  virtual void columns_removing(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  /** @brief Columns @p first to @p last under @p parent went. */
+  virtual void columns_removed(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  /** @brief Everything is about to change: forget what was kept about the rows (keep `item_key`s). */
+  virtual void model_resetting() noexcept;
+  /** @brief Everything changed: read the model again. */
+  virtual void model_reset() noexcept;
+  /** @brief The model is being destroyed; this listener no longer follows it. */
+  virtual void model_gone() noexcept;
+
+private:
+  friend class item_model;
+
+  // The intrusive list's links, in the layout `reloco::c_list` works on.
+  struct RELOCO_POINTER link {
+    // NOLINTNEXTLINE(reloco-no-raw-pointer): c_list hook layout; the list, not the node, owns these links.
+    model_listener *next = nullptr;
+    // NOLINTNEXTLINE(reloco-no-raw-pointer): c_list hook layout (address of the previous node's next link).
+    model_listener **prev = nullptr;
+  };
+
+  link link_{};
+  reloco::value_ptr<item_model> model_{};
+};
+
+/** @brief A data source for microview's item views; see the file comment. */
+class RELOCO_POINTER MICROVIEW_API item_model : public object {
+public:
+  MICROVIEW_ABSTRACT(item_model, object);
+  explicit item_model(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept : alloc_(alloc) {}
+  item_model(const item_model &) = delete;
+  item_model &operator=(const item_model &) = delete;
+  item_model(item_model &&) = delete;
+  item_model &operator=(item_model &&) = delete;
+  virtual ~item_model();
+
+  /** @brief What the model allocates its values and storage from. */
+  [[nodiscard]] reloco::allocator_ref allocator() const noexcept { return alloc_; }
+
+  // ---- shape -----------------------------------------------------------------------------------------------------
+
+  /** @brief The cell at @p row, @p column under @p parent (the top level when invalid); invalid when there is none. */
+  [[nodiscard]] virtual model_index index(std::size_t row, std::size_t column,
+                                          const model_index &parent) const noexcept = 0;
+
+  /** @brief The parent of @p child; invalid for a top-level cell. */
+  [[nodiscard]] virtual model_index parent(const model_index &child) const noexcept = 0;
+
+  /** @brief How many rows @p parent has (the top level when invalid). */
+  [[nodiscard]] virtual std::size_t row_count(const model_index &parent) const noexcept = 0;
+
+  /** @brief How many columns the rows under @p parent have. */
+  [[nodiscard]] virtual std::size_t column_count(const model_index &parent) const noexcept = 0;
+
+  /** @brief Whether @p parent has rows under it, or may have once fetched; by default `row_count(parent) > 0`. */
+  [[nodiscard]] virtual bool has_children(const model_index &parent) const noexcept;
+
+  // ---- content ---------------------------------------------------------------------------------------------------
+
+  /** @brief The value of cell @p index for @p role; an empty `any` when it has none. */
+  [[nodiscard]] virtual result<reloco::any> data(const model_index &index, item_role role) const noexcept = 0;
+
+  /**
+   * @brief Sets the value of cell @p index for @p role, and announces it (`emit_data_changed`). By default nothing
+   * can be set: `error::unsupported_operation`.
+   */
+  [[nodiscard]] virtual result<void> set_data(const model_index &index, reloco::any value, item_role role) noexcept;
+
+  /**
+   * @brief The title of header section @p section of orientation @p o for @p role. By default, for
+   * `item_role::display`, the section's number counted from 1 (a `std::uint64_t`); nothing for other roles.
+   */
+  [[nodiscard]] virtual result<reloco::any> header_data(std::size_t section, orientation o,
+                                                        item_role role) const noexcept;
+
+  /** @brief What cell @p index allows; by default enabled and selectable (nothing for an invalid index). */
+  [[nodiscard]] virtual item_flags flags(const model_index &index) const noexcept;
+
+  // ---- identity --------------------------------------------------------------------------------------------------
+
+  /**
+   * @brief The stable name of @p index's row. By default: its `item_role::key` value when the model has one (a
+   * `std::uint64_t` or `std::int64_t`); else its internal id when not 0; else a hash of its row numbers from the top,
+   * which only survives changes that do not move it.
+   */
+  [[nodiscard]] virtual item_key key(const model_index &index) const noexcept;
+
+  /**
+   * @brief The first-column index of the row named @p k under @p root (the whole model when invalid); invalid
+   * when there is none. By default walks the rows in order, one at a time (no recursion); models that can look keys
+   * up directly should override it.
+   */
+  [[nodiscard]] virtual model_index find(item_key k, const model_index &root) const noexcept;
+
+  // ---- ordering -------------------------------------------------------------------------------------------------
+
+  /**
+   * @brief Orders the rows by @p column, ascending or not, announcing it as a reset (keys stay, so views keep their
+   * current row). By default the model keeps its order: `error::unsupported_operation`. Views call it when the user
+   * sorts by a column; a sort proxy implements it over any model.
+   */
+  [[nodiscard]] virtual result<void> sort(std::size_t column, bool ascending) noexcept;
+
+  // ---- lazy loading ----------------------------------------------------------------------------------------------
+
+  /** @brief Whether @p parent has rows not loaded yet; by default no. */
+  [[nodiscard]] virtual bool can_fetch_more(const model_index &parent) const noexcept;
+
+  /** @brief Loads more rows under @p parent, announcing them as inserted; by default does nothing. */
+  [[nodiscard]] virtual result<void> fetch_more(const model_index &parent) noexcept;
+
+  /**
+   * @brief A hint: a view shows top-level rows [@p first, @p end). Nothing by default; a model that loads lazily may
+   * start loading what those rows need (a tree proxy loads more rows under an open node whose last row shows).
+   */
+  virtual void rows_shown(std::size_t first, std::size_t end) noexcept;
+
+  // ---- helpers ---------------------------------------------------------------------------------------------------
+
+  /**
+   * @brief Writes the value of @p index for @p role as text (`write_value`). False when it has none, it is of a type
+   * `write_value` does not know, or it could not be read.
+   */
+  [[nodiscard]] bool write_text(const model_index &index, const reloco::sink &out, item_role role) const noexcept;
+
+  /** @brief @p value in an `any`, allocated from the model's allocator if it does not fit inline. */
+  template <typename T> [[nodiscard]] result<reloco::any> make_value(T &&value) const noexcept {
+    return reloco::any::try_allocate(alloc_, std::forward<T>(value));
+  }
+
+  /** @brief Makes @p l follow this model (leaving the model it followed). */
+  void listen(model_listener &l) noexcept;
+
+  /** @brief Makes @p l stop following this model (nothing when it does not). */
+  void unlisten(model_listener &l) noexcept;
+
+protected:
+  /** @brief A valid index of this model: @p row, @p column, and the model's own @p id for the node. */
+  [[nodiscard]] model_index make_index(std::size_t row, std::size_t column, std::uintptr_t id = 0) const noexcept {
+    return model_index(row, column, id, this);
+  }
+
+  void begin_insert_rows(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  void end_insert_rows() noexcept;
+  void begin_remove_rows(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  void end_remove_rows() noexcept;
+  void begin_insert_columns(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  void end_insert_columns() noexcept;
+  void begin_remove_columns(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  void end_remove_columns() noexcept;
+  void begin_reset() noexcept;
+  void end_reset() noexcept;
+  void emit_data_changed(const model_index &first, const model_index &last) noexcept;
+  void emit_header_changed(orientation o, std::size_t first, std::size_t last) noexcept;
+
+private:
+  enum class change : std::uint8_t { none, insert_rows, remove_rows, insert_columns, remove_columns, reset };
+
+  void begin(change c, const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  void end(change c) noexcept;
+
+  // Calls @p f with each listener; @p f may make that listener leave.
+  template <typename F> void notify(F &&f) noexcept {
+    for (reloco::value_ptr<model_listener> l = listeners_.front(); l;) {
+      const reloco::value_ptr<model_listener> next = l->link_.next;
+      f(*l);
+      l = next;
+    }
+  }
+
+  reloco::allocator_ref alloc_;
+  reloco::c_list<model_listener, &model_listener::link_> listeners_;
+  change pending_ = change::none;
+  model_index pending_parent_{};
+  std::size_t pending_first_ = 0;
+  std::size_t pending_last_ = 0;
+};
+
+/**
+ * @brief Writes @p value as text when it holds one of the types models commonly hand out: `string_view`,
+ * `reloco::string`, `bool` (`true`/`false`), the integer types and `char32_t`; with `RELOCO_ENABLE_FLOAT` (reloco's
+ * opt-in, see `reloco_config.hpp`) `double` and `float` too. False for an empty `any` or any other type: the views
+ * draw those themselves, or not at all. With the shared library, the library's build decides `RELOCO_ENABLE_FLOAT`.
+ */
+[[nodiscard]] MICROVIEW_API bool write_value(const reloco::any &value, const reloco::sink &out) noexcept;
+
+/**
+ * @brief Orders two values the way a sorted column should: nothing first, then `bool`s (false first), then numbers
+ * (every integer type, and with `RELOCO_ENABLE_FLOAT` floating point, by value), then text (`string_view` or
+ * `reloco::string`, ignoring ASCII case first and then not), then values of any other type, which are all equal.
+ * `char32_t` counts as a number, its code point.
+ */
+[[nodiscard]] MICROVIEW_API reloco::ordering compare_values(const reloco::any &a, const reloco::any &b) noexcept;
+
+/**
+ * @brief @p value as a whole number, when it holds one of the integer types (or `char32_t`) and it fits
+ * `std::int64_t`; none otherwise.
+ */
+[[nodiscard]] MICROVIEW_API reloco::optional<std::int64_t> value_as_integer(const reloco::any &value) noexcept;
+
+/**
+ * @brief A value of the kind @p like holds, read from @p text, for a cell edited as text: an integer of the same type
+ * (`error::invalid_argument` when @p text is not a whole number, `error::out_of_range` when it does not fit), `bool`
+ * (`true`/`false`, `1`/`0`, `yes`/`no`), a `reloco::string` (allocated from @p alloc), and for anything else
+ * (`string_view`, no value) @p text itself as a `string_view`, which is only valid while the caller's text is: a model
+ * keeping it must copy it.
+ */
+[[nodiscard]] MICROVIEW_API result<reloco::any> value_from_text(const reloco::any &like, string_view text,
+                                                                reloco::allocator_ref alloc) noexcept;
+
+/**
+ * @brief Flips @p index's `item_role::checked` value (a `bool`; none counts as false) through `set_data`;
+ * `error::unsupported_operation` when it is not `item_flag::checkable`.
+ */
+[[nodiscard]] MICROVIEW_API result<void> toggle_checked(item_model &model, const model_index &index) noexcept;
+
+} // namespace microview
+
+#if MICROVIEW_SHARED_PROVIDE_DEFINITIONS
+#include "item_model.ipp"
+#endif

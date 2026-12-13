@@ -1,0 +1,751 @@
+// SPDX-FileCopyrightText: 2026 Jarosław Pelczar
+//
+// SPDX-License-Identifier: BSD-2-Clause
+
+#pragma once
+
+#include "terminal.hpp"
+
+#include "../canvas.hpp"
+
+#include <microfmt/microfmt.hpp>
+
+#include <reloco/array.hpp>
+#include <reloco/int_ops.hpp>
+#include <reloco/utf.hpp>
+
+namespace microview {
+
+namespace detail::term {
+
+/** @brief A short reply or key sequence, built through a sink. */
+struct RELOCO_COPYABLE small_text {
+  reloco::array<char, 48> bytes{};
+  std::size_t len{0};
+
+  [[nodiscard]] string_view view() const & noexcept RELOCO_LIFETIMEBOUND { return {bytes.data(), len}; }
+  string_view view() const && = delete;
+  [[nodiscard]] reloco::sink as_sink() & noexcept RELOCO_LIFETIMEBOUND {
+    reloco::sink s;
+    s.ctx = this;
+    s.write_fn = &append;
+    return s;
+  }
+  // NOLINTNEXTLINE(reloco-no-raw-pointer): the sink callback signature: ctx is this buffer, from as_sink().
+  static void append(void *ctx, string_view sv) noexcept {
+    auto &self = *static_cast<small_text *>(ctx);
+    for (std::size_t i = 0; i < sv.size() && self.len < self.bytes.size(); ++i) {
+      self.bytes[self.len++] = sv[i];
+    }
+  }
+};
+
+/** @brief xterm's modifier parameter: 1 + (shift | alt << 1 | ctrl << 2); 1 means none. */
+[[nodiscard]] constexpr int modifier_param(modifiers m) noexcept {
+  int bits = 0;
+  if (has(m, modifiers::shift)) {
+    bits |= 1;
+  }
+  if (has(m, modifiers::alt)) {
+    bits |= 2;
+  }
+  if (has(m, modifiers::ctrl)) {
+    bits |= 4;
+  }
+  return bits + 1;
+}
+
+struct RELOCO_COPYABLE key_code {
+  key k{key::none};
+  int code{0};
+};
+
+// The number in `CSI number ~` of the keys sent that way.
+inline constexpr reloco::array<key_code, 13> tilde_codes{{{key::insert, 2},
+                                                          {key::del, 3},
+                                                          {key::page_up, 5},
+                                                          {key::page_down, 6},
+                                                          {key::f5, 15},
+                                                          {key::f6, 17},
+                                                          {key::f7, 18},
+                                                          {key::f8, 19},
+                                                          {key::f9, 20},
+                                                          {key::f10, 21},
+                                                          {key::f11, 23},
+                                                          {key::f12, 24},
+                                                          {key::menu, 29}}};
+
+// The final letter of the `CSI`/`SS3` sequence of cursor keys, Home, End and F1-F4.
+inline constexpr reloco::array<key_code, 10> letter_codes{{{key::up, 'A'},
+                                                           {key::down, 'B'},
+                                                           {key::right, 'C'},
+                                                           {key::left, 'D'},
+                                                           {key::home, 'H'},
+                                                           {key::end, 'F'},
+                                                           {key::f1, 'P'},
+                                                           {key::f2, 'Q'},
+                                                           {key::f3, 'R'},
+                                                           {key::f4, 'S'}}};
+
+/** @brief The number in `CSI number ~` for @p k, or 0. */
+[[nodiscard]] constexpr int tilde_code(key k) noexcept {
+  for (const key_code &c : tilde_codes) {
+    if (c.k == k) {
+      return c.code;
+    }
+  }
+  return 0;
+}
+
+/** @brief The final letter of @p k's `CSI`/`SS3` sequence (cursor keys, Home, End, F1-F4), or '\0'. */
+[[nodiscard]] constexpr char letter_of(key k) noexcept {
+  for (const key_code &c : letter_codes) {
+    if (c.k == k) {
+      return static_cast<char>(c.code & 0x7F);
+    }
+  }
+  return '\0';
+}
+
+} // namespace detail::term
+
+// ---- terminal_screen --------------------------------------------------------------------------------------------
+
+MICROVIEW_INLINE void terminal_screen::put(point p, const cell &c) noexcept {
+  if (!cells_.contains(p)) {
+    return;
+  }
+  const std::uint8_t old_width = cells_.at(p).width;
+  if (old_width == 0 && c.width != 0 && cells_.contains({p.x - 1, p.y})) {
+    cell &left = cells_.at({p.x - 1, p.y}); // the left half of a wide character loses its right half
+    left = cell{U' ', left.st, 1};
+  } else if (old_width == 2 && cells_.contains({p.x + 1, p.y})) {
+    cell &right = cells_.at({p.x + 1, p.y}); // and the right half its left one
+    right = cell{U' ', right.st, 1};
+  }
+  cells_.at(p) = c;
+}
+
+MICROVIEW_INLINE result<void> terminal_screen::resize(extent s) noexcept {
+  if (s == size()) {
+    return {};
+  }
+  screen_buffer fresh(alloc_);
+  if (const auto r = fresh.resize(s); !r) {
+    return r;
+  }
+  const rect keep = cells_.bounds().intersect(fresh.bounds());
+  for (int y = 0; y < keep.height; ++y) {
+    for (int x = 0; x < keep.width; ++x) {
+      fresh.at({x, y}) = cells_.at({x, y});
+    }
+    if (keep.width > 0 && fresh.at({keep.width - 1, y}).width == 2) { // its right half was cut off
+      fresh.at({keep.width - 1, y}) = cell{U' ', fresh.at({keep.width - 1, y}).st, 1};
+    }
+  }
+  cells_ = std::move(fresh);
+  return {};
+}
+
+namespace detail::term {
+
+[[nodiscard]] constexpr color from_rich_color(const structo::hw::console_rich_color &c) noexcept {
+  switch (c.type) {
+  case structo::hw::console_rich_color::kind::indexed:
+    return color::indexed(static_cast<std::uint8_t>(c.value & 0xFFU));
+  case structo::hw::console_rich_color::kind::rgb:
+    return color::rgb(static_cast<std::uint8_t>((c.value >> 16U) & 0xFFU),
+                      static_cast<std::uint8_t>((c.value >> 8U) & 0xFFU), static_cast<std::uint8_t>(c.value & 0xFFU));
+  case structo::hw::console_rich_color::kind::default_color:
+    break;
+  }
+  return color::terminal_default();
+}
+
+[[nodiscard]] constexpr structo::hw::console_rich_color to_rich_color(color c) noexcept {
+  switch (c.type()) {
+  case color::kind::indexed:
+    return structo::hw::console_rich_color::indexed(static_cast<std::uint8_t>(c.index()));
+  case color::kind::rgb: {
+    const std::uint32_t v = c.rgb_value();
+    return structo::hw::console_rich_color::rgb(static_cast<std::uint8_t>((v >> 16U) & 0xFFU),
+                                                static_cast<std::uint8_t>((v >> 8U) & 0xFFU),
+                                                static_cast<std::uint8_t>(v & 0xFFU));
+  }
+  case color::kind::terminal_default:
+    break;
+  }
+  return structo::hw::console_rich_color::default_color();
+}
+
+struct RELOCO_COPYABLE attr_bit {
+  std::uint16_t structo_bit{};
+  attr microview_attr{};
+};
+inline constexpr reloco::array<attr_bit, 7> attr_bits{{{structo::hw::console_attr::bold, attr::bold},
+                                                       {structo::hw::console_attr::dim, attr::dim},
+                                                       {structo::hw::console_attr::italic, attr::italic},
+                                                       {structo::hw::console_attr::underline, attr::underline},
+                                                       {structo::hw::console_attr::blink, attr::blink},
+                                                       {structo::hw::console_attr::reverse, attr::reverse},
+                                                       {structo::hw::console_attr::strike, attr::strike}}};
+
+} // namespace detail::term
+
+MICROVIEW_INLINE cell terminal_screen::from_rich(const structo::hw::console_rich_cell &c) noexcept {
+  attr a = attr::none;
+  for (const detail::term::attr_bit &b : detail::term::attr_bits) {
+    if ((c.attrs & b.structo_bit) != 0) {
+      a = a | b.microview_attr;
+    }
+  }
+  const char32_t ch = c.width == 0 || reloco::is_unicode_scalar(c.ch) ? c.ch : U'\uFFFD';
+  return cell{c.width == 0 ? U' ' : ch,
+              style{detail::term::from_rich_color(c.fg), detail::term::from_rich_color(c.bg), a},
+              static_cast<std::uint8_t>(c.width > 2 ? 1 : c.width)};
+}
+
+MICROVIEW_INLINE structo::hw::console_rich_cell terminal_screen::to_rich(const cell &c) noexcept {
+  structo::hw::console_rich_cell r;
+  r.ch = c.ch;
+  r.fg = detail::term::to_rich_color(c.st.fg);
+  r.bg = detail::term::to_rich_color(c.st.bg);
+  for (const detail::term::attr_bit &b : detail::term::attr_bits) {
+    if (has(c.st.attrs, b.microview_attr)) {
+      r.attrs = static_cast<std::uint16_t>(r.attrs | b.structo_bit);
+    }
+  }
+  r.width = c.width;
+  return r;
+}
+
+// ---- terminal_view ----------------------------------------------------------------------------------------------
+
+MICROVIEW_INLINE terminal_view::terminal_view(rect bounds, reloco::allocator_ref alloc) noexcept
+    : view(bounds), screen_(alloc), vt_(structo::hw::console_ref(screen_)), alt_(alloc), sb_(alloc) {
+  set_focusable(true);
+  structo::hw::vt100_callbacks cb;
+  cb.ctx = this;
+  cb.bell = &terminal_view::bell_thunk;
+  cb.title = &terminal_view::title_thunk;
+  cb.reply = &terminal_view::reply_thunk;
+  cb.scrolled_off = &terminal_view::scrolled_off_thunk;
+  vt_.set_callbacks(cb);
+  follow_size();
+}
+
+// NOLINTNEXTLINE(reloco-no-raw-pointer): structo's vt100_callbacks signature: ctx is this view.
+MICROVIEW_INLINE void terminal_view::bell_thunk(void *ctx) noexcept {
+  auto &self = *static_cast<terminal_view *>(ctx);
+  if (self.bell_) {
+    self.bell_();
+  }
+}
+
+// NOLINTNEXTLINE(reloco-no-raw-pointer): structo's vt100_callbacks signature: ctx is this view.
+MICROVIEW_INLINE void terminal_view::title_thunk(void *ctx, reloco::string_view text) noexcept {
+  auto &self = *static_cast<terminal_view *>(ctx);
+  if (self.title_) {
+    self.title_(text);
+  }
+}
+
+// NOLINTNEXTLINE(reloco-no-raw-pointer): structo's vt100_callbacks signature: ctx is this view.
+MICROVIEW_INLINE void terminal_view::reply_thunk(void *ctx, reloco::string_view bytes) noexcept {
+  static_cast<terminal_view *>(ctx)->send(bytes);
+}
+
+// NOLINTNEXTLINE(reloco-no-raw-pointer): structo's vt100_callbacks signature: ctx is this view.
+MICROVIEW_INLINE void terminal_view::scrolled_off_thunk(void *ctx, std::size_t row) noexcept {
+  static_cast<terminal_view *>(ctx)->keep_row(row);
+}
+
+MICROVIEW_INLINE void terminal_view::keep_row(std::size_t row) noexcept {
+  ++scrolled_;
+  if (sb_capacity_ == 0 || sb_width_ <= 0) {
+    return;
+  }
+  std::size_t slot = 0;
+  if (sb_count_ < sb_capacity_) {
+    slot = (sb_head_ + sb_count_) % sb_capacity_;
+    ++sb_count_;
+  } else {
+    slot = sb_head_; // full: the oldest row goes
+    sb_head_ = (sb_head_ + 1) % sb_capacity_;
+  }
+  const int y = to_int(row);
+  for (int x = 0; x < sb_width_; ++x) {
+    sb_[slot * to_size(sb_width_) + to_size(x)] = screen_.contains({x, y}) ? screen_.at({x, y}) : cell{};
+  }
+  if (offset_ > 0) {
+    offset_ = offset_ + 1 < sb_count_ ? offset_ + 1 : sb_count_; // a scrolled-back view stays on its rows
+  }
+}
+
+MICROVIEW_INLINE bool terminal_view::set_scrollback(std::size_t lines) noexcept {
+  sb_.clear();
+  sb_capacity_ = 0;
+  sb_count_ = 0;
+  sb_head_ = 0;
+  offset_ = 0;
+  const int width = screen_.size().width;
+  if (lines == 0 || width <= 0) {
+    sb_width_ = width;
+    sb_capacity_ = lines;
+    return true;
+  }
+  if (!sb_.try_resize(lines * to_size(width), cell{})) {
+    return false;
+  }
+  sb_capacity_ = lines;
+  sb_width_ = width;
+  invalidate();
+  return true;
+}
+
+// Keeps the rows kept so far, cut or padded to @p width.
+MICROVIEW_INLINE void terminal_view::rewidth_scrollback(int width) noexcept {
+  if (width == sb_width_ || sb_capacity_ == 0) {
+    sb_width_ = width;
+    return;
+  }
+  reloco::vector<cell> fresh(sb_.get_allocator());
+  if (width <= 0 || !fresh.try_resize(sb_capacity_ * to_size(width), cell{})) {
+    sb_.clear();
+    sb_count_ = 0;
+    sb_head_ = 0;
+    offset_ = 0;
+    sb_width_ = width;
+    return;
+  }
+  for (std::size_t k = 0; k < sb_count_; ++k) { // oldest first, from slot 0
+    const std::size_t from = (sb_head_ + k) % sb_capacity_;
+    for (int x = 0; x < width && x < sb_width_; ++x) {
+      fresh[k * to_size(width) + to_size(x)] = sb_[from * to_size(sb_width_) + to_size(x)];
+    }
+  }
+  sb_ = std::move(fresh);
+  sb_head_ = 0;
+  sb_width_ = width;
+}
+
+MICROVIEW_INLINE cell terminal_view::row_cell(std::uint64_t row, int x) const noexcept {
+  if (x < 0) {
+    return cell{};
+  }
+  if (row >= scrolled_) {
+    const point at{x, reloco::checked_cast<int>(row - scrolled_).unwrap_or(-1)};
+    return screen_.contains(at) ? screen_.at(at) : cell{};
+  }
+  const std::uint64_t back = scrolled_ - row; // 1: the newest row kept
+  if (back > sb_count_ || x >= sb_width_) {
+    return cell{};
+  }
+  const std::size_t k = sb_count_ - reloco::checked_cast<std::size_t>(back).unwrap_or(0);
+  return sb_[((sb_head_ + k) % sb_capacity_) * to_size(sb_width_) + to_size(x)];
+}
+
+MICROVIEW_INLINE cell terminal_view::shown_cell(point p) const noexcept {
+  if (p.y < 0) {
+    return cell{};
+  }
+  return row_cell(scrolled_ - offset_ + to_size(p.y), p.x);
+}
+
+MICROVIEW_INLINE terminal_view::text_pos terminal_view::pos_of(point p) const noexcept {
+  const int y = p.y < 0 ? 0 : (p.y >= size().height ? size().height - 1 : p.y);
+  const int x = p.x < 0 ? 0 : (p.x >= size().width ? size().width - 1 : p.x);
+  return {scrolled_ - offset_ + to_size(y > 0 ? y : 0), x > 0 ? x : 0};
+}
+
+MICROVIEW_INLINE bool terminal_view::selected(std::uint64_t row, int x) const noexcept {
+  if (!has_selection_) {
+    return false;
+  }
+  const text_pos first = before(caret_, anchor_) ? caret_ : anchor_;
+  const text_pos last = before(caret_, anchor_) ? anchor_ : caret_;
+  const text_pos p{row, x};
+  return !before(p, first) && !before(last, p);
+}
+
+MICROVIEW_INLINE void terminal_view::scroll_back(int rows) noexcept {
+  std::size_t want = offset_;
+  if (rows >= 0) {
+    want += to_size(rows);
+  } else {
+    const std::size_t down = to_size(-rows);
+    want = down < want ? want - down : 0;
+  }
+  want = want < sb_count_ ? want : sb_count_;
+  if (want != offset_) {
+    offset_ = want;
+    invalidate();
+  }
+}
+
+MICROVIEW_INLINE void terminal_view::select(point from, point to) noexcept {
+  anchor_ = pos_of(from);
+  caret_ = pos_of(to);
+  has_selection_ = true;
+  invalidate();
+}
+
+MICROVIEW_INLINE void terminal_view::write_selection(const reloco::sink &out) const noexcept {
+  if (!has_selection_) {
+    return;
+  }
+  const text_pos first = before(caret_, anchor_) ? caret_ : anchor_;
+  const text_pos last = before(caret_, anchor_) ? anchor_ : caret_;
+  const int width = size().width;
+  for (std::uint64_t row = first.row; row <= last.row; ++row) {
+    const int from = row == first.row ? first.col : 0;
+    const int to = row == last.row ? last.col : width - 1;
+    int spaces = 0; // trailing ones are left out
+    for (int x = from; x <= to; ++x) {
+      const cell c = row_cell(row, x);
+      if (c.width == 0) {
+        continue;
+      }
+      if (c.ch == U' ' || c.ch == 0) {
+        ++spaces;
+        continue;
+      }
+      for (; spaces > 0; --spaces) {
+        out.put(' ');
+      }
+      const reloco::utf8_encoded e = reloco::encode_utf8(c.ch);
+      out.write(e.view());
+    }
+    if (row != last.row) {
+      out.put('\n');
+    }
+  }
+}
+
+MICROVIEW_INLINE void terminal_view::copy_selection() noexcept {
+  const reloco::value_ptr<view_host> h = host();
+  if (!h || !has_selection_) {
+    return;
+  }
+  reloco::vector<char> text(sb_.get_allocator());
+  reloco::sink into;
+  into.ctx = &text;
+  into.write_fn = [](void *ctx, string_view sv) noexcept {
+    auto &out = *static_cast<reloco::vector<char> *>(ctx);
+    if (out.try_reserve(out.size() + sv.size())) {
+      for (const char ch : sv) {
+        (void)out.try_push_back(ch);
+      }
+    }
+  };
+  write_selection(into);
+  h->copy_to_clipboard(text.empty() ? string_view() : string_view(text.data(), text.size()));
+}
+
+// The wheel scrolls back, the left button selects: while the program has not asked for the mouse, or with Shift.
+MICROVIEW_INLINE bool terminal_view::handle_local_mouse(event &e) noexcept {
+  if (e.button == mouse_button::wheel_up || e.button == mouse_button::wheel_down) {
+    scroll_back(e.button == mouse_button::wheel_up ? 3 : -3);
+    return true;
+  }
+  if (e.button == mouse_button::left && e.action == mouse_action::press) {
+    selecting_ = true;
+    clear_selection();
+    anchor_ = pos_of(e.pos);
+    caret_ = anchor_;
+    return true;
+  }
+  if (selecting_ && e.action == mouse_action::move) {
+    const text_pos p = pos_of(e.pos);
+    if (has_selection_ || p.row != anchor_.row || p.col != anchor_.col) {
+      caret_ = p;
+      has_selection_ = true;
+      invalidate();
+    }
+    return true;
+  }
+  if (selecting_ && e.action == mouse_action::release) {
+    selecting_ = false;
+    copy_selection();
+    return true;
+  }
+  return false;
+}
+
+MICROVIEW_INLINE void terminal_view::write(string_view bytes) noexcept {
+  follow_size();
+  vt_.feed(bytes);
+  invalidate();
+}
+
+MICROVIEW_INLINE void terminal_view::follow_size() noexcept {
+  const extent old = screen_.size();
+  if (old == size() || !screen_.resize(size())) {
+    return;
+  }
+  rewidth_scrollback(size().width);
+  // The saved main screen (while the alternate one shows) is laid out again the same way.
+  const std::size_t cells = to_size(size().width) * to_size(size().height);
+  reloco::vector<structo::hw::console_rich_cell> fresh(alt_.get_allocator());
+  if (fresh.try_resize(cells, structo::hw::console_rich_cell{})) {
+    for (int y = 0; y < old.height && y < size().height; ++y) {
+      for (int x = 0; x < old.width && x < size().width; ++x) {
+        const std::size_t from = to_size(y) * to_size(old.width) + to_size(x);
+        if (from < alt_.size()) {
+          fresh[to_size(y) * to_size(size().width) + to_size(x)] = alt_[from];
+        }
+      }
+    }
+    alt_ = std::move(fresh);
+  } else {
+    alt_.clear(); // the alternate screen then only gets reported
+  }
+  vt_.set_alternate_screen_storage(reloco::span<structo::hw::console_rich_cell>(alt_.data(), alt_.size()));
+  structo::hw::console_ref &con = vt_.console();
+  con.set_cursor(con.cursor_x(), con.cursor_y()); // clamped to the new size
+  if (resize_ && old != extent{}) {
+    resize_(size());
+  }
+}
+
+MICROVIEW_INLINE void terminal_view::draw(canvas &c) noexcept {
+  follow_size();
+  const extent s = screen_.size();
+  for (int y = 0; y < s.height; ++y) {
+    const std::uint64_t row = scrolled_ - offset_ + to_size(y);
+    for (int x = 0; x < s.width; ++x) {
+      const cell k = row_cell(row, x);
+      if (k.width == 0) {
+        continue; // the right half of a wide character, drawn with it
+      }
+      style st = k.st;
+      if (st.fg.is_default()) {
+        st.fg = default_style_.fg;
+      }
+      if (st.bg.is_default()) {
+        st.bg = default_style_.bg;
+      }
+      if (selected(row, x)) {
+        const color fg = st.fg;
+        st.fg = st.bg;
+        st.bg = fg;
+      }
+      if (c.put({x, y}, k.ch == 0 ? U' ' : k.ch, st) == 2) {
+        ++x;
+      }
+    }
+  }
+  if (offset_ > 0) { // how far back, in the top right corner
+    detail::term::small_text label;
+    microfmt::format_to(label.as_sink(), " -{} ", offset_);
+    const string_view text = label.view();
+    const style tag{default_style_.bg, default_style_.fg, attr::none};
+    (void)c.text({s.width - to_int(text.size()), 0}, text, tag);
+  }
+}
+
+MICROVIEW_INLINE bool terminal_view::encode_key(const event &e, reloco::sink out) const noexcept {
+  if (e.kind != event_kind::key) {
+    return false;
+  }
+  const bool alt = has(e.mods, modifiers::alt);
+  const bool ctrl = has(e.mods, modifiers::ctrl);
+  if (e.code == key::character) {
+    char32_t cp = e.ch;
+    if (alt) {
+      out.write("\x1b");
+    }
+    if (ctrl) {
+      if (cp >= U'a' && cp <= U'z') {
+        cp = cp - U'a' + 1;
+      } else if (cp >= U'A' && cp <= U'Z') {
+        cp = cp - U'A' + 1;
+      } else if (cp == U' ' || cp == U'@' || cp == U'2') {
+        cp = 0;
+      } else if (cp >= U'[' && cp <= U'_') {
+        cp = cp - U'[' + 0x1B;
+      } else if (cp == U'?') {
+        cp = 0x7F;
+      } else {
+        return alt; // nothing for Ctrl with this one
+      }
+    }
+    const reloco::utf8_encoded u = reloco::encode_utf8(cp);
+    out.write(cp == 0 ? string_view("\0", 1) : u.view());
+    return true;
+  }
+  const int mod = detail::term::modifier_param(e.mods);
+  if (e.code == key::enter) {
+    out.write(alt ? "\x1b\r" : "\r");
+    return true;
+  }
+  if (e.code == key::tab) {
+    out.write(alt ? "\x1b\t" : "\t");
+    return true;
+  }
+  if (e.code == key::back_tab) {
+    out.write("\x1b[Z");
+    return true;
+  }
+  if (e.code == key::backspace) {
+    out.write(alt ? "\x1b\x7f" : (ctrl ? "\x08" : "\x7f"));
+    return true;
+  }
+  if (e.code == key::escape) {
+    out.write("\x1b");
+    return true;
+  }
+  if (const char letter = detail::term::letter_of(e.code); letter != '\0') {
+    const bool function_key = letter >= 'P';
+    if (mod > 1) {
+      microfmt::format_to(out, "\x1b[1;{}{}", mod, letter);
+    } else if (function_key || vt_.application_cursor_keys()) {
+      microfmt::format_to(out, "\x1bO{}", letter);
+    } else {
+      microfmt::format_to(out, "\x1b[{}", letter);
+    }
+    return true;
+  }
+  if (const int code = detail::term::tilde_code(e.code); code != 0) {
+    if (mod > 1) {
+      microfmt::format_to(out, "\x1b[{};{}~", code, mod);
+    } else {
+      microfmt::format_to(out, "\x1b[{}~", code);
+    }
+    return true;
+  }
+  return false;
+}
+
+MICROVIEW_INLINE void terminal_view::report_mouse(const event &e) noexcept {
+  // The program asked for reports: press and release always, motion while dragging (1002) or always (1003).
+  int b = 0;
+  switch (e.button) {
+  case mouse_button::left:
+    b = 0;
+    break;
+  case mouse_button::middle:
+    b = 1;
+    break;
+  case mouse_button::right:
+    b = 2;
+    break;
+  case mouse_button::wheel_up:
+    b = 64;
+    break;
+  case mouse_button::wheel_down:
+    b = 65;
+    break;
+  case mouse_button::none:
+    b = 3;
+    break;
+  }
+  using structo::hw::vt100_mouse_tracking;
+  const vt100_mouse_tracking tracking = vt_.mouse_tracking();
+  const bool x10 = tracking == vt100_mouse_tracking::x10; // presses only, no modifiers
+  if (x10 && e.action != mouse_action::press) {
+    return;
+  }
+  if (e.action == mouse_action::move) {
+    if (tracking == vt100_mouse_tracking::normal ||
+        (tracking == vt100_mouse_tracking::button && e.button == mouse_button::none)) {
+      return;
+    }
+    b += 32;
+  }
+  if (!x10 && has(e.mods, modifiers::shift)) {
+    b += 4;
+  }
+  if (!x10 && has(e.mods, modifiers::alt)) {
+    b += 8;
+  }
+  if (!x10 && has(e.mods, modifiers::ctrl)) {
+    b += 16;
+  }
+  detail::term::small_text buf;
+  if (vt_.mouse_sgr()) {
+    microfmt::format_to(buf.as_sink(), "\x1b[<{};{};{}{}", b, e.pos.x + 1, e.pos.y + 1,
+                        e.action == mouse_action::release ? 'm' : 'M');
+  } else {
+    // X10 coordinates: one byte each, offset by 32, so at most 223; a release does not say which button.
+    const int code = e.action == mouse_action::release && b < 64 ? 3 + (b & ~3) : b;
+    const int x = e.pos.x + 33 < 255 ? e.pos.x + 33 : 255;
+    const int y = e.pos.y + 33 < 255 ? e.pos.y + 33 : 255;
+    // NOLINTBEGIN(reloco-narrowing-flow): X10 reports are raw bytes 32-255; char carries their bit pattern.
+    const reloco::array<char, 6> legacy{
+        {'\x1b', '[', 'M', static_cast<char>(code + 32), static_cast<char>(x), static_cast<char>(y)}};
+    // NOLINTEND(reloco-narrowing-flow)
+    detail::term::small_text::append(&buf, string_view(legacy.data(), legacy.size()));
+  }
+  send(buf.view());
+}
+
+MICROVIEW_INLINE void terminal_view::handle_event(event &e) noexcept {
+  if (passthrough_ && passthrough_(e)) {
+    return;
+  }
+  if (e.kind == event_kind::mouse) {
+    const bool program_has_mouse = vt_.mouse_tracking() != structo::hw::vt100_mouse_tracking::off;
+    if ((!program_has_mouse || has(e.mods, modifiers::shift) || selecting_) && handle_local_mouse(e)) {
+      e.clear();
+    } else if (program_has_mouse && rect::at({}, size()).contains(e.pos)) {
+      report_mouse(e);
+      e.clear();
+    }
+    return;
+  }
+  if (has_selection_ &&
+      (e.is_char(U'c', modifiers::ctrl | modifiers::shift) || e.is_char(U'C', modifiers::ctrl | modifiers::shift))) {
+    copy_selection();
+    e.clear();
+    return;
+  }
+  if (sb_capacity_ > 0 && e.kind == event_kind::key && e.mods == modifiers::shift) {
+    const int page = size().height > 1 ? size().height - 1 : 1;
+    if (e.code == key::page_up || e.code == key::page_down || e.code == key::home || e.code == key::end) {
+      scroll_back(e.code == key::page_up     ? page
+                  : e.code == key::page_down ? -page
+                  : e.code == key::home      ? to_int(sb_count_)
+                                             : -to_int(sb_count_));
+      e.clear();
+      return;
+    }
+  }
+  if (e.is_command(commands::paste)) {
+    const reloco::value_ptr<view_host> h = host();
+    if (h) {
+      const string_view text = h->clipboard();
+      if (vt_.bracketed_paste()) {
+        send("\x1b[200~");
+      }
+      send(text);
+      if (vt_.bracketed_paste()) {
+        send("\x1b[201~");
+      }
+    }
+    e.clear();
+    return;
+  }
+  if (e.kind != event_kind::key) {
+    return;
+  }
+  detail::term::small_text buf;
+  if (encode_key(e, buf.as_sink())) {
+    scroll_back(-to_int(offset_)); // typing goes back to the live screen
+    send(buf.view());
+    e.clear();
+  }
+}
+
+MICROVIEW_INLINE reloco::optional<point> terminal_view::cursor() const noexcept {
+  if (!screen_.cursor_visible || !focused() || !screen_.contains(screen_.cursor)) {
+    return reloco::nullopt;
+  }
+  return screen_.cursor;
+}
+
+MICROVIEW_INLINE terminal_view::~terminal_view() = default;
+
+MICROVIEW_INLINE MICROVIEW_IMPL(terminal_view)
+
+} // namespace microview

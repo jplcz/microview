@@ -1,0 +1,172 @@
+// SPDX-FileCopyrightText: 2026 Jarosław Pelczar
+//
+// SPDX-License-Identifier: BSD-2-Clause
+
+#pragma once
+
+#include "autocomplete.hpp"
+
+namespace microview {
+
+MICROVIEW_INLINE bool completions::add(string_view s) noexcept {
+  if (count_ >= entries_.size() || s.size() > text_.size() - used_) {
+    return false;
+  }
+  for (std::size_t i = 0; i < s.size(); ++i) {
+    text_[used_ + i] = s[i];
+  }
+  entries_[count_++] = string_view(text_.data() + used_, s.size());
+  used_ += s.size();
+  return true;
+}
+
+MICROVIEW_INLINE void detail::completion_caret::draw(canvas &c) noexcept { (void)c; }
+
+MICROVIEW_INLINE reloco::optional<point> detail::completion_caret::cursor() const noexcept {
+  const reloco::value_ptr<const completion_popup> list =
+      owner() ? object_cast<completion_popup>(*owner()) : reloco::value_ptr<const completion_popup>{};
+  const reloco::value_ptr<const input_line> line = list ? list->line() : nullptr;
+  if (!line) {
+    return {};
+  }
+  const reloco::optional<point> at = line->cursor();
+  if (!at.has_value()) {
+    return {};
+  }
+  // The line's cursor, from the list's corner (where this zero-sized view stands).
+  const point screen = line->screen_origin() + *at;
+  const point corner = list->screen_origin();
+  return point{screen.x - corner.x, screen.y - corner.y};
+}
+
+MICROVIEW_INLINE completion_popup::completion_popup(autocomplete &owner) noexcept
+    : popup({}), owner_(&owner), list_({}), bar_({}) {
+  list_.set_scroll_bar(bar_);
+  list_.set_focusable(false); // the caret has the focus, and with it the cursor
+  insert(list_);
+  insert(bar_);
+  insert(caret_);
+  focus(caret_);
+}
+
+MICROVIEW_INLINE reloco::value_ptr<input_line> completion_popup::line() const noexcept { return owner_->line(); }
+
+MICROVIEW_INLINE void completion_popup::configure(reloco::span<const string_view> items, int width, int rows) noexcept {
+  const int count = to_int(items.size());
+  const int h = count < 1 ? 1 : (count < rows ? count : rows);
+  const bool scrolls = count > h;
+  set_bounds({bounds().x, bounds().y, width, h});
+  list_.set_bounds({0, 0, scrolls ? width - 1 : width, h});
+  bar_.set_bounds({width - 1, 0, 1, h});
+  bar_.set_visible(scrolls);
+  list_.set_items(items);
+  list_.set_current(0);
+  invalidate();
+}
+
+MICROVIEW_INLINE void completion_popup::handle_popup_event(event &e) noexcept {
+  if (e.kind == event_kind::mouse) {
+    const bool inside = rect::at({}, size()).contains(e.pos);
+    if (e.action == mouse_action::press && !inside) {
+      finish(0);
+    } else {
+      const bool on_list = list_.bounds().contains(e.pos);
+      handle_event(e);
+      if (e.action == mouse_action::release && on_list) {
+        finish(commands::ok);
+      }
+    }
+    e.clear();
+    return;
+  }
+  if (e.kind != event_kind::key) {
+    return;
+  }
+  if (e.is_key(key::enter) || e.is_key(key::tab)) {
+    finish(commands::ok);
+  } else if (e.is_key(key::escape)) {
+    finish(0);
+  } else if (e.is_key(key::up) || e.is_key(key::down) || e.is_key(key::page_up) || e.is_key(key::page_down)) {
+    list_.handle_event(e);
+  } else if (const reloco::value_ptr<input_line> line = owner_->line()) {
+    line->handle_event(e); // typing goes on in the line, which asks the list to follow
+  }
+  e.clear();
+}
+
+MICROVIEW_INLINE autocomplete::autocomplete(input_line &line, completions &storage) noexcept
+    : line_(&line), list_(&storage) {
+  if (line.completion_) {
+    line.completion_->line_gone();
+  }
+  line.completion_ = this;
+}
+
+MICROVIEW_INLINE autocomplete::~autocomplete() {
+  close();
+  if (line_) {
+    line_->completion_ = nullptr;
+  }
+}
+
+MICROVIEW_INLINE void autocomplete::line_gone() noexcept {
+  close();
+  line_ = nullptr;
+}
+
+MICROVIEW_INLINE bool autocomplete::ask() noexcept {
+  list_->clear();
+  if (line_ && source_) {
+    source_(line_->text(), *list_);
+  }
+  return !list_->empty();
+}
+
+MICROVIEW_INLINE bool autocomplete::open() noexcept {
+  const reloco::value_ptr<view_host> h = line_ ? line_->host() : nullptr;
+  if (!h || !ask()) {
+    close();
+    return false;
+  }
+  popup_.configure(list_->entries(), line_->size().width, rows_);
+  if (popup_.is_open()) {
+    return true;
+  }
+  h->open_popup(popup_, line_->screen_origin() + point{0, 1}, [this](command_id c) noexcept {
+    if (c == commands::ok) {
+      accept(popup_.current());
+    }
+  });
+  return true;
+}
+
+MICROVIEW_INLINE void autocomplete::close() noexcept {
+  if (!popup_.is_open()) {
+    return;
+  }
+  if (const reloco::value_ptr<view_host> h = popup_.host()) {
+    h->close_popup(popup_);
+  }
+}
+
+MICROVIEW_INLINE void autocomplete::text_changed() noexcept {
+  if (!line_) {
+    return;
+  }
+  if (line_->text().size() < min_length_ || (!as_you_type_ && !popup_.is_open())) {
+    close();
+    return;
+  }
+  (void)open(); // closes when nothing completes the text
+}
+
+MICROVIEW_INLINE void autocomplete::accept(std::size_t i) noexcept {
+  const reloco::span<const string_view> found = list_->entries();
+  if (line_ && i < found.size()) {
+    (void)line_->replace_text(found[i]);
+  }
+}
+
+MICROVIEW_INLINE MICROVIEW_IMPL(detail::completion_caret) MICROVIEW_INLINE MICROVIEW_IMPL(completion_popup)
+
+} // namespace microview

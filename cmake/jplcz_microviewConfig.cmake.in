@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: 2026 Jarosław Pelczar
+#
+# SPDX-License-Identifier: BSD-2-Clause
+
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(jplcz_reloco CONFIG)
+find_dependency(jplcz_microfmt CONFIG)
+find_dependency(jplcz_structo CONFIG)
+
+include("${CMAKE_CURRENT_LIST_DIR}/jplcz_microviewTargets.cmake")
+
+# The optional backends, made here from the libraries the consumer's build finds (each is skipped when its library
+# is missing; ask for it with `find_package(jplcz_microview COMPONENTS sdl2)` to make that an error).
+if(NOT TARGET jplcz_microview::ncurses)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(JPLCZ_MICROVIEW_NCURSESW QUIET IMPORTED_TARGET ncursesw)
+    endif()
+    if(TARGET PkgConfig::JPLCZ_MICROVIEW_NCURSESW)
+        add_library(jplcz_microview::ncurses INTERFACE IMPORTED)
+        target_link_libraries(jplcz_microview::ncurses INTERFACE jplcz_microview::microview
+            PkgConfig::JPLCZ_MICROVIEW_NCURSESW)
+    endif()
+endif()
+foreach(_jplcz_microview_sdl SDL2 SDL3)
+    string(TOLOWER ${_jplcz_microview_sdl} _jplcz_microview_lower)
+    if(NOT TARGET jplcz_microview::${_jplcz_microview_lower})
+        find_package(${_jplcz_microview_sdl} CONFIG QUIET)
+        if(TARGET ${_jplcz_microview_sdl}::${_jplcz_microview_sdl})
+            add_library(jplcz_microview::${_jplcz_microview_lower} INTERFACE IMPORTED)
+            target_link_libraries(jplcz_microview::${_jplcz_microview_lower} INTERFACE jplcz_microview::microview
+                ${_jplcz_microview_sdl}::${_jplcz_microview_sdl})
+        endif()
+    endif()
+endforeach()
+foreach(_jplcz_microview_component IN LISTS jplcz_microview_FIND_COMPONENTS)
+    if(NOT TARGET jplcz_microview::${_jplcz_microview_component})
+        if(jplcz_microview_FIND_REQUIRED_${_jplcz_microview_component})
+            set(jplcz_microview_FOUND FALSE)
+            set(jplcz_microview_NOT_FOUND_MESSAGE
+                "jplcz_microview: the ${_jplcz_microview_component} backend's library was not found")
+        endif()
+    endif()
+endforeach()

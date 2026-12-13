@@ -1,0 +1,842 @@
+// SPDX-FileCopyrightText: 2026 Jarosław Pelczar
+//
+// SPDX-License-Identifier: BSD-2-Clause
+
+#pragma once
+
+#include "editor.hpp"
+
+#include <reloco/array.hpp>
+
+namespace microview {
+
+// ---- text and undo --------------------------------------------------------------------------------------------
+
+MICROVIEW_INLINE result<void> editor::set_text(string_view t) noexcept {
+  if (!buffer_.assign(t)) {
+    return reloco::unexpected(buffer_.growable() ? error::allocation_failed : error::out_of_bounds);
+  }
+  pos_ = 0;
+  anchor_ = 0;
+  top_ = 0;
+  left_ = 0;
+  modified_ = false;
+  lines_ = count_lines();
+  history_.clear();
+  changed();
+  return {};
+}
+
+namespace detail {
+
+namespace find {
+
+[[nodiscard]] constexpr char fold(char c, bool match_case) noexcept {
+  constexpr char to_lower = 'a' - 'A';
+  if (match_case || c < 'A' || c > 'Z') {
+    return c;
+  }
+  c += to_lower; // 'A'..'Z' to 'a'..'z'
+  return c;
+}
+
+[[nodiscard]] constexpr bool word_char(char c) noexcept {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' ||
+         (static_cast<unsigned char>(c) & 0x80U) != 0;
+}
+
+[[nodiscard]] inline bool matches_at(string_view text, string_view needle, std::size_t at,
+                                     const find_options &o) noexcept {
+  if (at + needle.size() > text.size()) {
+    return false;
+  }
+  for (std::size_t i = 0; i < needle.size(); ++i) {
+    if (fold(text[at + i], o.match_case) != fold(needle[i], o.match_case)) {
+      return false;
+    }
+  }
+  if (o.whole_words) {
+    const std::size_t end = at + needle.size();
+    if ((at > 0 && word_char(text[at - 1])) || (end < text.size() && word_char(text[end]))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+} // namespace find
+
+MICROVIEW_INLINE reloco::optional<std::size_t> find_text(string_view text, string_view needle, std::size_t from,
+                                                         std::size_t to, const find_options &options) noexcept {
+  if (needle.empty() || needle.size() > text.size()) {
+    return reloco::nullopt;
+  }
+  const std::size_t last = text.size() - needle.size(); // the last start a match can have
+  to = to <= last + 1 ? to : last + 1;
+  if (from >= to) {
+    return reloco::nullopt;
+  }
+  if (options.backwards) {
+    for (std::size_t at = to; at-- > from;) {
+      if (find::matches_at(text, needle, at, options)) {
+        return at;
+      }
+    }
+    return reloco::nullopt;
+  }
+  for (std::size_t at = from; at < to; ++at) {
+    if (find::matches_at(text, needle, at, options)) {
+      return at;
+    }
+  }
+  return reloco::nullopt;
+}
+
+} // namespace detail
+
+MICROVIEW_INLINE bool editor::find_next(string_view needle, const find_options &options) noexcept {
+  const string_view all = text();
+  const std::size_t start = selection_start();
+  const std::size_t end = selection_end();
+  reloco::optional<std::size_t> at{};
+  if (options.backwards) {
+    at = detail::find_text(all, needle, 0, start, options);
+    if (!at.has_value() && options.wrap) {
+      at = detail::find_text(all, needle, start, all.size(), options);
+    }
+  } else {
+    at = detail::find_text(all, needle, end > start ? start + 1 : end, all.size(), options);
+    if (!at.has_value() && options.wrap) {
+      at = detail::find_text(all, needle, 0, end, options);
+    }
+  }
+  if (!at.has_value()) {
+    return false;
+  }
+  select(*at, *at + needle.size());
+  return true;
+}
+
+MICROVIEW_INLINE void editor::start_search(const find_options &options) noexcept {
+  searching_ = true;
+  search_failed_ = false;
+  search_length_ = 0;
+  search_pos_ = pos_;
+  search_anchor_ = anchor_;
+  search_options_ = options;
+  search_options_.backwards = false;
+  invalidate();
+}
+
+MICROVIEW_INLINE void editor::stop_search(bool restore) noexcept {
+  if (!searching_) {
+    return;
+  }
+  searching_ = false;
+  if (restore) {
+    select(search_anchor_, search_pos_);
+  }
+  invalidate();
+}
+
+MICROVIEW_INLINE void editor::search_from(std::size_t from) noexcept {
+  const std::size_t length = search_length_;
+  if (length == 0) {
+    search_failed_ = false;
+    select(search_anchor_, search_pos_);
+    return;
+  }
+  const std::size_t size = buffer_.size();
+  reloco::optional<std::size_t> at = detail::find_text(text(), search_text(), clamp(from), size, search_options_);
+  if (!at.has_value() && search_options_.wrap) {
+    at = detail::find_text(text(), search_text(), 0, clamp(from), search_options_);
+  }
+  search_failed_ = !at.has_value();
+  if (at.has_value()) {
+    select(*at, *at + length);
+  }
+  invalidate();
+}
+
+MICROVIEW_INLINE bool editor::handle_search_key(const event &e) noexcept {
+  const std::size_t from = search_pos_ < search_anchor_ ? search_pos_ : search_anchor_;
+  if (e.code == key::character && (e.mods == modifiers::none || e.mods == modifiers::shift) && e.ch >= 0x20) {
+    const reloco::utf8_encoded enc = reloco::encode_utf8(e.ch);
+    if (search_length_ + enc.view().size() <= search_.size()) {
+      for (const char b : enc.view()) {
+        search_[search_length_++] = b;
+      }
+      search_from(search_failed_ ? from : selection_start());
+    }
+    return true;
+  }
+  if (e.is_key(key::backspace)) {
+    while (search_length_ > 0) { // a whole character: its continuation bytes, then its first
+      const auto b = static_cast<unsigned char>(search_[--search_length_]);
+      if ((b & 0xC0U) != 0x80U) {
+        break;
+      }
+    }
+    search_from(from);
+    return true;
+  }
+  if (e.is_key(key::f3)) {
+    search_from(selection_start() + 1);
+    return true;
+  }
+  if (e.is_key(key::enter) || e.is_key(key::escape)) {
+    stop_search(e.code == key::escape);
+    return true;
+  }
+  stop_search(false);
+  return false;
+}
+
+MICROVIEW_INLINE bool editor::replace_next(string_view needle, string_view replacement,
+                                           const find_options &options) noexcept {
+  const std::size_t start = selection_start();
+  if (selection_end() - start == needle.size() && detail::find::matches_at(text(), needle, start, options)) {
+    if (!replace_selection(replacement, edit_kind::other)) {
+      return false;
+    }
+    const std::size_t from = options.backwards ? start : start + replacement.size(); // past what was put in
+    select(from, from);
+  }
+  return find_next(needle, options);
+}
+
+MICROVIEW_INLINE std::size_t editor::replace_all(string_view needle, string_view replacement,
+                                                 const find_options &options) noexcept {
+  find_options forward = options;
+  forward.backwards = false;
+  std::size_t count = 0;
+  std::size_t from = 0;
+  for (;;) {
+    const reloco::optional<std::size_t> at = detail::find_text(text(), needle, from, text().size(), forward);
+    if (!at.has_value()) {
+      break;
+    }
+    select(*at, *at + needle.size());
+    if (!replace_selection(replacement, edit_kind::other)) {
+      break; // full
+    }
+    ++count;
+    from = *at + replacement.size();
+  }
+  return count;
+}
+
+MICROVIEW_INLINE void editor::select(std::size_t from, std::size_t to) noexcept {
+  anchor_ = clamp(from);
+  pos_ = clamp(to);
+  want_column_ = column_in_row(pos_);
+  history_.seal();
+  changed();
+}
+
+MICROVIEW_INLINE bool editor::replace_selection(string_view s, edit_kind kind) noexcept {
+  if (read_only_) {
+    return false;
+  }
+  const std::size_t from = selection_start();
+  const std::size_t to = selection_end();
+  if (from == to && s.empty()) {
+    return false;
+  }
+  if (!buffer_.reserve(buffer_.size() - (to - from) + s.size())) {
+    return false; // full, or no memory
+  }
+  history_.record(from, text().substr(from, to - from), s, pos_, anchor_, kind);
+  apply_change(from, to - from, s);
+  pos_ = from + s.size();
+  anchor_ = pos_;
+  want_column_ = column_in_row(pos_);
+  modified_ = true;
+  changed();
+  return true;
+}
+
+MICROVIEW_INLINE void editor::apply_change(std::size_t at, std::size_t remove, string_view insert) noexcept {
+  buffer_.erase(at, at + remove);
+  (void)buffer_.insert(at, insert); // undo and redo restore a text that fitted before
+  lines_ = count_lines();
+}
+
+MICROVIEW_INLINE bool editor::undo() noexcept {
+  edit_history::change c;
+  if (read_only_ || !history_.undo(c)) {
+    return false;
+  }
+  apply_change(c.at, c.inserted.size(), c.removed);
+  pos_ = clamp(c.cursor);
+  anchor_ = clamp(c.anchor);
+  want_column_ = column_in_row(pos_);
+  modified_ = true;
+  changed();
+  return true;
+}
+
+MICROVIEW_INLINE bool editor::redo() noexcept {
+  edit_history::change c;
+  if (read_only_ || !history_.redo(c)) {
+    return false;
+  }
+  apply_change(c.at, c.removed.size(), c.inserted);
+  pos_ = clamp(c.at + c.inserted.size());
+  anchor_ = pos_;
+  want_column_ = column_in_row(pos_);
+  modified_ = true;
+  changed();
+  return true;
+}
+
+MICROVIEW_INLINE void editor::set_word_wrap(bool wrap) noexcept {
+  wrap_ = wrap;
+  left_ = 0;
+  top_ = 0;
+  want_column_ = column_in_row(pos_);
+  changed();
+}
+
+// ---- scroll bars ----------------------------------------------------------------------------------------------
+
+MICROVIEW_INLINE void editor::set_scroll_bars(reloco::value_ptr<scroll_bar> horizontal,
+                                              reloco::value_ptr<scroll_bar> vertical) noexcept {
+  unlink_bar(hbar_, horizontal.get());
+  unlink_bar(vbar_, vertical.get());
+  hbar_ = horizontal;
+  vbar_ = vertical;
+  if (hbar_) {
+    hbar_->set_client(this);
+  }
+  if (vbar_) {
+    vbar_->set_client(this);
+  }
+  sync_bars();
+}
+
+MICROVIEW_INLINE void editor::scrolled(scroll_bar &bar) noexcept {
+  if (&bar == vbar_.get()) {
+    top_ = to_size(bar.value());
+  } else if (&bar == hbar_.get()) {
+    left_ = wrapping() ? 0 : bar.value();
+  }
+  invalidate();
+}
+
+MICROVIEW_INLINE void editor::scroll_bar_gone(scroll_bar &bar) noexcept {
+  if (&bar == vbar_.get()) {
+    vbar_ = nullptr;
+  }
+  if (&bar == hbar_.get()) {
+    hbar_ = nullptr;
+  }
+}
+
+MICROVIEW_INLINE void editor::sync_bars() noexcept {
+  const int page = size().height > 1 ? size().height - 1 : 1;
+  if (vbar_) {
+    const std::size_t rows = row_count();
+    const int last = rows > to_size(size().height) ? to_int(rows - to_size(size().height)) : 0;
+    vbar_->set_params(to_int(top_), 0, last, page);
+  }
+  if (hbar_) {
+    hbar_->set_params(left_, 0, wrapping() ? 0 : 255, text_columns() > 1 ? text_columns() - 1 : 1);
+  }
+}
+
+MICROVIEW_INLINE void editor::unlink_bar(reloco::value_ptr<scroll_bar> &current,
+                                         const scroll_bar *replacement) noexcept {
+  if (const reloco::value_ptr<scroll_bar> old = current; old && old.get() != replacement) {
+    current = nullptr;
+    old->set_client(nullptr);
+  }
+}
+
+// ---- drawing --------------------------------------------------------------------------------------------------
+
+MICROVIEW_INLINE int editor::gutter_width() const noexcept {
+  if (!numbers_) {
+    return 0;
+  }
+  int digits = 1;
+  for (std::size_t n = lines_; n >= 10; n /= 10) {
+    ++digits;
+  }
+  return (digits < 2 ? 2 : digits) + 1; // and a space before the text
+}
+
+MICROVIEW_INLINE style editor::highlighted(std::size_t at, const style &base) const noexcept {
+  style s = base;
+  for (std::size_t i = 0; i < highlight_count_; ++i) { // the last mark wins
+    const highlight_span &h = highlights_[i];
+    if (at >= h.from && at < h.to) {
+      s.fg = h.fg.is_default() ? base.fg : h.fg;
+      s.attrs = base.attrs | h.attrs;
+    }
+  }
+  return s;
+}
+
+MICROVIEW_INLINE void editor::draw(canvas &c) noexcept {
+  const theme &t = c.colors();
+  const style &st = focused() ? t.input_focused : t.input;
+  c.fill(c.bounds(), U' ', st);
+  const int gutter = gutter_width();
+  const canvas body = c.sub({gutter, 0, text_columns(), size().height});
+  const style numbers = theme::overlay(st, t.muted);
+  const std::size_t sel_from = selection_start();
+  const std::size_t sel_to = focused() ? selection_end() : sel_from;
+  std::size_t start = start_of_row(top_);
+  std::size_t line = line_of(start);
+  std::size_t highlighted_line = npos;
+  bool line_begins = start == line_start(start);
+  highlight_count_ = 0;
+  for (int y = 0; y < size().height; ++y) {
+    if (gutter > 0 && line_begins) {
+      int digits = 1;
+      for (std::size_t n = line + 1; n >= 10; n /= 10) {
+        ++digits;
+      }
+      (void)c.print({gutter - 1 - digits, y}, numbers, "{}", line + 1); // right-aligned before the space
+    }
+    const std::size_t first = line_start(start);
+    if (highlighter_ && highlighted_line != line) { // once a line, for all its rows
+      highlight_sink sink(reloco::span<highlight_span>(highlights_.data(), highlights_.size()));
+      highlighter_(line, text().substr(first, line_end(first) - first), sink);
+      highlight_count_ = sink.count();
+      highlighted_line = line;
+    }
+    const std::size_t end = row_end(start);
+    std::size_t at = start;
+    int x = -left_;
+    while (at < end && x < body.size().width) {
+      const reloco::utf_decoded d = reloco::decode_utf8(text(), at);
+      const char32_t ch = d.valid ? d.code_point : U'�';
+      const style cs = at >= sel_from && at < sel_to ? t.selection : highlighted(at - first, st);
+      x += x >= 0 ? body.put({x, y}, ch, cs) : char_width(ch);
+      at += d.length > 0 ? d.length : 1;
+    }
+    const bool line_break = end < buffer_.size() && text()[end] == '\n';
+    if (line_break && end >= sel_from && end < sel_to && x >= 0 && x < body.size().width) {
+      (void)body.put({x, y}, U' ', t.selection); // the selected line break
+    }
+    line_begins = line_break;
+    line += line_break ? 1U : 0U;
+    start = next_row(start);
+    if (start == npos) {
+      break;
+    }
+  }
+  if (searching_ && size().height > 0) { // the prompt, over the bottom row
+    const int y = size().height - 1;
+    c.fill({0, y, size().width, 1}, U' ', t.status);
+    const int x = c.text({0, y}, search_failed_ ? "Not found: " : "Search: ", t.status);
+    (void)c.text({x, y}, search_text(), t.status);
+  }
+}
+
+MICROVIEW_INLINE reloco::optional<point> editor::cursor() const noexcept {
+  if (searching_ && size().height > 0) {
+    const int x = text_width(search_failed_ ? "Not found: " : "Search: ") + text_width(search_text());
+    return point{x < size().width ? x : size().width - 1, size().height - 1};
+  }
+  const std::size_t row = row_of(pos_);
+  int x = column_in_row(pos_) - left_;
+  const int columns = text_columns();
+  if (wrapping() && x >= columns) {
+    x = columns - 1; // after the space a row ends on, past the edge
+  }
+  if (row < top_ || row >= top_ + to_size(size().height) || x < 0 || x >= columns) {
+    return {};
+  }
+  return point{x + gutter_width(), to_int(row - top_)};
+}
+
+// ---- input ----------------------------------------------------------------------------------------------------
+
+MICROVIEW_INLINE void editor::handle_event(event &e) noexcept {
+  if (e.kind == event_kind::mouse) {
+    if (searching_ && e.action == mouse_action::press) {
+      stop_search(false);
+    }
+    handle_mouse(e);
+    return;
+  }
+  const reloco::value_ptr<view_host> h = host();
+  const reloco::span<const key_binding> keys =
+      h ? h->edit_key_bindings() : reloco::span<const key_binding>(default_edit_key_bindings);
+  if (const command_id c = detail::edit_command_of(e, keys); c != 0) {
+    if (searching_ && c != commands::find) {
+      stop_search(false);
+    }
+    edit_command(c);
+    e.clear();
+    return;
+  }
+  if (e.kind == event_kind::focus && !e.gained) {
+    stop_search(false);
+  }
+  if (e.kind != event_kind::key) {
+    return;
+  }
+  if (searching_ && handle_search_key(e)) {
+    e.clear();
+    return;
+  }
+  if (handle_movement(e) || handle_edit(e)) {
+    e.clear();
+  }
+}
+
+MICROVIEW_INLINE bool editor::handle_movement(const event &e) noexcept {
+  const bool shift = has(e.mods, modifiers::shift);
+  const bool ctrl = has(e.mods, modifiers::ctrl);
+  const std::size_t page = size().height > 1 ? to_size(size().height - 1) : 1;
+  const std::size_t row = row_of(pos_);
+  const std::size_t rows = row_count();
+  if (e.code == key::left) {
+    move_to(ctrl ? buffer_.word_left(pos_) : buffer_.previous(pos_), shift, true);
+  } else if (e.code == key::right) {
+    move_to(ctrl ? buffer_.word_right(pos_) : buffer_.next(pos_), shift, true);
+  } else if (e.code == key::up) {
+    move_to(offset_in_row(row > 0 ? row - 1 : 0, want_column_), shift, row == 0);
+  } else if (e.code == key::down) {
+    move_to(offset_in_row(row + 1 < rows ? row + 1 : row, want_column_), shift, row + 1 >= rows);
+  } else if (e.code == key::page_up) {
+    top_ = top_ > page ? top_ - page : 0;
+    move_to(offset_in_row(row > page ? row - page : 0, want_column_), shift, false);
+  } else if (e.code == key::page_down) {
+    top_ = top_ + page < rows ? top_ + page : top_;
+    move_to(offset_in_row(row + page < rows ? row + page : rows - 1, want_column_), shift, false);
+  } else if (e.code == key::home) {
+    move_to(ctrl ? 0 : line_start(pos_), shift, true);
+  } else if (e.code == key::end) {
+    move_to(ctrl ? buffer_.size() : line_end(pos_), shift, true);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+MICROVIEW_INLINE bool editor::handle_edit(const event &e) noexcept {
+  if (read_only_) {
+    return false;
+  }
+  if (e.code == key::character && e.mods == modifiers::none && e.ch >= 0x20) {
+    const reloco::utf8_encoded enc = reloco::encode_utf8(e.ch);
+    (void)replace_selection(enc.view(), edit_kind::typing);
+  } else if (e.is_key(key::enter)) {
+    insert_line_break();
+  } else if (e.is_key(key::backspace) || e.is_key(key::del)) {
+    const bool single = selection_start() == selection_end();
+    if (single) {
+      anchor_ = e.code == key::backspace ? buffer_.previous(pos_) : buffer_.next(pos_);
+    }
+    (void)replace_selection({}, single ? edit_kind::deleting : edit_kind::other);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+// Enter: a line break, then the indentation of the line it breaks; one step to undo.
+MICROVIEW_INLINE void editor::insert_line_break() noexcept {
+  const std::size_t start = line_start(selection_start());
+  reloco::array<char, 65> text_in{};
+  text_in[0] = '\n';
+  std::size_t n = 1;
+  while (n < text_in.size() && start + n - 1 < buffer_.size() && text()[start + n - 1] == ' ') {
+    text_in[n] = ' ';
+    ++n;
+  }
+  (void)replace_selection(string_view(text_in.data(), n), edit_kind::other);
+}
+
+MICROVIEW_INLINE void editor::handle_mouse(event &e) noexcept {
+  if (e.button == mouse_button::wheel_up || e.button == mouse_button::wheel_down) {
+    const std::size_t rows = row_count();
+    const std::size_t most = rows > to_size(size().height) ? rows - to_size(size().height) : 0;
+    top_ = e.button == mouse_button::wheel_up ? (top_ > 3 ? top_ - 3 : 0) : (top_ + 3 < most ? top_ + 3 : most);
+    sync_bars();
+    invalidate();
+    e.clear();
+    return;
+  }
+  if (e.button == mouse_button::right && e.action == mouse_action::press) {
+    e.clear();
+    (void)open_context_menu(e.pos);
+    return;
+  }
+  if (e.button != mouse_button::left) {
+    return;
+  }
+  const std::size_t rows = row_count();
+  const std::size_t row = top_ + (e.pos.y > 0 ? to_size(e.pos.y) : 0);
+  const int x = e.pos.x - gutter_width();
+  const std::size_t at = offset_in_row(row < rows ? row : rows - 1, (x > 0 ? x : 0) + left_);
+  if (e.action == mouse_action::press) {
+    move_to(at, has(e.mods, modifiers::shift), true);
+    if (e.clicks == 2) {
+      anchor_ = buffer_.word_left(buffer_.next(pos_));
+      while (pos_ < buffer_.size() && text_buffer::is_word(text()[pos_])) {
+        ++pos_;
+      }
+    } else if (e.clicks >= 3) {
+      anchor_ = line_start(pos_);
+      pos_ = line_end(pos_) < buffer_.size() ? line_end(pos_) + 1 : buffer_.size();
+    }
+    selecting_ = e.clicks == 1;
+    changed();
+  } else if (e.action == mouse_action::move && selecting_) {
+    move_to(at, true, true);
+  } else if (e.action == mouse_action::release) {
+    selecting_ = false;
+  }
+  e.clear();
+}
+
+MICROVIEW_INLINE void editor::edit_command(command_id c) noexcept {
+  const reloco::value_ptr<view_host> h = host();
+  if (c == commands::select_all) {
+    select(0, buffer_.size());
+    return;
+  }
+  if (c == commands::find) {
+    if (searching_) {
+      search_from(selection_start() + 1);
+    } else {
+      start_search();
+    }
+    return;
+  }
+  if (c == commands::undo) {
+    (void)undo();
+    return;
+  }
+  if (c == commands::redo) {
+    (void)redo();
+    return;
+  }
+  if ((c == commands::copy || c == commands::cut) && h && selection_start() != selection_end()) {
+    h->copy_to_clipboard(selected_text());
+  }
+  if (c == commands::cut) {
+    (void)replace_selection({}, edit_kind::other);
+  } else if (c == commands::paste && h) {
+    (void)replace_selection(h->clipboard(), edit_kind::other);
+  }
+}
+
+MICROVIEW_INLINE void editor::move_to(std::size_t at, bool extend, bool new_column) noexcept {
+  pos_ = clamp(at);
+  if (!extend) {
+    anchor_ = pos_;
+  }
+  if (new_column) {
+    want_column_ = column_in_row(pos_);
+  }
+  history_.seal();
+  changed();
+}
+
+// Scrolls the cursor into view, then redraws and moves the bars.
+MICROVIEW_INLINE void editor::changed() noexcept {
+  const std::size_t row = row_of(pos_);
+  const std::size_t shown = size().height > 0 ? to_size(size().height) : 1;
+  if (row < top_) {
+    top_ = row;
+  } else if (row >= top_ + shown) {
+    top_ = row - shown + 1;
+  }
+  if (wrapping()) {
+    left_ = 0;
+  } else {
+    const int x = column_of(pos_);
+    if (x < left_) {
+      left_ = x;
+    } else if (x >= left_ + text_columns()) {
+      left_ = x - text_columns() + 1;
+    }
+  }
+  sync_bars();
+  invalidate();
+}
+
+// ---- lines ----------------------------------------------------------------------------------------------------
+
+MICROVIEW_INLINE std::size_t editor::count_lines() const noexcept {
+  std::size_t n = 1;
+  for (const char ch : text()) {
+    if (ch == '\n') {
+      ++n;
+    }
+  }
+  return n;
+}
+
+MICROVIEW_INLINE std::size_t editor::line_start(std::size_t at) const noexcept {
+  while (at > 0 && text()[at - 1] != '\n') {
+    --at;
+  }
+  return at;
+}
+
+MICROVIEW_INLINE std::size_t editor::line_end(std::size_t at) const noexcept {
+  const std::size_t nl = text().find('\n', at);
+  return nl == string_view::npos ? buffer_.size() : nl;
+}
+
+MICROVIEW_INLINE std::size_t editor::line_of(std::size_t at) const noexcept {
+  std::size_t n = 0;
+  for (std::size_t i = 0; i < at && i < buffer_.size(); ++i) {
+    if (text()[i] == '\n') {
+      ++n;
+    }
+  }
+  return n;
+}
+
+MICROVIEW_INLINE int editor::column_of(std::size_t at) const noexcept {
+  const std::size_t start = line_start(at);
+  return text_width(text().substr(start, at - start));
+}
+
+// ---- rows -----------------------------------------------------------------------------------------------------
+
+// The end of the row starting at @p start: the end of its line, or with word wrap where the row breaks (which is
+// where the next row starts). A row breaks after the last space that fits; a space that does not fit ends the row,
+// unseen; a word wider than the view breaks where it reaches the edge, after at least one character.
+MICROVIEW_INLINE std::size_t editor::row_end(std::size_t start) const noexcept {
+  const std::size_t end = line_end(start);
+  if (!wrapping()) {
+    return end;
+  }
+  const int width = text_columns();
+  std::size_t at = start;
+  std::size_t after_space = npos;
+  int x = 0;
+  while (at < end) {
+    const reloco::utf_decoded d = reloco::decode_utf8(text(), at);
+    const char32_t ch = d.valid ? d.code_point : U'�';
+    const std::size_t n = d.length > 0 ? d.length : 1;
+    const int w = char_width(ch);
+    if (x + w > width) {
+      if (ch == U' ') {
+        return at + n;
+      }
+      if (after_space != npos) {
+        return after_space;
+      }
+      return at > start ? at : at + n;
+    }
+    x += w;
+    at += n;
+    if (ch == U' ') {
+      after_space = at;
+    }
+  }
+  return end;
+}
+
+MICROVIEW_INLINE std::size_t editor::next_row(std::size_t start) const noexcept {
+  const std::size_t end = row_end(start);
+  const std::size_t eol = line_end(start);
+  if (end < eol) {
+    return end;
+  }
+  return eol < buffer_.size() ? eol + 1 : npos;
+}
+
+MICROVIEW_INLINE std::size_t editor::row_start(std::size_t at) const noexcept {
+  std::size_t start = line_start(at);
+  const std::size_t eol = line_end(start);
+  for (;;) {
+    const std::size_t end = row_end(start);
+    if (end >= eol || at < end) {
+      return start; // the line's last row also holds the position at its end
+    }
+    start = end;
+  }
+}
+
+MICROVIEW_INLINE std::size_t editor::row_of(std::size_t at) const noexcept {
+  const std::size_t target = row_start(clamp(at));
+  std::size_t n = 0;
+  for (std::size_t start = 0; start < target;) {
+    start = next_row(start);
+    if (start == npos) {
+      break;
+    }
+    ++n;
+  }
+  return n;
+}
+
+MICROVIEW_INLINE std::size_t editor::start_of_row(std::size_t row) const noexcept {
+  std::size_t start = 0;
+  for (std::size_t n = 0; n < row; ++n) {
+    const std::size_t next = next_row(start);
+    if (next == npos) {
+      break; // past the last row: the last one
+    }
+    start = next;
+  }
+  return start;
+}
+
+MICROVIEW_INLINE std::size_t editor::row_count() const noexcept {
+  std::size_t n = 1;
+  for (std::size_t start = next_row(0); start != npos; start = next_row(start)) {
+    ++n;
+  }
+  return n;
+}
+
+MICROVIEW_INLINE int editor::column_in_row(std::size_t at) const noexcept {
+  const std::size_t start = row_start(at);
+  return text_width(text().substr(start, at - start));
+}
+
+// The byte on @p row at or left of cell @p column. A wrapped row's end is the next row's start, so the cursor stops
+// before its last character.
+MICROVIEW_INLINE std::size_t editor::offset_in_row(std::size_t row, int column) const noexcept {
+  const std::size_t start = start_of_row(row);
+  const std::size_t end = row_end(start);
+  std::size_t at = start;
+  int x = 0;
+  while (at < end) {
+    const reloco::utf_decoded d = reloco::decode_utf8(text(), at);
+    const int w = char_width(d.valid ? d.code_point : U'�');
+    if (x + w > column) {
+      break;
+    }
+    x += w;
+    at += d.length > 0 ? d.length : 1;
+  }
+  if (at == end && end < line_end(start) && at > start) {
+    at = buffer_.previous(at);
+  }
+  return at;
+}
+
+MICROVIEW_INLINE void editor::describe(description &d) noexcept {
+  d.add("editor");
+  d.add("line");
+  d.add_position(cursor_line() + 1, line_count());
+}
+
+MICROVIEW_INLINE editor::~editor() { set_scroll_bars(nullptr, nullptr); }
+
+MICROVIEW_INLINE bool editor::open_context_menu(point local) noexcept {
+  // The menu outlives this call: the command arrives later, from the application's loop.
+  return open_popup_menu(*this, local, detail::edit_menu.as_span(), [this](command_id c) noexcept {
+    if (c != 0) {
+      edit_command(c);
+    }
+  });
+}
+
+MICROVIEW_INLINE MICROVIEW_IMPL(editor)
+
+} // namespace microview
