@@ -35,7 +35,8 @@
 #include "config.hpp"
 #include "geometry.hpp"
 
-#if defined(__has_include)
+// On POSIX (MICROVIEW_HAS_POSIX) with the headers; define MICROVIEW_HAS_PTY to 0 to leave it out.
+#if !defined(MICROVIEW_HAS_PTY) && MICROVIEW_HAS_POSIX && defined(__has_include)
 #if __has_include(<termios.h>) && __has_include(<sys/ioctl.h>) && __has_include(<sys/wait.h>) &&                    \
     __has_include(<unistd.h>) && !defined(_WIN32)
 #define MICROVIEW_HAS_PTY 1

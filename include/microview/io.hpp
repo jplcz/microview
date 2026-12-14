@@ -115,14 +115,16 @@ public:
     return watch(source);
   }
 
+#if RELOCO_IO_HAS_POSIX
   /**
    * @brief Re-reads the screen size whenever @p signals fires: add SIGWINCH to it first. The set must outlive the
-   * driver's run; its wait is cancelled when the application quits.
+   * driver's run; its wait is cancelled when the application quits. POSIX only (reloco has signals there).
    */
   void watch_resize(reloco::io::signal_set<Reactor> &signals RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     signals_ = &signals;
     wait_for_signal();
   }
+#endif
 
   /** @brief Draws what changed, soon, from the reactor: after other callbacks changed views. Any time. */
   void request_redraw() noexcept {
@@ -175,6 +177,7 @@ private:
     }
   }
 
+#if RELOCO_IO_HAS_POSIX
   void wait_for_signal() noexcept {
     if (!signals_) {
       return;
@@ -188,6 +191,7 @@ private:
       wait_for_signal();
     });
   }
+#endif
 
   void finish() noexcept {
     disarm();
@@ -208,14 +212,18 @@ private:
     (void)timers_.cancel();
     (void)ticker_.cancel();
     (void)redraw_.cancel();
+#if RELOCO_IO_HAS_POSIX
     if (signals_ && signals_->busy()) {
       signals_->cancel();
     }
+#endif
   }
 
   reloco::value_ptr<application> app_;
   reloco::value_ptr<Reactor> reactor_;
+#if RELOCO_IO_HAS_POSIX
   reloco::value_ptr<reloco::io::signal_set<Reactor>> signals_{};
+#endif
   typename Reactor::watch input_{};
   typename Reactor::timer escape_{};
   typename Reactor::timer timers_{}; // the application's next view_timer

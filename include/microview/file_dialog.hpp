@@ -23,7 +23,9 @@
  * `directory_listing` does the reading and may be used alone.
  */
 
-#if defined(__has_include)
+// Where <dirent.h> and <sys/stat.h> exist; define MICROVIEW_HAS_FILE_DIALOG to 0 to leave it out (a cross build for
+// a board, whose toolchain has the headers but no file system).
+#if !defined(MICROVIEW_HAS_FILE_DIALOG) && defined(__has_include)
 #if __has_include(<dirent.h>) && __has_include(<sys/stat.h>)
 #define MICROVIEW_HAS_FILE_DIALOG 1
 #endif
@@ -248,9 +250,9 @@ private:
 
 } // namespace microview
 
-#endif // MICROVIEW_HAS_FILE_DIALOG
-
 RELOCO_TYPE_ID_NAME(microview::file_dialog, "microview::file_dialog");
+
+#endif // MICROVIEW_HAS_FILE_DIALOG
 
 #if MICROVIEW_SHARED_PROVIDE_DEFINITIONS
 #include "file_dialog.ipp"

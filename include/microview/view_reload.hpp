@@ -103,7 +103,8 @@ private:
 
 } // namespace microview
 
-#if defined(__has_include)
+// Where the headers exist; define MICROVIEW_HAS_DOCUMENT_FILE to 0 to leave it out.
+#if !defined(MICROVIEW_HAS_DOCUMENT_FILE) && defined(__has_include)
 #if __has_include(<sys/stat.h>) && __has_include(<fcntl.h>) && __has_include(<unistd.h>)
 #define MICROVIEW_HAS_DOCUMENT_FILE 1
 #endif

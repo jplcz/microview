@@ -6,6 +6,8 @@
 
 #include "file_dialog.hpp"
 
+#if MICROVIEW_HAS_FILE_DIALOG
+
 namespace microview {
 
 MICROVIEW_INLINE file_dialog::~file_dialog() = default;
@@ -168,3 +170,5 @@ MICROVIEW_INLINE bool file_dialog::pick_name(string_view name) noexcept {
 MICROVIEW_INLINE MICROVIEW_IMPL(file_dialog)
 
 } // namespace microview
+
+#endif // MICROVIEW_HAS_FILE_DIALOG

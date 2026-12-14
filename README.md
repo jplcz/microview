@@ -220,11 +220,16 @@ one-shot wakeup timer. Build with `-DRELOCO_IO_PLATFORM=structo::io::bare_metal_
 runs on it. A structo keyboard's or UART's interrupt wakes the loop. Devices without interrupts are polled from a
 timer.
 
+[`examples/baremetal_qemu_arm64`](examples/baremetal_qemu_arm64/README.md) does this on QEMU's arm64 `virt` board.
+It runs the widget gallery as a freestanding kernel over the PL011 serial port, with structo's GIC and generic timer
+drivers for the interrupts and the wakeup timer: `./run.sh` shows it in your terminal.
+
 ## Signals
 
 microview never installs a signal handler or changes a signal's action by itself. The POSIX terminal backend reads
 the window size on every poll instead of catching SIGWINCH. For an instant redraw, add SIGWINCH to a
-`reloco::io::signal_set` and pass it to `io_driver::watch_resize`, or call the backend's `refresh_size()` from it.
+`reloco::io::signal_set` and pass it to `io_driver::watch_resize` (POSIX only), or call the backend's
+`refresh_size()` from it.
 (ncurses installs its own handler when its backend opens; a `signal_set` replaces it, and `refresh_size()` then does
 its work.)
 

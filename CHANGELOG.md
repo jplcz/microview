@@ -348,3 +348,12 @@
 - `view_builder::make<T>` fails for a class that declares no type of its own, so `find<T>` and saving can trust
   `type()`.
 - Fixed: a container with an empty `children` array made `view_set::load` read an empty vector's data.
+- `examples/baremetal_qemu_arm64`: the widget gallery as a bare-metal kernel for QEMU's arm64 `virt` board, over the
+  PL011, on structo's `bare_metal_platform` with its GIC and generic timer drivers. The CPU sleeps in WFI between
+  events. `smoke_test.py` boots it on a pseudo-terminal and checks drawing, input latency, idle CPU and power-off.
+- `MICROVIEW_HAS_PTY`, `MICROVIEW_HAS_FILE_DIALOG` and `MICROVIEW_HAS_DOCUMENT_FILE` may be defined to 0 to leave
+  those features out, for a cross build whose toolchain has the POSIX headers but whose target has no OS.
+  `MICROVIEW_HAS_PTY` now also needs `MICROVIEW_HAS_POSIX`.
+- Fixed: `io_driver` used `reloco::io::signal_set` where reloco has none (no POSIX), so `<microview/io.hpp>` did not
+  compile there; `watch_resize` is now POSIX only. `file_dialog`'s type name and out-of-line definitions are now left
+  out with the rest of it, so `<microview/file_dialog.hpp>` compiles where there is no file dialog.
