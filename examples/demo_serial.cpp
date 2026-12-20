@@ -36,9 +36,9 @@ struct serial_line {
   bool raw{false};
 };
 
-// the sink callback signature: ctx is the serial line.
-void write_all(void *ctx, microview::string_view bytes) noexcept {
-  const int fd = static_cast<serial_line *>(ctx)->fd;
+// What the screen writes through (reloco::sink::to).
+void write_all(serial_line &line, microview::string_view bytes) noexcept {
+  const int fd = line.fd;
   std::size_t done = 0;
   while (done < bytes.size()) {
     const microview::string_view rest = bytes.substr(done);
@@ -55,9 +55,9 @@ void write_all(void *ctx, microview::string_view bytes) noexcept {
 }
 
 // Under the reactor only timeout 0 comes here: whatever the line holds, without waiting.
-// the byte_source callback signature: ctx is the serial line.
-microview::result<std::size_t> read_some(void *ctx, reloco::span<char> buf, int timeout_ms) noexcept {
-  const int fd = static_cast<serial_line *>(ctx)->fd;
+// What the screen reads through (microview::byte_source::from).
+microview::result<std::size_t> read_some(serial_line &line, reloco::span<char> buf, int timeout_ms) noexcept {
+  const int fd = line.fd;
   if (timeout_ms != 0) {
     ::pollfd p{fd, POLLIN, 0};
     (void)::poll(&p, 1, timeout_ms);
@@ -118,15 +118,13 @@ int main(int argc, char **argv) {
     close_line(line, device != nullptr);
     return 1;
   }
-  reloco::sink out;
-  out.ctx = &line;
-  out.write_fn = &write_all;
+  const reloco::sink out = reloco::sink::to<&write_all>(line);
   microview::ansi_options options;
   options.query_size = true; // a serial line cannot tell its size
   options.osc52_clipboard = false;
   options.inline_rows = inline_rows;
   {
-    microview::ansi_backend screen(out, microview::byte_source{&line, &read_some}, {80, 24}, options);
+    microview::ansi_backend screen(out, microview::byte_source::from<&read_some>(line), {80, 24}, options);
     demo::demo_app app(screen);
     const int rc = demo::run_on_reactor(app, line.fd);
     close_line(line, device != nullptr);

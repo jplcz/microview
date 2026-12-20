@@ -13,7 +13,7 @@
  * structo::hw::uart_ref uart(my_16550);
  * structo::hw::clock_reader clock(my_clock);   // optional, see below
  * microview::structo_uart_options o;
- * o.clock = &clock;
+ * o.clock = clock;
  * microview::structo_uart_backend console(uart, o);
  * microview::application app(console);
  * (void)app.run(); // on the build's reactor; on a board, structo::io::bare_metal_platform
@@ -61,7 +61,7 @@ struct RELOCO_POINTER structo_uart_options {
   /** @brief The size until the terminal reports its own. */
   extent size{80, 24};
   /** @brief Time for view timers, double clicks and timeouts; none: reloco's clock if it has one. */
-  reloco::value_ptr<structo::hw::clock_reader> clock{};
+  reloco::optional<structo::hw::clock_reader &> clock{};
   /** @brief Without a clock: how many empty polls make a millisecond. */
   std::uint32_t polls_per_ms{1000};
   /** @brief The program calls `rx_interrupt()` whenever a byte arrives, so loops need not poll. */
@@ -74,8 +74,8 @@ public:
   explicit structo_uart_backend(structo::hw::uart_ref uart RELOCO_LIFETIMEBOUND,
                                 const structo_uart_options &options = {},
                                 reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
-      : ansi_backend(make_sink(this), byte_source{this, &structo_uart_backend::read_some}, options.size, options.ansi,
-                     alloc),
+      : ansi_backend(reloco::sink::to<&structo_uart_backend::write_all>(*this),
+                     byte_source::from<&structo_uart_backend::read_some>(*this), options.size, options.ansi, alloc),
         uart_(uart), options_(options) {}
   ~structo_uart_backend() override;
   structo_uart_backend(const structo_uart_backend &) = delete;
@@ -105,26 +105,16 @@ public:
   [[nodiscard]] std::uint64_t now_ms() const noexcept override;
 
 private:
-  // the sink callback signature: ctx is this backend.
-  static reloco::sink make_sink(structo_uart_backend *self RELOCO_LIFETIMEBOUND) noexcept {
-    reloco::sink s;
-    s.ctx = self;
-    s.write_fn = &structo_uart_backend::write_all;
-    return s;
-  }
-
-  // the sink callback signature: ctx is this backend.
-  static void write_all(void *ctx, string_view bytes) noexcept {
-    const structo::hw::uart_ref &uart = static_cast<structo_uart_backend *>(ctx)->uart_;
+  // What the ansi_backend writes and reads through (reloco::sink::to, byte_source::from).
+  void write_all(string_view bytes) noexcept {
     for (const char ch : bytes) {
-      if (!uart.put_byte(static_cast<std::uint8_t>(ch))) {
+      if (!uart_.put_byte(static_cast<std::uint8_t>(ch))) {
         return; // the line is stuck: nothing sensible to do with the rest
       }
     }
   }
 
-  // the byte_source callback signature: ctx is this backend.
-  static result<std::size_t> read_some(void *ctx, reloco::span<char> buf, int timeout_ms) noexcept;
+  [[nodiscard]] result<std::size_t> read_some(reloco::span<char> buf, int timeout_ms) noexcept;
 
   structo::hw::uart_ref uart_;
   structo_uart_options options_;

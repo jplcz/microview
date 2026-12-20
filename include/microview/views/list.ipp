@@ -104,7 +104,7 @@ MICROVIEW_INLINE void list_box::describe(description &d) noexcept {
 }
 
 MICROVIEW_INLINE list_box::~list_box() {
-  if (const reloco::value_ptr<scroll_bar> bar = bar_) {
+  if (const reloco::optional<scroll_bar &> bar = attached_scroll_bar()) {
     bar_ = nullptr;
     bar->clear_client();
   }
@@ -189,17 +189,7 @@ MICROVIEW_INLINE string_view list_box::item_text(std::size_t index) noexcept {
     return *s; // points into the model, not into the any
   }
   text_length_ = 0;
-  reloco::sink out;
-  out.ctx = this;
-  out.write_fn = [](void *ctx, string_view sv) noexcept {
-    auto &self = *static_cast<list_box *>(ctx);
-    for (const char c : sv) {
-      if (self.text_length_ < self.text_.size()) {
-        self.text_[self.text_length_++] = c;
-      }
-    }
-  };
-  if (!write_value(*value, out)) {
+  if (!write_value(*value, reloco::sink::to<&list_box::append_text>(*this))) {
     return {};
   }
   return string_view(text_.data(), text_length_);

@@ -33,27 +33,6 @@ namespace detail::posix_term {
   return haystack.find(needle) != string_view::npos;
 }
 
-// the sink's context is the backend itself.
-[[nodiscard]] inline reloco::sink make_sink(posix_terminal_backend *self RELOCO_LIFETIMEBOUND,
-                                            reloco::sink::write_fn_t fn) noexcept {
-  RELOCO_UNSAFE(
-      "the context is the backend itself, which cannot move and owns the ansi_backend that writes through the sink") {
-    reloco::sink s;
-    s.ctx = self;
-    s.write_fn = fn;
-    return s;
-  }
-}
-
-// the source's context is the backend itself.
-[[nodiscard]] inline byte_source make_source(posix_terminal_backend *self RELOCO_LIFETIMEBOUND,
-                                             byte_source::read_fn_t fn) noexcept {
-  RELOCO_UNSAFE(
-      "the context is the backend itself, which cannot move and owns the ansi_backend that reads through the source") {
-    return byte_source{self, fn};
-  }
-}
-
 } // namespace detail::posix_term
 
 MICROVIEW_INLINE ansi_options posix_terminal_backend::detect_options(const ansi_options &base) noexcept {
@@ -104,15 +83,14 @@ MICROVIEW_INLINE ansi_options posix_terminal_backend::detect_options(const ansi_
 
 MICROVIEW_INLINE posix_terminal_backend::posix_terminal_backend(const posix_terminal_options &options,
                                                                 reloco::allocator_ref alloc) noexcept
-    : ansi_backend(detail::posix_term::make_sink(this, &posix_terminal_backend::write_all),
-                   detail::posix_term::make_source(this, &posix_terminal_backend::read_some), {80, 24},
+    : ansi_backend(reloco::sink::to<&posix_terminal_backend::write_all>(*this),
+                   byte_source::from<&posix_terminal_backend::read_some>(*this), {80, 24},
                    options.detect ? detect_options(options.ansi) : options.ansi, alloc),
       options_(options) {}
 
-// the sink callback signature: ctx is this backend.
-MICROVIEW_INLINE void posix_terminal_backend::write_all(void *ctx, string_view bytes) noexcept {
-  RELOCO_UNSAFE("ctx is the backend make_sink was given (see there); write reads at most rest.size() bytes of rest") {
-    const int fd = static_cast<posix_terminal_backend *>(ctx)->options_.output_fd;
+MICROVIEW_INLINE void posix_terminal_backend::write_all(string_view bytes) noexcept {
+  RELOCO_UNSAFE("write reads at most rest.size() bytes of rest") {
+    const int fd = options_.output_fd;
     std::size_t done = 0;
     while (done < bytes.size()) {
       const string_view rest = bytes.substr(done);
@@ -129,12 +107,10 @@ MICROVIEW_INLINE void posix_terminal_backend::write_all(void *ctx, string_view b
   }
 }
 
-// the byte_source callback signature: ctx is this backend.
-MICROVIEW_INLINE result<std::size_t> posix_terminal_backend::read_some(void *ctx, reloco::span<char> buf,
+MICROVIEW_INLINE result<std::size_t> posix_terminal_backend::read_some(reloco::span<char> buf,
                                                                        int timeout_ms) noexcept {
-  RELOCO_UNSAFE("ctx is the backend the byte_source was made with, which cannot move and owns its reader; read writes "
-                "at most buf.size() bytes into buf") {
-    const int fd = static_cast<posix_terminal_backend *>(ctx)->options_.input_fd;
+  RELOCO_UNSAFE("read writes at most buf.size() bytes into buf") {
+    const int fd = options_.input_fd;
     ::pollfd p{fd, POLLIN, 0};
     int rc = 0;
     do {

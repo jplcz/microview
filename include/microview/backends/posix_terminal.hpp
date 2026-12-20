@@ -59,10 +59,9 @@ public:
   [[nodiscard]] static ansi_options detect_options(const ansi_options &base) noexcept;
 
 private:
-  // the sink callback signature: ctx is this backend.
-  static void write_all(void *ctx, string_view bytes) noexcept;
-  // the byte_source callback signature: ctx is this backend.
-  static result<std::size_t> read_some(void *ctx, reloco::span<char> buf, int timeout_ms) noexcept;
+  // What the ansi_backend writes and reads through (reloco::sink::to, byte_source::from).
+  void write_all(string_view bytes) noexcept;
+  [[nodiscard]] result<std::size_t> read_some(reloco::span<char> buf, int timeout_ms) noexcept;
 
   posix_terminal_options options_;
   ::termios saved_{};

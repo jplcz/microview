@@ -128,10 +128,11 @@ MICROVIEW_INLINE bool structo_console_backend::notify_input(input_notify notify)
 }
 
 MICROVIEW_INLINE std::uint64_t structo_console_backend::now_ms() const noexcept {
-  if (!options_.clock) {
+  const reloco::optional<structo::hw::clock_reader &> clock = options_.clock;
+  if (!clock) {
     return backend::now_ms();
   }
-  const result<reloco::instant> t = options_.clock->now();
+  const result<reloco::instant> t = clock->now();
   // + 1: 0 means "no clock", and the clock starts at 0.
   return t ? t->duration_since(reloco::instant()).as_millis() + 1U : 0U;
 }

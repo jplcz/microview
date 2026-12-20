@@ -121,7 +121,7 @@ public:
     return none;
   }
 
-  [[nodiscard]] string_view item_text(std::size_t index) noexcept override;
+  [[nodiscard]] string_view item_text(std::size_t index) noexcept RELOCO_LIFETIMEBOUND override;
 
   void draw_item(canvas &row, std::size_t index, const style &st) noexcept override;
 

@@ -30,16 +30,14 @@ MICROVIEW_INLINE bool cell_editor::open(view &from, rect cell, string_view text,
     (void)line_.set_text({}); // too long for the editor: start empty rather than cut a character in half
   }
   line_.select(0, line_.text().size());
-  host_ = h.as_ptr();
   h->open_popup(*this, from.screen_origin() + cell.origin(), std::move(done));
   return true;
 }
 
 MICROVIEW_INLINE void cell_editor::close() noexcept {
-  if (const reloco::value_ptr<view_host> h = host_; h && is_open()) {
+  if (const reloco::optional<view_host &> h = host(); h && is_open()) { // the host it is open in
     h->close_popup(*this);
   }
-  host_ = nullptr;
 }
 
 MICROVIEW_INLINE void cell_editor::handle_popup_event(event &e) noexcept {

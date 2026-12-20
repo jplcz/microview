@@ -34,8 +34,8 @@
 
 #include <reloco/array.hpp>
 #include <reloco/lifetime.hpp>
+#include <reloco/optional.hpp>
 #include <reloco/span.hpp>
-#include <reloco/value_ptr.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -67,41 +67,48 @@ struct RELOCO_POINTER run {
  * @brief Lays @p text out @p width columns wide, calling `f(const run &)` for each word and link in order. Returns
  * the number of rows.
  */
+// Where the next word goes, and whether a space comes before it.
+struct pen {
+  int x{0};
+  int y{0};
+  bool space{false};
+};
+
+// Puts @p r, @p w columns wide, at @p at (or at the start of the next row when it does not fit), and moves past it.
+template <typename F> void place(pen &at, int width, F &f, run r, int w) noexcept {
+  const int gap = at.x > 0 && at.space ? 1 : 0;
+  if (at.x > 0 && at.x + gap + w > width) {
+    ++at.y;
+    at.x = 0;
+  } else {
+    at.x += gap;
+  }
+  r.x = at.x;
+  r.y = at.y;
+  f(static_cast<const run &>(r));
+  at.x += w;
+  at.space = false;
+}
+
 template <typename F> int lay_out(string_view text, int width, F &&f) noexcept {
-  int x = 0;
-  int y = 0;
-  bool space = false;
+  pen at;
   std::size_t links = 0;
-  const auto place = [&x, &y, &space, width, &f](run r, int w) noexcept {
-    const int gap = x > 0 && space ? 1 : 0;
-    if (x > 0 && x + gap + w > width) {
-      ++y;
-      x = 0;
-    } else {
-      x += gap;
-    }
-    r.x = x;
-    r.y = y;
-    f(static_cast<const run &>(r));
-    x += w;
-    space = false;
-  };
   std::size_t i = 0;
   while (i < text.size()) {
     const char c = text[i];
     if (c == '\n') {
-      ++y;
-      x = 0;
-      space = false;
+      ++at.y;
+      at.x = 0;
+      at.space = false;
       ++i;
     } else if (c == ' ' || c == '\t') {
-      space = true;
+      at.space = true;
       ++i;
     } else if (c == '{') {
       const std::size_t close = text.find('}', i);
       const std::size_t colon = text.find(':', i);
       if (close == string_view::npos || colon == string_view::npos || colon > close) {
-        place(run{0, 0, text.substr(i, 1), false, 0, 0}, 1); // not a link: just the brace
+        place(at, width, f, run{0, 0, text.substr(i, 1), false, 0, 0}, 1); // not a link: just the brace
         ++i;
         continue;
       }
@@ -112,7 +119,7 @@ template <typename F> int lay_out(string_view text, int width, F &&f) noexcept {
         }
       }
       const string_view label = text.substr(i + 1, colon - i - 1);
-      place(run{0, 0, label, true, target, links++}, text_width(label));
+      place(at, width, f, run{0, 0, label, true, target, links++}, text_width(label));
       i = close + 1;
     } else {
       std::size_t end = i;
@@ -120,11 +127,11 @@ template <typename F> int lay_out(string_view text, int width, F &&f) noexcept {
         ++end;
       }
       const string_view word = text.substr(i, end - i);
-      place(run{0, 0, word, false, 0, 0}, text_width(word));
+      place(at, width, f, run{0, 0, word, false, 0, 0}, text_width(word));
       i = end;
     }
   }
-  return y + 1;
+  return at.y + 1;
 }
 
 } // namespace detail::help
@@ -139,14 +146,14 @@ public:
     set_focusable(true);
   }
 
-  /** @brief The topic numbered @p id, or the first one when there is none such; null if there are no topics. */
-  [[nodiscard]] reloco::value_ptr<const help_topic> find(std::uint32_t id) const noexcept {
+  /** @brief The topic numbered @p id, or the first one when there is none such; none if there are no topics. */
+  RELOCO_LT_RETURN(topics) [[nodiscard]] reloco::optional<const help_topic &> find(std::uint32_t id) const noexcept {
     for (const help_topic &t : topics_) {
       if (t.id == id) {
-        return &t;
+        return t;
       }
     }
-    return topics_.empty() ? nullptr : reloco::value_ptr<const help_topic>(&topics_[0]);
+    return topics_.empty() ? reloco::nullopt : reloco::optional<const help_topic &>(topics_[0]);
   }
 
   /** @brief Shows topic @p id, remembering the one shown before for `back`. */
@@ -180,7 +187,7 @@ public:
 
 private:
   [[nodiscard]] string_view text() const noexcept {
-    const reloco::value_ptr<const help_topic> t = find(current_);
+    const reloco::optional<const help_topic &> t = find(current_);
     return t ? t->text : string_view("No help is available.");
   }
   // The text laid out inside a one-column margin on each side.
@@ -210,7 +217,7 @@ private:
 
   void handle_mouse(event &e) noexcept;
 
-  reloco::span<const help_topic> topics_;
+  reloco::span<const help_topic> topics_ RELOCO_LT(topics);
   function<void(std::uint32_t)> on_topic_{};
   reloco::array<std::uint32_t, 16> history_{};
   std::size_t depth_{0};
@@ -233,7 +240,7 @@ public:
         viewer_({1, 1, size.width - 2, size.height - 2}, topics), topics_(topics) {
     viewer_.set_anchors(anchor::all);
     viewer_.on_topic([this](std::uint32_t id) noexcept {
-      const reloco::value_ptr<const help_topic> t = viewer_.find(id);
+      const reloco::optional<const help_topic &> t = viewer_.find(id);
       window_.set_title(t ? t->title : string_view("Help"));
     });
     window_.insert(viewer_);
@@ -247,7 +254,7 @@ public:
 
   void show_help(std::uint32_t topic) noexcept override;
 
-  [[nodiscard]] string_view hint(std::uint32_t topic) const noexcept override;
+  RELOCO_LT_RETURN(topics) [[nodiscard]] string_view hint(std::uint32_t topic) const noexcept override;
 
   [[nodiscard]] dialog &window() & noexcept RELOCO_LIFETIMEBOUND { return window_; }
   [[nodiscard]] help_viewer &viewer() & noexcept RELOCO_LIFETIMEBOUND { return viewer_; }
@@ -256,7 +263,7 @@ private:
   application &app_;
   dialog window_;
   help_viewer viewer_;
-  reloco::span<const help_topic> topics_;
+  reloco::span<const help_topic> topics_ RELOCO_LT(topics);
 };
 
 } // namespace microview

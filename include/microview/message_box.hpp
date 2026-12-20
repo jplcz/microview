@@ -93,6 +93,20 @@ public:
             end_handler done RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
 
 private:
+  // Button @p i of yes, no, ok and cancel, in that order.
+  [[nodiscard]] button &button_at(std::size_t i) noexcept RELOCO_LIFETIMEBOUND {
+    switch (i) {
+    case 0:
+      return yes_;
+    case 1:
+      return no_;
+    case 2:
+      return ok_;
+    default:
+      return cancel_;
+    }
+  }
+
   static_text body_{{2, 2, 1, 1}, {}};
   button yes_{{}, "~Y~es", commands::yes};
   button no_{{}, "~N~o", commands::no};

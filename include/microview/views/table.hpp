@@ -187,7 +187,7 @@ public:
   }
   // the table and the bar unlink each other when either is destroyed.
   void set_scroll_bar(scroll_bar &bar) noexcept {
-    if (const reloco::value_ptr<scroll_bar> old = bar_; old && old.get() != &bar) {
+    if (const reloco::optional<scroll_bar &> old = attached_scroll_bar(); old && old.as_ptr() != &bar) {
       bar_ = nullptr;
       old->clear_client();
     }

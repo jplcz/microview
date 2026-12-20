@@ -173,10 +173,7 @@ MICROVIEW_INLINE void application::copy_to_clipboard(string_view text) noexcept 
 
 MICROVIEW_INLINE string_view application::clipboard() noexcept {
   reloco::vector<char> fresh(clipboard_.get_allocator());
-  reloco::sink into;
-  into.ctx = &fresh;
-  into.write_fn = &append_to;
-  if (backend_.read_clipboard(into)) {
+  if (backend_.read_clipboard(reloco::sink::to<&application::append_to>(fresh))) {
     clipboard_ = std::move(fresh);
   }
   return clipboard_.empty() ? string_view() : string_view(clipboard_.data(), clipboard_.size());

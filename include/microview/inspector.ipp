@@ -198,37 +198,38 @@ MICROVIEW_INLINE void inspector::draw_panel(const canvas &panel, const frame_inf
   const style label = theme::overlay(st, t.muted);
   const int rows = panel.size().height;
   int y = 0;
-  const auto line = [&panel, &label, &y](string_view name) noexcept {
-    (void)panel.text({0, y}, name, label);
+  // The name of the line at @p row; the column its value starts at.
+  const auto line = [&panel, &label](string_view name, int row) noexcept {
+    (void)panel.text({0, row}, name, label);
     return 8;
   };
   if (selected_) {
     view &v = *selected();
-    (void)panel.text({line("class"), y++}, detail::inspecting::class_name(v), st);
+    (void)panel.text({line("class", y), y++}, detail::inspecting::class_name(v), st);
     const string_view id = namer_ ? namer_(v) : string_view{};
     if (!id.empty()) {
-      (void)panel.text({line("id"), y++}, id, st);
+      (void)panel.text({line("id", y), y++}, id, st);
     }
     description said;
     v.describe(said);
-    (void)panel.text({line("says"), y++}, said.empty() ? string_view("-") : said.text(), st);
+    (void)panel.text({line("says", y), y++}, said.empty() ? string_view("-") : said.text(), st);
     const rect b = v.bounds();
     const point at = v.screen_origin();
-    (void)panel.print({line("bounds"), y++}, st, "{},{} {}x{}  on screen {},{}", b.x, b.y, b.width, b.height, at.x,
+    (void)panel.print({line("bounds", y), y++}, st, "{},{} {}x{}  on screen {},{}", b.x, b.y, b.width, b.height, at.x,
                       at.y);
-    (void)panel.print({line("flags"), y++}, st, "{}{}{}{}", v.visible() ? "visible" : "hidden",
+    (void)panel.print({line("flags", y), y++}, st, "{}{}{}{}", v.visible() ? "visible" : "hidden",
                       v.focusable() ? " focusable" : "", v.focused() ? " focused" : "",
                       v.has_shadow() ? " shadow" : "");
     const anchor a = v.anchors();
-    (void)panel.print({line("layout"), y++}, st, "size {} weight {}  anchors {}{}{}{}", v.layout_size(),
+    (void)panel.print({line("layout", y), y++}, st, "size {} weight {}  anchors {}{}{}{}", v.layout_size(),
                       v.layout_weight(), has(a, anchor::left) ? "l" : "-", has(a, anchor::top) ? "t" : "-",
                       has(a, anchor::right) ? "r" : "-", has(a, anchor::bottom) ? "b" : "-");
-    (void)panel.text({line("theme"), y++}, v.own_theme() ? "its own" : "the one around it", st);
+    (void)panel.text({line("theme", y), y++}, v.own_theme() ? "its own" : "the one around it", st);
     if (!v.tooltip().empty()) {
-      (void)panel.text({line("tooltip"), y++}, v.tooltip(), st);
+      (void)panel.text({line("tooltip", y), y++}, v.tooltip(), st);
     }
     if (v.help_context() != 0) {
-      (void)panel.print({line("help"), y++}, st, "topic {}", v.help_context());
+      (void)panel.print({line("help", y), y++}, st, "topic {}", v.help_context());
     }
   }
   ++y;

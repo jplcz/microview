@@ -26,29 +26,28 @@ MICROVIEW_INLINE result<void> structo_uart_backend::open() noexcept {
 }
 
 MICROVIEW_INLINE std::uint64_t structo_uart_backend::now_ms() const noexcept {
-  if (!options_.clock) {
+  const reloco::optional<structo::hw::clock_reader &> clock = options_.clock;
+  if (!clock) {
     return backend::now_ms();
   }
-  const result<reloco::instant> t = options_.clock->now();
+  const result<reloco::instant> t = clock->now();
   return t ? t->duration_since(reloco::instant()).as_millis() + 1U : 0U; // 0 means "no clock"
 }
 
-MICROVIEW_INLINE result<std::size_t> structo_uart_backend::read_some(void *ctx, reloco::span<char> buf,
-                                                                     int timeout_ms) noexcept {
-  auto &self = *static_cast<structo_uart_backend *>(ctx);
-  const std::uint64_t start = self.now_ms();
+MICROVIEW_INLINE result<std::size_t> structo_uart_backend::read_some(reloco::span<char> buf, int timeout_ms) noexcept {
+  const std::uint64_t start = now_ms();
   std::uint64_t polls = 0;
   for (;;) {
     std::size_t n = 0;
     while (n < buf.size()) {
-      const result<bool> ready = self.uart_.rx_ready();
+      const result<bool> ready = uart_.rx_ready();
       if (!ready) {
         return reloco::unexpected(ready.error());
       }
       if (!*ready) {
         break;
       }
-      const result<std::uint8_t> b = self.uart_.try_get_byte();
+      const result<std::uint8_t> b = uart_.try_get_byte();
       if (!b) {
         return reloco::unexpected(b.error());
       }
@@ -59,14 +58,13 @@ MICROVIEW_INLINE result<std::size_t> structo_uart_backend::read_some(void *ctx, 
     }
     if (timeout_ms > 0) {
       const std::uint64_t limit = reloco::checked_cast<std::uint64_t>(timeout_ms).unwrap_or(0U);
-      const bool over =
-          self.options_.clock ? self.now_ms() - start >= limit : ++polls >= limit * self.options_.polls_per_ms;
+      const bool over = options_.clock ? now_ms() - start >= limit : ++polls >= limit * options_.polls_per_ms;
       if (over) {
         return std::size_t{0};
       }
     }
-    if (self.idle_) {
-      self.idle_();
+    if (idle_) {
+      idle_();
     }
   }
 }

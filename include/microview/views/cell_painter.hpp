@@ -49,18 +49,15 @@ struct cell_text {
   reloco::array<char, 256> bytes{};
   std::size_t size{0};
 
-  [[nodiscard]] reloco::sink as_sink() & noexcept RELOCO_LIFETIMEBOUND {
-    reloco::sink s;
-    s.ctx = this;
-    s.write_fn = [](void *ctx, string_view sv) noexcept {
-      auto &self = *static_cast<cell_text *>(ctx);
-      for (const char c : sv) {
-        if (self.size < self.bytes.size()) {
-          self.bytes[self.size++] = c;
-        }
+  void append(string_view sv) noexcept {
+    for (const char c : sv) {
+      if (size < bytes.size()) {
+        bytes[size++] = c;
       }
-    };
-    return s;
+    }
+  }
+  [[nodiscard]] reloco::sink as_sink() & noexcept RELOCO_LIFETIMEBOUND {
+    return reloco::sink::to<&cell_text::append>(*this);
   }
   [[nodiscard]] string_view view() const & noexcept RELOCO_LIFETIMEBOUND { return {bytes.data(), size}; }
   string_view view() const && = delete;

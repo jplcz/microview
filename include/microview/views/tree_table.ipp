@@ -10,6 +10,16 @@
 
 namespace microview {
 
+namespace detail::tree_rows_text {
+
+// Appends what fits of @p part to @p into.
+inline void append_cut(reloco::inline_string<64> &into, string_view part) noexcept {
+  const std::size_t room = into.capacity() - into.size();
+  (void)into.try_append(part.substr(0, room < part.size() ? room : part.size())); // fits: cannot fail
+}
+
+} // namespace detail::tree_rows_text
+
 MICROVIEW_INLINE tree_table::tree_table(rect bounds, reloco::span<table_column> columns,
                                         reloco::span<tree_node> nodes) noexcept
     : table_view(bounds, columns), nodes_(nodes) {
@@ -250,14 +260,8 @@ MICROVIEW_INLINE void tree_table::describe(description &d) noexcept {
   }
   if (const reloco::optional<item_model &> m = model(); m && showing_model()) {
     reloco::inline_string<64> text; // longer text is cut: a description names the row, it need not spell it out
-    reloco::sink out;
-    out.ctx = &text;
-    out.write_fn = [](void *ctx, string_view part) noexcept {
-      auto &into = *static_cast<reloco::inline_string<64> *>(ctx);
-      const std::size_t room = into.capacity() - into.size();
-      (void)into.try_append(part.substr(0, room < part.size() ? room : part.size())); // fits: cannot fail
-    };
-    (void)m->write_text(m->index(row, 0, {}), out, item_role::display); // a value it cannot write: no name
+    (void)m->write_text(m->index(row, 0, {}), reloco::sink::to<&detail::tree_rows_text::append_cut>(text),
+                        item_role::display); // a value it cannot write: no name
     d.add(text.view());
   } else {
     d.add(nodes_[node_at(row)].text);

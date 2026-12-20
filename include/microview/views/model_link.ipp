@@ -53,7 +53,7 @@ MICROVIEW_INLINE void model_link::show_rows(std::size_t first, std::size_t visib
 MICROVIEW_INLINE void model_link::remember() noexcept {
   keyed_ = false;
   const reloco::optional<item_model &> m = listened();
-  const reloco::optional<std::size_t> row = client_->model_current_row();
+  const reloco::optional<std::size_t> row = client().model_current_row();
   if (!m || !row.has_value()) {
     return;
   }
@@ -74,20 +74,20 @@ MICROVIEW_INLINE void model_link::restore() noexcept {
   }
   keyed_ = false;
   telling_ = true;
-  client_->model_rows_changed(reloco::optional<std::size_t>(current));
+  client().model_rows_changed(reloco::optional<std::size_t>(current));
   telling_ = false;
 }
 
 MICROVIEW_INLINE void model_link::data_changed(const model_index & /*first*/, const model_index & /*last*/) noexcept {
   telling_ = true;
-  client_->model_values_changed();
+  client().model_values_changed();
   telling_ = false;
 }
 
 MICROVIEW_INLINE void model_link::header_changed(orientation /*o*/, std::size_t /*first*/,
                                                  std::size_t /*last*/) noexcept {
   telling_ = true;
-  client_->model_values_changed();
+  client().model_values_changed();
   telling_ = false;
 }
 
@@ -114,14 +114,14 @@ MICROVIEW_INLINE void model_link::rows_removed(const model_index & /*parent*/, s
 MICROVIEW_INLINE void model_link::columns_inserted(const model_index & /*parent*/, std::size_t /*first*/,
                                                    std::size_t /*last*/) noexcept {
   telling_ = true;
-  client_->model_values_changed();
+  client().model_values_changed();
   telling_ = false;
 }
 
 MICROVIEW_INLINE void model_link::columns_removed(const model_index & /*parent*/, std::size_t /*first*/,
                                                   std::size_t /*last*/) noexcept {
   telling_ = true;
-  client_->model_values_changed();
+  client().model_values_changed();
   telling_ = false;
 }
 
@@ -132,7 +132,7 @@ MICROVIEW_INLINE void model_link::model_reset() noexcept { restore(); }
 MICROVIEW_INLINE void model_link::model_gone() noexcept {
   keyed_ = false;
   telling_ = true;
-  client_->model_detached();
+  client().model_detached();
   telling_ = false;
 }
 

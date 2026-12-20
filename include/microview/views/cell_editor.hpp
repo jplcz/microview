@@ -53,7 +53,6 @@ public:
 private:
   reloco::array<char, capacity> buffer_{};
   input_line line_;
-  reloco::value_ptr<view_host> host_{}; // the one it is open in
 };
 
 } // namespace microview

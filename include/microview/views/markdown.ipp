@@ -572,7 +572,7 @@ MICROVIEW_INLINE markdown_view::markdown_view(rect bounds, string_view text) noe
 }
 
 MICROVIEW_INLINE markdown_view::~markdown_view() {
-  if (const reloco::value_ptr<scroll_bar> bar = bar_) {
+  if (const reloco::optional<scroll_bar &> bar = attached_scroll_bar()) {
     bar_ = nullptr;
     bar->clear_client();
   }
@@ -613,15 +613,15 @@ MICROVIEW_INLINE void markdown_view::scroll_to(int line) noexcept {
 }
 
 MICROVIEW_INLINE void markdown_view::sync_bar() noexcept {
-  if (bar_) {
+  if (const reloco::optional<scroll_bar &> bar = attached_scroll_bar()) {
     const int h = size().height;
     const int most = lines_ - h;
-    bar_->set_params(top_, 0, most > 0 ? most : 0, h > 0 ? h : 1);
+    bar->set_params(top_, 0, most > 0 ? most : 0, h > 0 ? h : 1);
   }
 }
 
 MICROVIEW_INLINE void markdown_view::set_scroll_bar(scroll_bar &bar) noexcept {
-  if (const reloco::value_ptr<scroll_bar> old = bar_; old && old.get() != &bar) {
+  if (const reloco::optional<scroll_bar &> old = attached_scroll_bar(); old && old.as_ptr() != &bar) {
     bar_ = nullptr;
     old->clear_client();
   }

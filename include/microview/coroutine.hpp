@@ -127,7 +127,7 @@ public:
   popup_wait &operator=(popup_wait &&) = delete;
 
 protected:
-  popup_wait(reloco::value_ptr<view_host> host RELOCO_LIFETIMEBOUND, T none) noexcept : host_(host) {
+  popup_wait(reloco::optional<view_host &> host RELOCO_LIFETIMEBOUND, T none) noexcept : host_(host) {
     this->value_ = none;
   }
 
@@ -136,36 +136,36 @@ protected:
     if (!p) {
       return false;
     }
-    shown_ = p.as_ptr();
+    shown_ = p;
     return true;
   }
   void arm(std::coroutine_handle<> h RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept { this->suspend(h); }
   void finish(T value) noexcept {
-    shown_ = nullptr;
+    shown_.reset();
     this->done(value);
   }
 
-  reloco::value_ptr<view_host> host_;
-  reloco::value_ptr<popup> shown_{};
+  reloco::optional<view_host &> host_;
+  reloco::optional<popup &> shown_{};
 };
 
 /** @brief Awaitable of `show_popup(view_host&, popup&, point)`. */
 class [[nodiscard]] RELOCO_POINTER own_popup_wait : public popup_wait<command_id> {
 public:
   own_popup_wait(view_host &host RELOCO_LIFETIMEBOUND, popup &p RELOCO_LIFETIMEBOUND, point at) noexcept
-      : popup_wait(&host, 0), popup_(&p), at_(at) {}
+      : popup_wait(host, 0), popup_(p), at_(at) {}
 
   bool await_suspend(std::coroutine_handle<> h RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    if (popup_->is_open()) {
+    if (popup_.is_open()) {
       return false; // already shown by someone else: 0
     }
     arm(h);
-    host_->open_popup(*popup_, at_, [this](command_id c) noexcept { finish(c); });
-    return shown(*popup_);
+    host_->open_popup(popup_, at_, [this](command_id c) noexcept { finish(c); });
+    return shown(popup_);
   }
 
 private:
-  reloco::value_ptr<popup> popup_;
+  popup &popup_;
   point at_;
 };
 
@@ -174,7 +174,7 @@ class [[nodiscard]] RELOCO_POINTER menu_wait : public popup_wait<command_id> {
 public:
   menu_wait(reloco::optional<view_host &> host RELOCO_LIFETIMEBOUND,
             reloco::span<const menu_item> items RELOCO_LIFETIMEBOUND, point at) noexcept
-      : popup_wait(host.as_ptr(), 0), items_(items), at_(at) {}
+      : popup_wait(host, 0), items_(items), at_(at) {}
 
   bool await_suspend(std::coroutine_handle<> h RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     if (!host_) {
@@ -198,7 +198,7 @@ class [[nodiscard]] RELOCO_POINTER list_wait : public popup_wait<std::size_t> {
 public:
   list_wait(view_host &host RELOCO_LIFETIMEBOUND, reloco::span<const string_view> items RELOCO_LIFETIMEBOUND, int width,
             int rows, std::size_t current, point at) noexcept
-      : popup_wait(&host, no_pick), items_(items), width_(width), rows_(rows), current_(current), at_(at) {}
+      : popup_wait(host, no_pick), items_(items), width_(width), rows_(rows), current_(current), at_(at) {}
 
   bool await_suspend(std::coroutine_handle<> h RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     arm(h);

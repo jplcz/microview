@@ -213,7 +213,7 @@ extern "C" void kmain(unsigned long boot_el) {
   asm volatile("msr daifclr, #2; isb" ::: "memory");
 
   microview::structo_uart_options options;
-  options.clock = &clock_reader;
+  options.clock = clock_reader;
   options.rx_interrupt = true;
   static microview::structo_uart_backend serial(structo::hw::uart_ref(pl011), options);
   console = &serial;

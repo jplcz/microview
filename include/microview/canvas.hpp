@@ -329,7 +329,7 @@ public:
 
   /** @brief Formats with microfmt straight into cells from @p p. Returns the columns used. */
   template <typename... Args> int print(point p, const style &st, string_view fmt, const Args &...args) const noexcept {
-    print_state s{this, p, st, {}, 0};
+    print_state s{*this, p, st, {}, 0};
     microfmt::format_to(s.as_sink(), fmt, args...);
     if (s.pending_len > 0) {
       s.emit(U'\uFFFD'); // the text ended inside a sequence
@@ -352,7 +352,7 @@ private:
   // A sink that writes into cells. microfmt may hand over a code point in two writes: bytes are collected until the
   // sequence its lead byte announces is complete.
   struct RELOCO_POINTER print_state {
-    reloco::value_ptr<const canvas> self{};
+    const canvas &self;
     point pos{};
     style st{};
     reloco::array<char, 4> pending{};
@@ -360,17 +360,12 @@ private:
 
     // the sink is used only inside print(), while this state lives.
     [[nodiscard]] reloco::sink as_sink() & noexcept RELOCO_LIFETIMEBOUND {
-      reloco::sink s;
-      s.ctx = this;
-      s.write_fn = &print_state::write;
-      return s;
+      return reloco::sink::to<&print_state::write>(*this);
     }
 
-    // reloco::sink's callback signature.
-    static void write(void *ctx, string_view sv) noexcept {
-      auto &s = *static_cast<print_state *>(ctx);
+    void write(string_view sv) noexcept {
       for (std::size_t i = 0; i < sv.size(); ++i) {
-        s.byte(sv[i]);
+        byte(sv[i]);
       }
     }
 
@@ -393,7 +388,7 @@ private:
       pending_len = 0;
     }
 
-    void emit(char32_t cp) noexcept { pos.x += self->put(pos, cp, st); }
+    void emit(char32_t cp) noexcept { pos.x += self.put(pos, cp, st); }
 
     [[nodiscard]] static constexpr std::size_t sequence_length(char lead) noexcept {
       const auto c = static_cast<unsigned char>(lead);

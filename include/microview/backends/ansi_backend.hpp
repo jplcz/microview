@@ -53,15 +53,53 @@ namespace microview {
 
 using input_queue = event_queue<64>;
 
-/** @brief Reads up to `buf.size()` bytes, waiting at most `timeout_ms` (-1: forever). Returns 0 on timeout. */
-struct RELOCO_POINTER byte_source {
-  using read_fn_t = result<std::size_t> (*)(void *ctx, reloco::span<char> buf, int timeout_ms) noexcept;
-  void *ctx{nullptr};
-  read_fn_t read_fn{nullptr};
+/**
+ * @brief Reads up to `buf.size()` bytes, waiting at most `timeout_ms` (-1: forever). Returns 0 on timeout; one made
+ * empty always does.
+ */
+class RELOCO_POINTER byte_source {
+public:
+  constexpr byte_source() noexcept = default;
+
+  /**
+   * @brief A source that reads from @p target through @p Read, as `reloco::sink::to` writes: safe code builds it,
+   * and the source borrows @p target.
+   *
+   * @tparam Read A member function of `T`, `result<std::size_t> (T::*)(reloco::span<char>, int) noexcept`, or a
+   * function `result<std::size_t> (*)(T &, reloco::span<char>, int) noexcept`.
+   */
+  template <auto Read, typename T> [[nodiscard]] static byte_source from(T &target RELOCO_LIFETIMEBOUND) noexcept {
+    static_assert(std::is_nothrow_invocable_r_v<result<std::size_t>, decltype(Read), T &, reloco::span<char>, int>,
+                  "byte_source::from: Read must be callable noexcept with (T &, reloco::span<char>, int)");
+    RELOCO_UNSAFE("ctx is target's address, which the source borrows (RELOCO_LIFETIMEBOUND), and read_fn is the "
+                  "trampoline that casts it back to T, the type it was taken as") {
+      return byte_source(static_cast<void *>(std::addressof(target)), &read_from<Read, T>);
+    }
+  }
 
   [[nodiscard]] result<std::size_t> read(reloco::span<char> buf, int timeout_ms) const noexcept {
-    return read_fn != nullptr ? read_fn(ctx, buf, timeout_ms) : result<std::size_t>(std::size_t{0});
+    return read_fn_ != nullptr ? read_fn_(ctx_, buf, timeout_ms) : result<std::size_t>(std::size_t{0});
   }
+
+private:
+  using read_fn_t = result<std::size_t> (*)(void *ctx, reloco::span<char> buf, int timeout_ms) noexcept;
+
+  constexpr byte_source(void *ctx RELOCO_LIFETIMEBOUND, read_fn_t read_fn) noexcept : ctx_(ctx), read_fn_(read_fn) {}
+
+  template <auto Read, typename T>
+  static result<std::size_t> read_from(void *ctx, reloco::span<char> buf, int timeout_ms) noexcept {
+    RELOCO_UNSAFE("only byte_source::from stores this trampoline, beside the address of a T") {
+      T &target = *static_cast<T *>(ctx);
+      if constexpr (std::is_member_function_pointer_v<decltype(Read)>) {
+        return (target.*Read)(buf, timeout_ms);
+      } else {
+        return Read(target, buf, timeout_ms);
+      }
+    }
+  }
+
+  void *ctx_{nullptr};
+  read_fn_t read_fn_{nullptr};
 };
 
 /** @brief Buffered escape-sequence output. Call `flush()` to hand the bytes to the sink. */
@@ -85,7 +123,6 @@ public:
 private:
   void color_params(color c, bool background) noexcept;
   // the sink callback signature: ctx is this writer, from as_sink().
-  static void sink_write(void *ctx, string_view sv) noexcept;
 
   reloco::sink out_;
   reloco::array<char, 1024> buf_{};

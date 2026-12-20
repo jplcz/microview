@@ -486,10 +486,7 @@ MICROVIEW_INLINE void recording_backend::record(const event &e) noexcept {
     append("\n");
     typing_ = false;
   }
-  reloco::sink into;
-  into.ctx = this;
-  into.write_fn = [](void *ctx, string_view sv) noexcept { static_cast<recording_backend *>(ctx)->append(sv); };
-  (void)record_event(e, into);
+  (void)record_event(e, reloco::sink::to<&recording_backend::append>(*this));
 }
 
 MICROVIEW_INLINE result<bool> recording_backend::poll_event(event &out, int timeout_ms) noexcept {

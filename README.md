@@ -145,7 +145,11 @@ interrupt, `io_driver` sleeps until input arrives. `examples/demo_structo_uart.c
 On a board with no OS, `ansi_backend` needs only a write function and a read function:
 
 ```cpp
-microview::ansi_backend term(uart_sink, microview::byte_source{&uart, &uart_read}, {80, 24});
+void uart_write(my_uart &u, microview::string_view bytes) noexcept;
+microview::result<std::size_t> uart_read(my_uart &u, reloco::span<char> buf, int timeout_ms) noexcept;
+
+microview::ansi_backend term(reloco::sink::to<&uart_write>(uart), microview::byte_source::from<&uart_read>(uart),
+                             {80, 24});
 ```
 
 ## Keys

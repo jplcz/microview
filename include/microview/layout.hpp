@@ -85,7 +85,7 @@ private:
 
 /** @brief A view and how to size it, for `lay_out`. */
 struct RELOCO_POINTER layout_item {
-  reloco::value_ptr<view> item{};
+  reloco::optional<view &> item{};
   int size{0};   ///< Cells along the direction.
   int weight{0}; ///< Share of what is left over.
 };

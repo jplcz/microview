@@ -66,9 +66,9 @@ public:
   }
 
   /** @brief The view after @p v in the tree, parents before children (the first after the last). */
-  [[nodiscard]] reloco::optional<view &> next_of(view &v) const noexcept;
+  RELOCO_LT_RETURN(app) [[nodiscard]] reloco::optional<view &> next_of(view &v) const noexcept;
   /** @brief The view before @p v in the same order (the last before the first). */
-  [[nodiscard]] reloco::optional<view &> previous_of(view &v) const noexcept;
+  RELOCO_LT_RETURN(app) [[nodiscard]] reloco::optional<view &> previous_of(view &v) const noexcept;
 
   void overlay_event(event &e) noexcept override;
   void draw_overlay(canvas &screen, const frame_info &frame) noexcept override;
@@ -83,7 +83,7 @@ private:
   void draw_panel(const canvas &panel, const frame_info &frame) noexcept;
   void draw_tree(const canvas &panel, int top_row, int rows) noexcept;
 
-  application &app_;
+  application &app_ RELOCO_LT(app);
   reloco::value_ptr<view> selected_{};
   namer namer_{};
   key toggle_{key::f12};

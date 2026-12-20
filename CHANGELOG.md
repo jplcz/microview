@@ -379,6 +379,13 @@
   - `find_pointer` and `data_bindings::get` return `reloco::optional<const json &>`; `tracked_window::target` is
     `reloco::optional<window &>`; model listeners are a `reloco::pin_list`.
   - `directory_listing` cannot be copied or moved: its entries view its names.
+  - Image caches' `find` and `help_viewer::find` return `reloco::optional<const T &>`; sinks are built with
+    `reloco::sink::to`; pixels are loaded and stored with reloco's checked byte-order helpers.
+  - `text_buffer` and `edit_history` no longer keep a span into their own vector: the storage is picked on access.
+  - Breaking: `byte_source` is built with `byte_source::from<&read>(obj)`, its fields private; the backends read and
+    write through typed member functions.
+  - Breaking: `layout_item::item` and the structo backends' `clock` option are `reloco::optional<T &>`;
+    `object_class::base_class()` reads the base record.
 - Linked lists (view children, timers, overlays, watchers, popup and dialog stacks, form rows, concat_proxy parts,
   view type registrations) are `reloco::pin_list`s: nodes unlink themselves as they go. `view_host::remove_timer`
   is gone: a `view_timer` stops itself.

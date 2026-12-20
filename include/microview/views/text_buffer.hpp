@@ -34,19 +34,19 @@ namespace microview {
  */
 class RELOCO_OWNER MICROVIEW_API text_buffer {
 public:
-  explicit text_buffer(reloco::span<char> storage RELOCO_LIFETIMEBOUND) noexcept : storage_(storage) {}
+  explicit text_buffer(reloco::span<char> storage RELOCO_LIFETIMEBOUND) noexcept : given_(storage) {}
   /** @brief Growing storage from @p alloc, at most @p limit bytes; nothing is allocated until text comes. */
   explicit text_buffer(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND, std::size_t limit = SIZE_MAX) noexcept
       : owned_(alloc), limit_(limit), growable_(true) {}
 
   /** @brief The text, valid until the next change. */
   [[nodiscard]] string_view text() const & noexcept RELOCO_LIFETIMEBOUND {
-    return string_view(storage_.data(), length_);
+    return string_view(storage().data(), length_);
   }
   string_view text() const && = delete;
   [[nodiscard]] std::size_t size() const noexcept { return length_; }
   /** @brief The bytes it holds without allocating. */
-  [[nodiscard]] std::size_t capacity() const noexcept { return storage_.size(); }
+  [[nodiscard]] std::size_t capacity() const noexcept { return storage().size(); }
   [[nodiscard]] bool empty() const noexcept { return length_ == 0; }
   [[nodiscard]] bool growable() const noexcept { return growable_; }
 
@@ -75,7 +75,7 @@ public:
     }
     do {
       --at;
-    } while (at > 0 && (static_cast<unsigned char>(storage_[at]) & 0xC0U) == 0x80U);
+    } while (at > 0 && (static_cast<unsigned char>(storage()[at]) & 0xC0U) == 0x80U);
     return at;
   }
 
@@ -90,10 +90,10 @@ public:
 
   /** @brief The start of the word before byte @p at. */
   [[nodiscard]] std::size_t word_left(std::size_t at) const noexcept {
-    while (at > 0 && !is_word(storage_[at - 1])) {
+    while (at > 0 && !is_word(storage()[at - 1])) {
       --at;
     }
-    while (at > 0 && is_word(storage_[at - 1])) {
+    while (at > 0 && is_word(storage()[at - 1])) {
       --at;
     }
     return at;
@@ -101,10 +101,10 @@ public:
 
   /** @brief The start of the next word after byte @p at. */
   [[nodiscard]] std::size_t word_right(std::size_t at) const noexcept {
-    while (at < length_ && is_word(storage_[at])) {
+    while (at < length_ && is_word(storage()[at])) {
       ++at;
     }
-    while (at < length_ && !is_word(storage_[at])) {
+    while (at < length_ && !is_word(storage()[at])) {
       ++at;
     }
     return at;
@@ -117,8 +117,16 @@ public:
   }
 
 private:
-  reloco::span<char> storage_{};
-  reloco::vector<char> owned_{}; // growable storage; storage_ views it
+  // The storage: the caller's span, or (growable) owned_; storage() picks.
+  [[nodiscard]] reloco::span<char> storage() & noexcept RELOCO_LIFETIMEBOUND {
+    return growable_ ? reloco::span<char>(owned_) : given_;
+  }
+  [[nodiscard]] reloco::span<const char> storage() const & noexcept RELOCO_LIFETIMEBOUND {
+    return growable_ ? reloco::span<const char>(owned_) : reloco::span<const char>(given_);
+  }
+
+  reloco::vector<char> owned_{}; // growable storage
+  reloco::span<char> given_{};   // the caller's storage
   std::size_t length_{0};
   std::size_t limit_{0};
   bool growable_{false};
@@ -160,7 +168,7 @@ public:
 
   /** @brief Keeps the history in @p storage (it must outlive this object); empty storage turns undo off. */
   void set_storage(reloco::span<char> storage RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    storage_ = storage;
+    given_ = storage;
     growable_ = false;
     clear();
   }
@@ -170,20 +178,20 @@ public:
    */
   void set_allocator(reloco::allocator_ref alloc RELOCO_LIFETIME_CAPTURE_BY_THIS,
                      std::size_t limit = std::size_t{1} << 20U) noexcept {
+    given_ = {};
     owned_ = reloco::vector<char>(alloc);
-    storage_ = {};
     limit_ = limit;
     growable_ = limit > 0;
     clear();
   }
   /** @brief The bytes the history holds now. */
-  [[nodiscard]] std::size_t capacity() const noexcept { return storage_.size(); }
+  [[nodiscard]] std::size_t capacity() const noexcept { return storage().size(); }
   void clear() noexcept {
     used_ = 0;
     undo_end_ = 0;
     sealed_ = true;
   }
-  [[nodiscard]] bool enabled() const noexcept { return growable_ || !storage_.empty(); }
+  [[nodiscard]] bool enabled() const noexcept { return growable_ || !storage().empty(); }
   [[nodiscard]] bool can_undo() const noexcept { return undo_end_ > 0; }
   [[nodiscard]] bool can_redo() const noexcept { return undo_end_ < used_; }
   /** @brief The next edit starts a step of its own (the cursor moved, the view lost the focus, ...). */
@@ -216,10 +224,18 @@ private:
   bool grow(std::size_t &start, std::size_t offset, string_view bytes) noexcept;
   // Grows the storage, if it may, so that @p n more bytes fit after `used_`; false if they still do not.
   bool make_room(std::size_t n) noexcept;
-  [[nodiscard]] std::size_t capacity_limit() const noexcept { return growable_ ? limit_ : storage_.size(); }
+  [[nodiscard]] std::size_t capacity_limit() const noexcept { return growable_ ? limit_ : storage().size(); }
 
-  reloco::span<char> storage_{};
-  reloco::vector<char> owned_{}; // growing storage; storage_ views it
+  // The storage: the caller's span, or (growable) owned_; storage() picks.
+  [[nodiscard]] reloco::span<char> storage() & noexcept RELOCO_LIFETIMEBOUND {
+    return growable_ ? reloco::span<char>(owned_) : given_;
+  }
+  [[nodiscard]] reloco::span<const char> storage() const & noexcept RELOCO_LIFETIMEBOUND {
+    return growable_ ? reloco::span<const char>(owned_) : reloco::span<const char>(given_);
+  }
+
+  reloco::vector<char> owned_{}; // growing storage
+  reloco::span<char> given_{};   // the caller's storage
   std::size_t limit_{0};
   bool growable_{false};
   std::size_t used_{0};     // bytes holding records

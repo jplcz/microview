@@ -106,6 +106,13 @@ private:
   // Finds that row again and tells the client, after a change.
   void restore() noexcept;
 
+  // The view this link is a member of.
+  [[nodiscard]] model_client &client() const noexcept {
+    RELOCO_UNSAFE("client_ is the view this link is a member of (list_box, table_view): it lives as long as the link") {
+      return *client_;
+    }
+  }
+
   reloco::value_ptr<model_client> client_;
   item_key key_{};
   bool keyed_ = false;

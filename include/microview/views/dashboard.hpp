@@ -260,24 +260,35 @@ private:
   std::size_t back_{0};
 };
 
-template <typename... Args> void log_view::appendf(log_level level, string_view fmt, const Args &...args) noexcept {
-  struct text {
-    reloco::array<char, 256> bytes{};
-    std::size_t size{0};
-  };
-  text out;
-  reloco::sink s;
-  s.ctx = &out;
-  s.write_fn = [](void *ctx, string_view sv) noexcept {
-    auto &t = *static_cast<text *>(ctx);
+namespace detail::dashboard {
+
+/** @brief Text of at most @p N characters, written through a sink: what does not fit is cut. */
+template <std::size_t N> struct bounded_text {
+  reloco::array<char, N> bytes{};
+  std::size_t size{0};
+
+  void append(string_view sv) noexcept {
     for (const char ch : sv) {
-      if (t.size < t.bytes.size()) {
-        t.bytes[t.size++] = ch;
+      if (size < bytes.size()) {
+        bytes[size++] = ch;
       }
     }
-  };
-  microfmt::format_to(s, fmt, args...);
-  append(string_view(out.bytes.data(), out.size), level);
+  }
+  [[nodiscard]] reloco::sink as_sink() & noexcept RELOCO_LIFETIMEBOUND {
+    return reloco::sink::to<&bounded_text::append>(*this);
+  }
+  [[nodiscard]] string_view view() const & noexcept RELOCO_LIFETIMEBOUND {
+    return string_view(reloco::span<const char>(bytes).first(size));
+  }
+  string_view view() const && = delete;
+};
+
+} // namespace detail::dashboard
+
+template <typename... Args> void log_view::appendf(log_level level, string_view fmt, const Args &...args) noexcept {
+  detail::dashboard::bounded_text<256> out;
+  microfmt::format_to(out.as_sink(), fmt, args...);
+  append(out.view(), level);
 }
 
 } // namespace microview

@@ -466,9 +466,8 @@ private:
 
   void layout(extent s) noexcept;
 
-  // the sink callback signature: ctx is a vector of this application.
-  static void append_to(void *ctx, string_view sv) noexcept {
-    auto &out = *static_cast<reloco::vector<char> *>(ctx);
+  // Appends @p sv to @p out, as much as there is room to grow it for.
+  static void append_to(reloco::vector<char> &out, string_view sv) noexcept {
     if (out.try_reserve(out.size() + sv.size())) {
       for (const char ch : sv) {
         (void)out.try_push_back(ch);

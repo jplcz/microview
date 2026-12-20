@@ -51,25 +51,8 @@ MICROVIEW_INLINE void draw_bar(const canvas &c, point at, int width, std::uint64
 }
 
 // The text of @p v and @p unit, cut at the buffer's size.
-struct number_text {
-  reloco::array<char, 32> bytes{};
-  std::size_t size{0};
-
-  number_text(std::int64_t v, string_view unit) noexcept {
-    reloco::sink s;
-    s.ctx = this;
-    s.write_fn = [](void *ctx, string_view sv) noexcept {
-      auto &self = *static_cast<number_text *>(ctx);
-      for (const char ch : sv) {
-        if (self.size < self.bytes.size()) {
-          self.bytes[self.size++] = ch;
-        }
-      }
-    };
-    microfmt::format_to(s, "{}{}", v, unit);
-  }
-  [[nodiscard]] string_view view() const & noexcept RELOCO_LIFETIMEBOUND { return string_view(bytes.data(), size); }
-  string_view view() const && = delete;
+struct number_text : bounded_text<32> {
+  number_text(std::int64_t v, string_view unit) noexcept { microfmt::format_to(as_sink(), "{}{}", v, unit); }
 };
 
 // A style of the fill colour @p fg over the track's background.
@@ -271,9 +254,9 @@ MICROVIEW_INLINE log_level log_view::write_line(std::size_t i, const reloco::sin
   const std::size_t n = length_at(r + 1);
   const std::size_t start = (head_ + r + 3) % bytes_.size();
   const std::size_t first_part = start + n <= bytes_.size() ? n : bytes_.size() - start;
-  out.write(string_view(bytes_.data() + start, first_part));
+  out.write(string_view(bytes_.subspan(start, first_part)));
   if (first_part < n) {
-    out.write(string_view(bytes_.data(), n - first_part)); // the record wraps round the storage
+    out.write(string_view(bytes_.first(n - first_part))); // the record wraps round the storage
   }
   return static_cast<log_level>(static_cast<unsigned char>(at(r)) & 3U);
 }
@@ -324,9 +307,9 @@ MICROVIEW_INLINE void log_view::draw(canvas &c) noexcept {
     const int y = to_int(i - first);
     const std::size_t start = (head_ + r + 3) % bytes_.size();
     const std::size_t first_part = start + n <= bytes_.size() ? n : bytes_.size() - start;
-    const int x = c.text({0, y}, string_view(bytes_.data() + start, first_part), st);
+    const int x = c.text({0, y}, string_view(bytes_.subspan(start, first_part)), st);
     if (first_part < n) {
-      (void)c.text({x, y}, string_view(bytes_.data(), n - first_part), st);
+      (void)c.text({x, y}, string_view(bytes_.first(n - first_part)), st);
     }
     r += n + 5U;
   }

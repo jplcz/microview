@@ -44,23 +44,17 @@ struct ui_fixture {
 
 struct fake_terminal {
   std::string input;
-  reloco::sink sink() {
-    reloco::sink s;
-    s.ctx = this;
-    s.write_fn = [](void *, reloco::string_view) noexcept {};
-    return s;
+  void write(reloco::string_view) noexcept {}
+  reloco::sink sink() { return reloco::sink::to<&fake_terminal::write>(*this); }
+  result<std::size_t> read(reloco::span<char> buf, int) noexcept {
+    const std::size_t n = input.size() < buf.size() ? input.size() : buf.size();
+    for (std::size_t i = 0; i < n; ++i) {
+      buf[i] = input[i];
+    }
+    input.erase(0, n);
+    return n;
   }
-  byte_source source() {
-    return {this, [](void *ctx, reloco::span<char> buf, int) noexcept -> result<std::size_t> {
-              auto &self = *static_cast<fake_terminal *>(ctx);
-              const std::size_t n = self.input.size() < buf.size() ? self.input.size() : buf.size();
-              for (std::size_t i = 0; i < n; ++i) {
-                buf[i] = self.input[i];
-              }
-              self.input.erase(0, n);
-              return n;
-            }};
-  }
+  byte_source source() { return byte_source::from<&fake_terminal::read>(*this); }
 };
 
 } // namespace

@@ -74,8 +74,10 @@ private:
 
   void sync_bars() noexcept;
 
-  void unlink_bar(reloco::value_ptr<scroll_bar> &current, const scroll_bar *replacement) noexcept {
-    if (const reloco::value_ptr<scroll_bar> old = current; old && old.get() != replacement) {
+  // Takes @p current (whose bar is @p old) off its bar, unless that bar is @p replacement.
+  static void unlink_bar(reloco::value_ptr<scroll_bar> &current, reloco::optional<scroll_bar &> old,
+                         const scroll_bar *replacement) noexcept {
+    if (old && old.as_ptr() != replacement) {
       current = nullptr;
       old->clear_client();
     }

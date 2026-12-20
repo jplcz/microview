@@ -238,16 +238,8 @@ MICROVIEW_INLINE void ansi_writer::flush() noexcept {
   }
 }
 
-// the sink callback signature: ctx is this writer, from as_sink().
-MICROVIEW_INLINE void ansi_writer::sink_write(void *ctx, string_view sv) noexcept {
-  static_cast<ansi_writer *>(ctx)->raw(sv);
-}
-
 MICROVIEW_INLINE reloco::sink ansi_writer::as_sink() & noexcept RELOCO_LIFETIMEBOUND {
-  reloco::sink s;
-  s.ctx = this;
-  s.write_fn = &ansi_writer::sink_write;
-  return s;
+  return reloco::sink::to<&ansi_writer::raw>(*this);
 }
 
 // ---- ansi_input_decoder -----------------------------------------------------------------------------------------
@@ -1051,7 +1043,7 @@ MICROVIEW_INLINE std::uint32_t ansi_backend::attach_image(const pixmap &image, e
   }
   const std::uint32_t id = images_.add(image, cells);
   if (options_.graphics == graphics_protocol::kitty) {
-    if (const reloco::value_ptr<const detail::ansi::image_entry> e = images_.find(id)) {
+    if (const reloco::optional<const detail::ansi::image_entry &> e = images_.find(id)) {
       send_kitty(*e);
     }
   }
@@ -1200,7 +1192,7 @@ MICROVIEW_INLINE void ansi_backend::show_images() noexcept {
       for (const detail::ansi::image_area &b : shown_) {
         shown = shown || a == b;
       }
-      const reloco::value_ptr<const detail::ansi::image_entry> e = images_.find(a.id);
+      const reloco::optional<const detail::ansi::image_entry &> e = images_.find(a.id);
       detail::ansi::image_area cut = a;
       if (cut.screen.bottom() >= size_.height) {
         cut.screen.height = size_.height - 1 - cut.screen.y;

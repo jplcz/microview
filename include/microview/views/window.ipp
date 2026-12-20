@@ -87,7 +87,7 @@ MICROVIEW_INLINE bool window::focus_toward(key direction) noexcept {
   const auto gap = [](int a0, int a1, int b0, int b1) noexcept {
     return b1 <= a0 ? a0 - b1 : (a1 <= b0 ? b0 - a1 : 0);
   };
-  reloco::value_ptr<view> best{};
+  reloco::optional<view &> best{};
   int best_score = 0;
   for_each_focus_stop([&from, base, vertical, forward, here, &gap, &best, &best_score](view &v) noexcept {
     if (&v == from.as_ptr()) {
@@ -104,7 +104,7 @@ MICROVIEW_INLINE bool window::focus_toward(key direction) noexcept {
         vertical ? gap(here.x, here.right(), r.x, r.right()) : gap(here.y, here.bottom(), r.y, r.bottom());
     const int score = across * 8 + along; // in line first, then the nearest
     if (!best || score < best_score) {
-      best = &v;
+      best = v;
       best_score = score;
     }
   });

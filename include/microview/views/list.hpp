@@ -230,7 +230,7 @@ public:
   /** @brief Follows @p bar and moves it along, until either of them is destroyed. */
   // the list and the bar unlink each other when either is destroyed.
   void set_scroll_bar(scroll_bar &bar) noexcept {
-    if (const reloco::value_ptr<scroll_bar> old = bar_; old && old.get() != &bar) {
+    if (const reloco::optional<scroll_bar &> old = attached_scroll_bar(); old && old.as_ptr() != &bar) {
       bar_ = nullptr;
       old->clear_client();
     }
@@ -287,7 +287,7 @@ public:
    * @brief The text of item @p index, which typing matches; a subclass overriding `count()` should say. A model's
    * value that is not text is written into the list's own buffer (at most 64 bytes), valid until the next call.
    */
-  [[nodiscard]] virtual string_view item_text(std::size_t index) noexcept;
+  [[nodiscard]] virtual string_view item_text(std::size_t index) noexcept RELOCO_LIFETIMEBOUND;
 
   /** @brief What was typed to find an item, until the pause that forgets it. */
   [[nodiscard]] string_view typed() const & noexcept RELOCO_LIFETIMEBOUND {
@@ -326,9 +326,9 @@ private:
   void model_detached() noexcept override;
 
   void sync_bar() noexcept {
-    if (bar_) {
+    if (const reloco::optional<scroll_bar &> bar = attached_scroll_bar()) {
       const std::size_t n = count();
-      bar_->set_params(to_int(current_), 0, n > 0 ? to_int(n - 1) : 0, size().height > 1 ? size().height - 1 : 1);
+      bar->set_params(to_int(current_), 0, n > 0 ? to_int(n - 1) : 0, size().height > 1 ? size().height - 1 : 1);
     }
   }
 
@@ -344,6 +344,15 @@ private:
   std::size_t typed_length_{0};
   view_timer typed_timer_{*this};
   model_link link_{*this, *this};
+  // Appends what fits of @p sv to text_.
+  void append_text(string_view sv) noexcept {
+    for (const char c : sv) {
+      if (text_length_ < text_.size()) {
+        text_[text_length_++] = c;
+      }
+    }
+  }
+
   reloco::array<char, 64> text_{}; // a model value that is not text, as text
   std::size_t text_length_{0};
 };

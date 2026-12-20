@@ -55,9 +55,9 @@ MICROVIEW_INLINE void table_view::set_current(std::size_t row, std::size_t colum
 }
 
 MICROVIEW_INLINE void table_view::sync_bar() noexcept {
-  if (bar_) {
-    bar_->set_params(reloco::checked_cast<int>(row_).unwrap_or(0), 0,
-                     reloco::checked_cast<int>(rows_ > 0 ? rows_ - 1 : 0).unwrap_or(0), body_rows());
+  if (const reloco::optional<scroll_bar &> bar = attached_scroll_bar()) {
+    bar->set_params(reloco::checked_cast<int>(row_).unwrap_or(0), 0,
+                    reloco::checked_cast<int>(rows_ > 0 ? rows_ - 1 : 0).unwrap_or(0), body_rows());
   }
 }
 
@@ -446,7 +446,7 @@ MICROVIEW_INLINE bool table_view::activate_current() noexcept {
 
 MICROVIEW_INLINE table_view::~table_view() {
   editor_.close();
-  if (const reloco::value_ptr<scroll_bar> bar = bar_) {
+  if (const reloco::optional<scroll_bar &> bar = attached_scroll_bar()) {
     bar_ = nullptr;
     bar->clear_client();
   }

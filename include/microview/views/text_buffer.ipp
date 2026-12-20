@@ -19,7 +19,7 @@ namespace microview {
 MICROVIEW_INLINE std::uint32_t edit_history::get(std::size_t at) const noexcept {
   std::uint32_t v = 0;
   for (std::size_t i = 0; i < 4; ++i) {
-    v |= static_cast<std::uint32_t>(static_cast<unsigned char>(storage_[at + i])) << (8U * i);
+    v |= static_cast<std::uint32_t>(static_cast<unsigned char>(storage()[at + i])) << (8U * i);
   }
   return v;
 }
@@ -27,12 +27,12 @@ MICROVIEW_INLINE std::uint32_t edit_history::get(std::size_t at) const noexcept 
 MICROVIEW_INLINE void edit_history::put(std::size_t at, std::size_t value) noexcept {
   const std::uint32_t v = reloco::checked_cast<std::uint32_t>(value).unwrap_or(0); // record() keeps sizes in range
   for (std::size_t i = 0; i < 4; ++i) {
-    storage_[at + i] = static_cast<char>(static_cast<unsigned char>((v >> (8U * i)) & 0xFFU));
+    storage()[at + i] = static_cast<char>(static_cast<unsigned char>((v >> (8U * i)) & 0xFFU));
   }
 }
 
 MICROVIEW_INLINE edit_history::change edit_history::read(std::size_t start) const & noexcept {
-  const string_view all(storage_.data(), used_);
+  const string_view all(storage().data(), used_);
   change c;
   c.at = get(start);
   const std::size_t removed = get(start + 4);
@@ -47,7 +47,7 @@ MICROVIEW_INLINE edit_history::change edit_history::read(std::size_t start) cons
 MICROVIEW_INLINE void edit_history::drop_oldest() noexcept {
   const std::size_t n = size_at(0);
   for (std::size_t i = n; i < used_; ++i) {
-    storage_[i - n] = storage_[i];
+    storage()[i - n] = storage()[i];
   }
   used_ -= n;
   undo_end_ = undo_end_ > n ? undo_end_ - n : 0;
@@ -57,21 +57,20 @@ MICROVIEW_INLINE void edit_history::drop_oldest() noexcept {
 // make way) and copies them there. False, with the history cleared, when even dropping every older record leaves no
 // room.
 MICROVIEW_INLINE bool edit_history::make_room(std::size_t n) noexcept {
-  if (storage_.size() - used_ >= n) {
+  if (storage().size() - used_ >= n) {
     return true;
   }
   if (!growable_ || n > limit_ - used_) {
     return false;
   }
   const std::size_t need = used_ + n;
-  std::size_t want = storage_.size() > limit_ / 2 ? limit_ : storage_.size() * 2;
+  std::size_t want = storage().size() > limit_ / 2 ? limit_ : storage().size() * 2;
   want = want < 256 ? 256 : want;
   want = want < need ? need : want;
   want = want < limit_ ? want : limit_;
   if (!owned_.try_resize(want, '\0') && (want == need || !owned_.try_resize(need, '\0'))) {
     return false; // out of memory: the oldest steps make way instead
   }
-  storage_ = reloco::span<char>(owned_.data(), owned_.size());
   return true;
 }
 
@@ -88,10 +87,10 @@ MICROVIEW_INLINE bool edit_history::grow(std::size_t &start, std::size_t offset,
   }
   const std::size_t gap = start + offset;
   for (std::size_t i = used_; i > gap; --i) {
-    storage_[i - 1 + n] = storage_[i - 1];
+    storage()[i - 1 + n] = storage()[i - 1];
   }
   for (std::size_t i = 0; i < n; ++i) {
-    storage_[gap + i] = bytes[i];
+    storage()[gap + i] = bytes[i];
   }
   used_ += n;
   undo_end_ = used_;
@@ -104,7 +103,7 @@ MICROVIEW_INLINE bool edit_history::try_merge(std::size_t at, string_view remove
     return false;
   }
   std::size_t start = undo_end_ - get(undo_end_ - trailer_size);
-  const auto last = static_cast<edit_kind>(static_cast<unsigned char>(storage_[start + 20]));
+  const auto last = static_cast<edit_kind>(static_cast<unsigned char>(storage()[start + 20]));
   const std::size_t last_at = get(start);
   const std::size_t last_removed = get(start + 4);
   const std::size_t last_inserted = get(start + 8);
@@ -113,7 +112,7 @@ MICROVIEW_INLINE bool edit_history::try_merge(std::size_t at, string_view remove
       return false;
     }
     if (kind == edit_kind::typing && last_inserted > 0) {
-      const char before = storage_[start + header_size + last_removed + last_inserted - 1];
+      const char before = storage()[start + header_size + last_removed + last_inserted - 1];
       if ((before == ' ' || before == '\n') && inserted[0] != ' ' && inserted[0] != '\n') {
         return false; // a new word: a step of its own
       }
@@ -174,12 +173,12 @@ MICROVIEW_INLINE void edit_history::record(std::size_t at, string_view removed, 
   put(start + 8, inserted.size());
   put(start + 12, cursor);
   put(start + 16, anchor);
-  storage_[start + 20] = static_cast<char>(kind);
+  storage()[start + 20] = static_cast<char>(kind);
   for (std::size_t i = 0; i < removed.size(); ++i) {
-    storage_[start + header_size + i] = removed[i];
+    storage()[start + header_size + i] = removed[i];
   }
   for (std::size_t i = 0; i < inserted.size(); ++i) {
-    storage_[start + header_size + removed.size() + i] = inserted[i];
+    storage()[start + header_size + removed.size() + i] = inserted[i];
   }
   put(used_ - trailer_size, total);
   undo_end_ = used_;
@@ -209,13 +208,13 @@ MICROVIEW_INLINE bool edit_history::redo(change &out) noexcept {
 }
 
 MICROVIEW_INLINE bool text_buffer::reserve(std::size_t n) noexcept {
-  if (n <= storage_.size()) {
+  if (n <= storage().size()) {
     return true;
   }
   if (!growable_ || n > limit_) {
     return false;
   }
-  std::size_t want = storage_.size() > SIZE_MAX / 2 ? SIZE_MAX : storage_.size() * 2;
+  std::size_t want = storage().size() > SIZE_MAX / 2 ? SIZE_MAX : storage().size() * 2;
   want = want < 256 ? 256 : want;
   want = want < n ? n : want;
   want = want < limit_ ? want : limit_;
@@ -224,7 +223,6 @@ MICROVIEW_INLINE bool text_buffer::reserve(std::size_t n) noexcept {
       return false;
     }
   }
-  storage_ = reloco::span<char>(owned_.data(), owned_.size());
   return true;
 }
 
@@ -233,10 +231,10 @@ MICROVIEW_INLINE bool text_buffer::insert(std::size_t at, string_view s) noexcep
     return false;
   }
   for (std::size_t i = length_; i > at; --i) {
-    storage_[i - 1 + s.size()] = storage_[i - 1];
+    storage()[i - 1 + s.size()] = storage()[i - 1];
   }
   for (std::size_t i = 0; i < s.size(); ++i) {
-    storage_[at + i] = s[i];
+    storage()[at + i] = s[i];
   }
   length_ += s.size();
   return true;
@@ -248,7 +246,7 @@ MICROVIEW_INLINE void text_buffer::erase(std::size_t from, std::size_t to) noexc
     return;
   }
   for (std::size_t i = to; i < length_; ++i) {
-    storage_[from + i - to] = storage_[i];
+    storage()[from + i - to] = storage()[i];
   }
   length_ -= to - from;
 }

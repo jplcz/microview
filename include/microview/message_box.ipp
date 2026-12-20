@@ -16,11 +16,10 @@ MICROVIEW_INLINE void message_box_dialog::prepare(string_view title RELOCO_LIFET
   }
   constexpr int button_width = 10;
   constexpr int gap = 2;
-  const reloco::array<reloco::value_ptr<button>, 4> all{{&yes_, &no_, &ok_, &cancel_}};
   const reloco::array<message_buttons, 4> flags{
       {message_buttons::yes, message_buttons::no, message_buttons::ok, message_buttons::cancel}};
   int count = 0;
-  for (std::size_t i = 0; i < all.size(); ++i) {
+  for (std::size_t i = 0; i < flags.size(); ++i) {
     count += has(buttons, flags[i]) ? 1 : 0;
   }
   if (count == 0) {
@@ -49,21 +48,22 @@ MICROVIEW_INLINE void message_box_dialog::prepare(string_view title RELOCO_LIFET
   body_.set_text(text);
   body_.set_bounds({2, 2, inner, lines});
   int x = (width - row_width) / 2;
-  reloco::value_ptr<button> first{};
-  for (std::size_t i = 0; i < all.size(); ++i) {
+  reloco::optional<std::size_t> first{};
+  for (std::size_t i = 0; i < flags.size(); ++i) {
     const bool shown = has(buttons, flags[i]);
-    all[i]->set_visible(shown);
+    button_at(i).set_visible(shown);
     if (!shown) {
       continue;
     }
-    all[i]->set_bounds({x, height - 3, button_width, 2});
+    button_at(i).set_bounds({x, height - 3, button_width, 2});
     x += button_width + gap;
     if (!first) {
-      first = all[i];
+      first = i;
     }
   }
-  focus(*first);
-  set_default_command(first->command());
+  const std::size_t shown_first = first.value_or(2); // count > 0: one is shown
+  set_default_command(button_at(shown_first).command());
+  focus(button_at(shown_first));
 }
 
 MICROVIEW_INLINE void message_box_dialog::show(application &app, string_view title RELOCO_LIFETIME_CAPTURE_BY_THIS,

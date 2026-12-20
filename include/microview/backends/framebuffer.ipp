@@ -6,7 +6,7 @@
 
 #include "framebuffer.hpp"
 
-#include <cstring>
+#include <reloco/endian.hpp>
 
 namespace microview {
 
@@ -151,12 +151,12 @@ inline void store_pixel(pixel_buffer &out, int x, int y, std::uint32_t v) noexce
   switch (out.format) {
   case pixel_format::xrgb8888:
     // one 4-byte store in the CPU's order; pixel_offset checked the room.
-    std::memcpy(at.data(), &v, 4);
+    (void)reloco::try_store<reloco::native_byte_order>(at.as_writable_bytes(), v);
     break;
   case pixel_format::rgb565: {
     const auto h = static_cast<std::uint16_t>(v & 0xFFFFU);
     // one 2-byte store in the CPU's order; pixel_offset checked the room.
-    std::memcpy(at.data(), &h, 2);
+    (void)reloco::try_store<reloco::native_byte_order>(at.as_writable_bytes(), h);
     break;
   }
   case pixel_format::rgb565_be:
@@ -176,16 +176,12 @@ inline std::uint32_t load_pixel(reloco::span<const std::uint8_t> bytes, extent s
   const reloco::span<const std::uint8_t> at = bytes.subspan(i);
   switch (format) {
   case pixel_format::xrgb8888: {
-    std::uint32_t v = 0;
     // one 4-byte load in the CPU's order; pixel_offset checked the room.
-    std::memcpy(&v, at.data(), 4);
-    return v;
+    return reloco::try_load<std::uint32_t, reloco::native_byte_order>(at.as_bytes()).value_or(0U);
   }
   case pixel_format::rgb565: {
-    std::uint16_t h = 0;
     // one 2-byte load in the CPU's order; pixel_offset checked the room.
-    std::memcpy(&h, at.data(), 2);
-    return h;
+    return reloco::try_load<std::uint16_t, reloco::native_byte_order>(at.as_bytes()).value_or(std::uint16_t{0});
   }
   case pixel_format::rgb565_be:
     return static_cast<std::uint32_t>(at[0]) << 8U | at[1];
@@ -207,7 +203,7 @@ inline std::uint32_t load_pixel(reloco::span<const std::uint8_t> bytes, extent s
 
 // Draws cell @p s of picture @p e (null: put away) at cell @p at, each cell @p font's size.
 inline void render_image_cell(pixel_buffer &out, point at, image_spot s,
-                              const reloco::value_ptr<const microview::detail::image_entry> &e, const bitmap_font &font,
+                              reloco::optional<const microview::detail::image_entry &> e, const bitmap_font &font,
                               const framebuffer_colors &colors) noexcept {
   if (!e) {
     render_cell(out, at, cell{}, font, colors);

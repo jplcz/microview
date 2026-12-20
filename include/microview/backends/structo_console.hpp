@@ -15,7 +15,7 @@
  * structo::hw::input_device_ref keyboard(my_ps2);    // HID key events
  * structo::hw::clock_reader clock(my_clock);         // optional: time for view timers and double clicks
  * microview::structo_console_options o;
- * o.clock = &clock;
+ * o.clock = clock;
  * microview::structo_console_backend console(screen, keyboard, o);
  * microview::application app(console);
  * (void)app.run(); // on the build's reactor; on a board, structo::io::bare_metal_platform (see below)
@@ -122,7 +122,7 @@ struct RELOCO_POINTER structo_console_options {
   /** @brief A pointer device (mouse, tablet), if any; the keyboard device may report pointer events too. */
   structo::hw::input_device_ref pointer{};
   /** @brief Time for view timers, double clicks and poll timeouts; none: reloco's clock if it has one. */
-  reloco::value_ptr<structo::hw::clock_reader> clock{};
+  reloco::optional<structo::hw::clock_reader &> clock{};
   /** @brief Without a clock: how many empty polls make a millisecond of a timeout. */
   std::uint32_t polls_per_ms{1000};
   /** @brief Draw the pointer as a cell in swapped colors once a pointer event came. */

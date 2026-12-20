@@ -57,8 +57,8 @@ MICROVIEW_INLINE void scroller::scroll_into_view(rect r) noexcept {
 
 MICROVIEW_INLINE void scroller::set_scroll_bars(reloco::optional<scroll_bar &> horizontal,
                                                 reloco::optional<scroll_bar &> vertical) noexcept {
-  unlink_bar(hbar_, horizontal.as_ptr());
-  unlink_bar(vbar_, vertical.as_ptr());
+  unlink_bar(hbar_, hbar(), horizontal.as_ptr());
+  unlink_bar(vbar_, vbar(), vertical.as_ptr());
   RELOCO_UNSAFE("a bar and its client unlink each other when either is destroyed (scroll_bar_gone, ~scroller): the bar "
                 "is null or live") {
     hbar_ = horizontal.as_ptr();

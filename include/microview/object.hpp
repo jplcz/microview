@@ -50,7 +50,12 @@ namespace microview {
 /** @brief A class, as `object::of_class` gives it: its type and its base's record (none for `object`). */
 struct RELOCO_POINTER object_class {
   reloco::type_id type{};
-  reloco::value_ptr<const object_class> base{};
+  reloco::value_ptr<const object_class> base{}; ///< Set only by `object_class_of`: a static record.
+
+  /** @brief Its base's record; none for `object`. */
+  [[nodiscard]] reloco::optional<const object_class &> base_class() const noexcept {
+    RELOCO_UNSAFE("base is null or object_class_of<...>::value of the base, a static record") { return base.as_mut(); }
+  }
 };
 
 class object;
@@ -89,7 +94,7 @@ public:
 
   /** @brief Whether it is a @p t: its very class, or one that class derives from. */
   [[nodiscard]] bool is_a(reloco::type_id t) const noexcept {
-    for (reloco::value_ptr<const object_class> c = &of_class(); c; c = c->base) {
+    for (reloco::optional<const object_class &> c = of_class(); c; c = c->base_class()) {
       if (c->type == t) {
         return true;
       }

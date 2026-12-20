@@ -76,7 +76,7 @@ TEST(Layout, ABoxSharesItsLengthBySizeAndWeight) {
 TEST(Layout, LayOutPlacesViewsInAColumn) {
   button a({}, "A", commands::ok);
   button b({}, "B", commands::ok);
-  const std::array<layout_item, 3> items{{{&a, 2, 0}, {nullptr, 1, 0}, {&b, 0, 1}}};
+  const std::array<layout_item, 3> items{{{a, 2, 0}, {reloco::nullopt, 1, 0}, {b, 0, 1}}};
   lay_out({5, 3, 20, 10}, box_direction::column, items);
   EXPECT_EQ(a.bounds(), (rect{5, 3, 20, 2}));
   EXPECT_EQ(b.bounds(), (rect{5, 6, 20, 7})); // after a gap of one empty item

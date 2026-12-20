@@ -9,7 +9,7 @@
 namespace microview {
 
 MICROVIEW_INLINE void help_viewer::show(std::uint32_t id) noexcept {
-  const reloco::value_ptr<const help_topic> t = find(id);
+  const reloco::optional<const help_topic &> t = find(id);
   const std::uint32_t real = t ? t->id : 0;
   if (shown_ && real != current_) {
     if (depth_ == history_.size()) { // full: the oldest goes

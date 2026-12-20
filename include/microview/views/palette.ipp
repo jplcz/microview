@@ -93,11 +93,12 @@ MICROVIEW_INLINE bool command_palette::refilter() noexcept {
 }
 
 MICROVIEW_INLINE string_view command_palette::entry_list::item_text(std::size_t index) noexcept {
-  return index < owner_->shown_.size() ? owner_->shown_[index].title : string_view{};
+  const command_palette &p = owner();
+  return index < p.shown_.size() ? p.shown_[index].title : string_view{};
 }
 
 MICROVIEW_INLINE void command_palette::entry_list::draw_item(canvas &row, std::size_t index, const style &st) noexcept {
-  const palette_entry &e = owner_->shown_[index];
+  const palette_entry &e = owner().shown_[index];
   int x = 1;
   for (std::size_t i = 0; i < e.title.size();) {
     if (e.title[i] == '~') {

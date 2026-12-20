@@ -75,10 +75,7 @@ template <std::size_t N> struct fixed_text {
     }
   }
   [[nodiscard]] reloco::sink as_sink() & noexcept RELOCO_LIFETIMEBOUND {
-    reloco::sink s;
-    s.ctx = this;
-    s.write_fn = [](void *ctx, string_view sv) noexcept { static_cast<fixed_text *>(ctx)->append(sv); };
-    return s;
+    return reloco::sink::to<&fixed_text::append>(*this);
   }
   [[nodiscard]] string_view view() const & noexcept RELOCO_LIFETIMEBOUND { return string_view(bytes.data(), size); }
   string_view view() const && = delete;

@@ -154,13 +154,13 @@ public:
     return false;
   }
 
-  [[nodiscard]] reloco::value_ptr<const image_entry> find(std::uint32_t id) const noexcept {
+  [[nodiscard]] reloco::optional<const image_entry &> find(std::uint32_t id) const noexcept RELOCO_LIFETIMEBOUND {
     for (const image_entry &e : slots_) {
       if (e.id == id && id != 0) {
-        return &e;
+        return e;
       }
     }
-    return nullptr;
+    return reloco::nullopt;
   }
 
   [[nodiscard]] bool empty() const noexcept {
