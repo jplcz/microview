@@ -54,7 +54,7 @@ struct binding_kind {
 MICROVIEW_API reloco::span<const binding_kind> builtin_binding_kinds() noexcept;
 
 /** @brief The value at the JSON Pointer @p pointer in @p doc; null when there is none. */
-[[nodiscard]] MICROVIEW_API reloco::value_ptr<const reloco::json>
+[[nodiscard]] MICROVIEW_API reloco::optional<const reloco::json &>
 find_pointer(const reloco::json &doc RELOCO_LIFETIMEBOUND, string_view pointer) noexcept;
 
 class RELOCO_OWNER MICROVIEW_API data_bindings final : public view_watcher {
@@ -79,7 +79,7 @@ public:
   [[nodiscard]] result<void> set_data(const reloco::json &doc) noexcept;
 
   /** @brief The value at @p pointer; null when there is none. */
-  [[nodiscard]] reloco::value_ptr<const reloco::json> get(string_view pointer) const noexcept {
+  [[nodiscard]] reloco::optional<const reloco::json &> get(string_view pointer) const noexcept RELOCO_LIFETIMEBOUND {
     return find_pointer(data_, pointer);
   }
   /**
@@ -95,7 +95,7 @@ public:
   [[nodiscard]] result<void> bind_all(view_set &set) noexcept;
   void unbind(view &v) noexcept;
   /** @brief The pointer @p v is bound to; empty when it is not bound. */
-  [[nodiscard]] string_view pointer_of(const view &v) const noexcept;
+  [[nodiscard]] string_view pointer_of(const view &v) const noexcept RELOCO_LIFETIMEBOUND;
   /** @brief How many views are bound. */
   [[nodiscard]] std::size_t size() const noexcept { return bound_.size(); }
 
@@ -115,10 +115,14 @@ private:
   struct RELOCO_OWNER binding {
     reloco::value_ptr<view> v{};
     reloco::string pointer;
-    reloco::value_ptr<const binding_kind> kind{};
+    reloco::optional<const binding_kind &> kind{};
   };
 
-  [[nodiscard]] reloco::value_ptr<const binding_kind> kind_of(view &v) const noexcept;
+  RELOCO_LT_RETURN(kinds) [[nodiscard]] reloco::optional<const binding_kind &> kind_of(view &v) const noexcept;
+  // The view @p b binds: bound views are watched, and one leaving is unbound before it goes.
+  [[nodiscard]] static view &view_of(const binding &b) noexcept {
+    RELOCO_UNSAFE("a bound view is watched, and watched_view_leaving unbinds it before it goes") { return *b.v; }
+  }
   // Shows in @p b's view the value at its pointer, if there is one.
   void show(binding &b) noexcept;
   // Puts @p b's view's value at its pointer; @p tell: `on_change` hears of it.
@@ -126,7 +130,7 @@ private:
 
   reloco::json data_;
   reloco::vector<binding> bound_;
-  reloco::span<const binding_kind> kinds_{};
+  reloco::span<const binding_kind> kinds_ RELOCO_LT(kinds){};
   change_handler on_change_{};
   bool showing_{false}; // a view is being shown a value: its change is not news
 };

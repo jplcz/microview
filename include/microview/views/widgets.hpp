@@ -23,12 +23,12 @@ class RELOCO_POINTER MICROVIEW_API label : public view {
 public:
   MICROVIEW_OBJECT(label, view);
   void describe(description &d) noexcept override { d.add(text_); }
-  [[nodiscard]] reloco::optional<view &> names() const noexcept override { return link_; }
+  [[nodiscard]] reloco::optional<view &> names() const noexcept override { return link_.get(); }
   label(rect bounds, string_view text RELOCO_LIFETIMEBOUND) noexcept
       : view(bounds), text_(text), hotkey_(hotkey_of(text)) {}
 
-  /** @brief The control (in the same group) the label names; it must outlive the label or be unlinked. */
-  void set_link(view &v RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept { link_ = v; }
+  /** @brief The control (in the same group) the label names; the link clears itself when the control goes. */
+  void set_link(view &v) noexcept { link_.set(v); }
 
   void set_text(string_view t RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     text_ = t;
@@ -45,13 +45,14 @@ public:
 
 private:
   void focus_link() noexcept {
-    if (const auto o = link_->owner()) {
-      o->focus(*link_);
+    const reloco::optional<view &> v = link_.get();
+    if (const auto o = v ? v->owner() : reloco::nullopt) {
+      o->focus(*v);
     }
   }
 
   string_view text_;
-  reloco::optional<view &> link_{};
+  view_link link_;
   char32_t hotkey_{0};
 };
 

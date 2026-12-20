@@ -97,6 +97,13 @@ private:
     void model_reset() noexcept override;
     void model_gone() noexcept override;
 
+    // The proxy this follower is a member of.
+    [[nodiscard]] proxy_model &owner() const noexcept {
+      RELOCO_UNSAFE("owner_ is the proxy this follower is a member of: it lives as long as the follower") {
+        return *owner_;
+      }
+    }
+
     reloco::value_ptr<proxy_model> owner_;
   };
 

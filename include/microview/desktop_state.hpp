@@ -43,12 +43,12 @@ namespace microview {
 /** @brief A window whose layout is saved, under @p id. */
 struct RELOCO_POINTER tracked_window {
   string_view id{};
-  reloco::value_ptr<window> target{};
+  reloco::optional<window &> target{};
 
   tracked_window() = default;
   tracked_window(string_view i RELOCO_LIFETIMEBOUND,
                  window &w RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
-      : id(i), target(&w) {}
+      : id(i), target(w) {}
 };
 
 /** @brief One window in a saved layout. */

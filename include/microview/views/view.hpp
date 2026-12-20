@@ -220,6 +220,38 @@ private:
   bool repeat_{false};
 };
 
+/**
+ * @brief A link from one view to another that the other clears when it is destroyed, so it never dangles: what a
+ * label names (`label::set_link`). The holder must not move (copy and move are deleted).
+ */
+class RELOCO_PIN_LINK MICROVIEW_API view_link {
+public:
+  view_link() noexcept = default;
+  view_link(const view_link &) = delete;
+  view_link &operator=(const view_link &) = delete;
+  view_link(view_link &&) = delete;
+  view_link &operator=(view_link &&) = delete;
+  ~view_link() { hook_.unlink(); }
+
+  /** @brief The view linked to; none when unlinked, or once it is gone. */
+  [[nodiscard]] reloco::optional<view &> get() const noexcept {
+    RELOCO_UNSAFE("a view clears the links to it when it is destroyed (~view): target_ is null or live") {
+      return target_.as_mut();
+    }
+  }
+  /** @brief Links to @p v (unlinking from the view linked before). */
+  void set(view &v) noexcept;
+  void reset() noexcept {
+    hook_.unlink();
+    target_ = nullptr;
+  }
+
+private:
+  friend class view;
+  reloco::value_ptr<view> target_{};
+  reloco::pin_list_hook hook_; // on target_'s links
+};
+
 class RELOCO_POINTER MICROVIEW_API view : public object {
 public:
   MICROVIEW_ABSTRACT(view, object);
@@ -430,13 +462,15 @@ protected:
 private:
   friend class group;
   friend class application; // sets hovered_
+  friend class view_link;   // joins linked_from_
 
   // Reports @p r, in the owner's coordinates, up to the top of the tree; each group on the way clips it.
   void damage_in_owner(rect r) noexcept;
 
   rect bounds_;
   reloco::value_ptr<group> owner_{};
-  reloco::pin_list_hook sibling_hook_; // on owner_'s children
+  reloco::pin_list_hook sibling_hook_;                           // on owner_'s children
+  reloco::pin_list<view_link, &view_link::hook_> linked_from_{}; // links to this view, cleared as it goes
   string_view tooltip_{};
   reloco::optional<const theme &> theme_{};
   int hint_size_{0};

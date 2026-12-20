@@ -10,14 +10,14 @@ namespace microview {
 
 namespace detail::desktop_state {
 
-[[nodiscard]] inline reloco::value_ptr<window> find(reloco::span<const tracked_window> windows,
-                                                    string_view id) noexcept {
+[[nodiscard]] inline reloco::optional<window &> find(reloco::span<const tracked_window> windows,
+                                                     string_view id) noexcept {
   for (const tracked_window &t : windows) {
     if (t.target && t.id == id) {
       return t.target;
     }
   }
-  return nullptr;
+  return reloco::nullopt;
 }
 
 // @p r fitted to @p area: no bigger than it, and inside it.
@@ -43,7 +43,7 @@ MICROVIEW_INLINE void capture_desktop(application &app, reloco::span<const track
   int z = 0;
   d.for_each([&windows, &out, &z, &d](view &v) noexcept {
     for (const tracked_window &t : windows) {
-      if (!t.target || t.target.get() != &v || out.windows.full()) {
+      if (!t.target || t.target.as_ptr() != &v || out.windows.full()) {
         continue;
       }
       window_state s;
@@ -100,7 +100,7 @@ MICROVIEW_INLINE void apply_desktop(application &app, reloco::span<const tracked
       if (s.z != lowest) {
         continue;
       }
-      const reloco::value_ptr<window> w = detail::desktop_state::find(windows, s.id.view());
+      const reloco::optional<window &> w = detail::desktop_state::find(windows, s.id.view());
       if (!w) {
         continue;
       }
@@ -125,7 +125,7 @@ MICROVIEW_INLINE void apply_desktop(application &app, reloco::span<const tracked
     }
     next = lowest;
   }
-  if (const reloco::value_ptr<window> w = detail::desktop_state::find(windows, state.focused.view());
+  if (const reloco::optional<window &> w = detail::desktop_state::find(windows, state.focused.view());
       w && w->owner().as_ptr() == &d) {
     d.focus(*w);
   }

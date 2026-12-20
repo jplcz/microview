@@ -55,7 +55,7 @@ public:
 
   /** @brief The message shown under the field (empty: none). */
   [[nodiscard]] string_view message() const noexcept { return message_.text(); }
-  [[nodiscard]] reloco::optional<view &> control() const noexcept { return control_; }
+  [[nodiscard]] reloco::optional<view &> control() const noexcept { return control_.get(); }
   [[nodiscard]] const label &caption() const & noexcept RELOCO_LIFETIMEBOUND { return caption_; }
   const label &caption() const && = delete;
 
@@ -82,7 +82,7 @@ private:
   label caption_;
   message_view message_;
   checker check_{};
-  reloco::optional<view &> control_{};
+  view_link control_;          // cleared if the control goes first
   reloco::pin_list_hook hook_; // on its form's rows
   int height_{1};
 };
@@ -96,8 +96,7 @@ public:
    * @brief Adds @p row with @p control (@p height rows tall) under the rows before it. Both become the form's
    * (the control a child of it); a row leaves the form as it goes.
    */
-  // the control is linked into the row; the row leaves the form as it goes.
-  void add(form_field &row, view &control RELOCO_LIFETIME_CAPTURE_BY(row), int height = 1) noexcept;
+  void add(form_field &row, view &control, int height = 1) noexcept;
 
   /** @brief The width of the label column: the widest label's. */
   [[nodiscard]] int label_width() const noexcept {

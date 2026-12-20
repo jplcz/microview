@@ -247,7 +247,7 @@ MICROVIEW_INLINE void input_line::handle_event(event &e) noexcept {
   // With a completion list: Down or Ctrl+Space opens it; edits ask it again, below.
   const bool asks = completion_ && e.kind == event_kind::key &&
                     (e.is_key(key::down) || (e.code == key::character && e.ch == U' ' && e.mods == modifiers::ctrl));
-  if (asks && completion_->open()) {
+  if (asks && completion()->open()) {
     e.clear();
     return;
   }
@@ -299,14 +299,14 @@ MICROVIEW_INLINE void input_line::handle_event(event &e) noexcept {
     invalidate();
     e.clear();
     if (edits) {
-      completion_->text_changed();
+      completion()->text_changed();
     }
   }
 }
 
 MICROVIEW_INLINE input_line::~input_line() {
-  if (completion_) {
-    completion_->line_gone(); // the list outlives the line: it forgets it
+  if (const reloco::optional<autocomplete &> list = completion()) {
+    list->line_gone(); // the list outlives the line: it forgets it
   }
 }
 

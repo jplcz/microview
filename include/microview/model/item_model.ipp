@@ -24,11 +24,7 @@ namespace microview {
 
 // ---- model_listener ---------------------------------------------------------------------------------------------
 
-MICROVIEW_INLINE model_listener::~model_listener() {
-  if (model_) {
-    model_->unlisten(*this);
-  }
-}
+MICROVIEW_INLINE model_listener::~model_listener() = default; // link_ takes it off its model's listeners
 
 MICROVIEW_INLINE void model_listener::data_changed(const model_index & /*first*/,
                                                    const model_index & /*last*/) noexcept {}
@@ -57,7 +53,7 @@ MICROVIEW_INLINE void model_listener::model_gone() noexcept {}
 // ---- item_model -------------------------------------------------------------------------------------------------
 
 MICROVIEW_INLINE item_model::~item_model() {
-  while (const reloco::value_ptr<model_listener> l = listeners_.front()) {
+  while (const reloco::optional<model_listener &> l = listeners_.front()) {
     listeners_.remove(*l);
     l->model_ = nullptr;
     l->model_gone();
@@ -95,10 +91,10 @@ MICROVIEW_INLINE item_key item_model::key(const model_index &index) const noexce
   if (const result<reloco::any> held = data(index, item_role::key); held) {
     std::uint64_t named = 0;
     bool found = false;
-    if (const reloco::value_ptr<const std::uint64_t> u = held->downcast_ref<std::uint64_t>()) {
+    if (const reloco::optional<const std::uint64_t &> u = held->downcast_ref<std::uint64_t>()) {
       named = *u;
       found = true;
-    } else if (const reloco::value_ptr<const std::int64_t> s = held->downcast_ref<std::int64_t>()) {
+    } else if (const reloco::optional<const std::int64_t &> s = held->downcast_ref<std::int64_t>()) {
       // the bits are kept as they are; a key is a name, not a number.
       named = static_cast<std::uint64_t>(*s);
       found = true;
@@ -164,22 +160,21 @@ MICROVIEW_INLINE bool item_model::write_text(const model_index &index, const rel
 }
 
 MICROVIEW_INLINE void item_model::listen(model_listener &l) noexcept {
-  if (l.model_.get() == this) {
+  if (listeners_.contains(l)) {
     return;
   }
-  if (l.model_) {
-    l.model_->unlisten(l);
+  listeners_.push_front(l); // off the list of the model it followed
+  RELOCO_UNSAFE("~item_model takes every listener off, clearing model_, and a listener leaves as it goes: model_ is "
+                "null or live") {
+    l.model_ = this;
   }
-  listeners_.push_front(l);
-  l.model_ = this;
 }
 
 MICROVIEW_INLINE void item_model::unlisten(model_listener &l) noexcept {
-  if (l.model_.get() != this) {
+  if (!listeners_.contains(l)) {
     return;
   }
   listeners_.remove(l);
-  l.link_ = {};
   l.model_ = nullptr;
 }
 
@@ -265,7 +260,7 @@ namespace detail::model_text {
 
 // Writes @p value with microfmt when @p held holds a T.
 template <typename T> [[nodiscard]] bool write_as(const reloco::any &held, const reloco::sink &out) noexcept {
-  if (const reloco::value_ptr<const T> v = held.downcast_ref<T>()) {
+  if (const reloco::optional<const T &> v = held.downcast_ref<T>()) {
     microfmt::format_to(out, "{}", *v);
     return true;
   }
@@ -279,19 +274,19 @@ MICROVIEW_INLINE bool write_value(const reloco::any &value, const reloco::sink &
   if (!value.has_value()) {
     return false;
   }
-  if (const reloco::value_ptr<const string_view> s = value.downcast_ref<string_view>()) {
+  if (const reloco::optional<const string_view &> s = value.downcast_ref<string_view>()) {
     out.write(*s);
     return true;
   }
-  if (const reloco::value_ptr<const reloco::string> s = value.downcast_ref<reloco::string>()) {
+  if (const reloco::optional<const reloco::string &> s = value.downcast_ref<reloco::string>()) {
     out.write(s->view());
     return true;
   }
-  if (const reloco::value_ptr<const bool> b = value.downcast_ref<bool>()) {
+  if (const reloco::optional<const bool &> b = value.downcast_ref<bool>()) {
     out.write(*b ? string_view("true") : string_view("false"));
     return true;
   }
-  if (const reloco::value_ptr<const char32_t> c = value.downcast_ref<char32_t>()) {
+  if (const reloco::optional<const char32_t &> c = value.downcast_ref<char32_t>()) {
     const reloco::utf8_encoded enc = reloco::encode_utf8(*c);
     out.write(enc.view());
     return true;
@@ -331,7 +326,7 @@ struct RELOCO_POINTER classified {
 };
 
 template <typename T> [[nodiscard]] bool take_integer(const reloco::any &v, number &n) noexcept {
-  const reloco::value_ptr<const T> p = v.downcast_ref<T>();
+  const reloco::optional<const T &> p = v.downcast_ref<T>();
   if (!p) {
     return false;
   }
@@ -351,22 +346,22 @@ template <typename T> [[nodiscard]] bool take_integer(const reloco::any &v, numb
   if (!v.has_value()) {
     return c;
   }
-  if (const reloco::value_ptr<const bool> b = v.downcast_ref<bool>()) {
+  if (const reloco::optional<const bool &> b = v.downcast_ref<bool>()) {
     c.what = kind::boolean;
     c.flag = *b;
     return c;
   }
-  if (const reloco::value_ptr<const string_view> s = v.downcast_ref<string_view>()) {
+  if (const reloco::optional<const string_view &> s = v.downcast_ref<string_view>()) {
     c.what = kind::text;
     c.text = *s;
     return c;
   }
-  if (const reloco::value_ptr<const reloco::string> s = v.downcast_ref<reloco::string>()) {
+  if (const reloco::optional<const reloco::string &> s = v.downcast_ref<reloco::string>()) {
     c.what = kind::text;
     c.text = s->view();
     return c;
   }
-  if (const reloco::value_ptr<const char32_t> ch = v.downcast_ref<char32_t>()) {
+  if (const reloco::optional<const char32_t &> ch = v.downcast_ref<char32_t>()) {
     c.what = kind::number;
     c.num.magnitude = std::uint64_t{*ch};
     return c;
@@ -379,13 +374,13 @@ template <typename T> [[nodiscard]] bool take_integer(const reloco::any &v, numb
     return c;
   }
 #ifdef RELOCO_ENABLE_FLOAT
-  if (const reloco::value_ptr<const double> d = v.downcast_ref<double>()) {
+  if (const reloco::optional<const double &> d = v.downcast_ref<double>()) {
     c.what = kind::number;
     c.num.floating = true;
     c.num.real = *d;
     return c;
   }
-  if (const reloco::value_ptr<const float> f = v.downcast_ref<float>()) {
+  if (const reloco::optional<const float &> f = v.downcast_ref<float>()) {
     c.what = kind::number;
     c.num.floating = true;
     c.num.real = static_cast<double>(*f);
@@ -548,31 +543,31 @@ template <typename T>
 MICROVIEW_INLINE result<reloco::any> value_from_text(const reloco::any &like, string_view text,
                                                      reloco::allocator_ref alloc) noexcept {
   using namespace detail::model_values;
-  if (like.downcast_ref<int>() != nullptr) {
+  if (like.downcast_ref<int>().has_value()) {
     return integer_as<int>(text, alloc);
   }
-  if (like.downcast_ref<unsigned>() != nullptr) {
+  if (like.downcast_ref<unsigned>().has_value()) {
     return integer_as<unsigned>(text, alloc);
   }
-  if (like.downcast_ref<long>() != nullptr) {
+  if (like.downcast_ref<long>().has_value()) {
     return integer_as<long>(text, alloc);
   }
-  if (like.downcast_ref<unsigned long>() != nullptr) {
+  if (like.downcast_ref<unsigned long>().has_value()) {
     return integer_as<unsigned long>(text, alloc);
   }
-  if (like.downcast_ref<long long>() != nullptr) {
+  if (like.downcast_ref<long long>().has_value()) {
     return integer_as<long long>(text, alloc);
   }
-  if (like.downcast_ref<unsigned long long>() != nullptr) {
+  if (like.downcast_ref<unsigned long long>().has_value()) {
     return integer_as<unsigned long long>(text, alloc);
   }
-  if (like.downcast_ref<short>() != nullptr) {
+  if (like.downcast_ref<short>().has_value()) {
     return integer_as<short>(text, alloc);
   }
-  if (like.downcast_ref<unsigned short>() != nullptr) {
+  if (like.downcast_ref<unsigned short>().has_value()) {
     return integer_as<unsigned short>(text, alloc);
   }
-  if (like.downcast_ref<bool>() != nullptr) {
+  if (like.downcast_ref<bool>().has_value()) {
     const string_view t = trimmed(text);
     const bool yes = t == "true" || t == "1" || t == "yes";
     if (!yes && t != "false" && t != "0" && t != "no") {
@@ -580,7 +575,7 @@ MICROVIEW_INLINE result<reloco::any> value_from_text(const reloco::any &like, st
     }
     return reloco::any::try_allocate(alloc, yes);
   }
-  if (like.downcast_ref<reloco::string>() != nullptr) {
+  if (like.downcast_ref<reloco::string>().has_value()) {
     result<reloco::string> s = reloco::string::try_allocate(alloc, text);
     if (!s) {
       return reloco::unexpected(s.error());
@@ -595,7 +590,7 @@ MICROVIEW_INLINE result<void> toggle_checked(item_model &model, const model_inde
     return reloco::unexpected(error::unsupported_operation);
   }
   const result<reloco::any> now = model.data(index, item_role::checked);
-  const reloco::value_ptr<const bool> on = now ? now->downcast_ref<bool>() : nullptr;
+  const reloco::optional<const bool &> on = now ? now->downcast_ref<bool>() : reloco::nullopt;
   result<reloco::any> flipped = model.make_value(!(on && *on));
   if (!flipped) {
     return reloco::unexpected(flipped.error());

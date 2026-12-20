@@ -55,14 +55,20 @@ class RELOCO_OWNER MICROVIEW_API directory_listing {
 public:
   explicit directory_listing(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : path_(alloc), names_(alloc), entries_(alloc) {}
+  // Pinned: the entries are views of names_.
+  directory_listing(const directory_listing &) = delete;
+  directory_listing &operator=(const directory_listing &) = delete;
+  directory_listing(directory_listing &&) = delete;
+  directory_listing &operator=(directory_listing &&) = delete;
+  ~directory_listing() = default;
 
   /**
    * @brief Reads @p path, keeping only files that end in @p suffix (all when empty). On failure (`not_found`,
    * `allocation_failed`) the listing is left empty but keeps the path.
    */
   [[nodiscard]] result<void> read(string_view path, string_view suffix = {}) noexcept {
+    entries_.clear(); // the views first, then what they view
     names_.clear();
-    entries_.clear();
     path_.clear();
     if (!append(path_, path)) {
       return reloco::unexpected(error::allocation_failed);
@@ -72,8 +78,8 @@ public:
       r = unsafe_read(suffix);
     }
     if (!r) {
-      names_.clear();
       entries_.clear();
+      names_.clear();
       return r;
     }
     sort();

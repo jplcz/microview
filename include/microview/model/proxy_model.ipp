@@ -98,64 +98,64 @@ MICROVIEW_INLINE proxy_model::follower::~follower() = default;
 MICROVIEW_INLINE void proxy_model::follower::data_changed(const model_index & /*first*/,
                                                           const model_index & /*last*/) noexcept {
   // Already changed: the rows are the same, so the old mapping still names them while views look before the reset.
-  owner_->source_changing();
-  owner_->source_changed();
+  owner().source_changing();
+  owner().source_changed();
 }
 
 MICROVIEW_INLINE void proxy_model::follower::header_changed(orientation o, std::size_t first,
                                                             std::size_t last) noexcept {
-  owner_->emit_header_changed(o, first, last);
+  owner().emit_header_changed(o, first, last);
 }
 
 MICROVIEW_INLINE void proxy_model::follower::rows_inserting(const model_index & /*parent*/, std::size_t /*first*/,
                                                             std::size_t /*last*/) noexcept {
-  owner_->source_changing();
+  owner().source_changing();
 }
 
 MICROVIEW_INLINE void proxy_model::follower::rows_inserted(const model_index & /*parent*/, std::size_t /*first*/,
                                                            std::size_t /*last*/) noexcept {
-  owner_->source_changed();
+  owner().source_changed();
 }
 
 MICROVIEW_INLINE void proxy_model::follower::rows_removing(const model_index & /*parent*/, std::size_t /*first*/,
                                                            std::size_t /*last*/) noexcept {
-  owner_->source_changing();
+  owner().source_changing();
 }
 
 MICROVIEW_INLINE void proxy_model::follower::rows_removed(const model_index & /*parent*/, std::size_t /*first*/,
                                                           std::size_t /*last*/) noexcept {
-  owner_->source_changed();
+  owner().source_changed();
 }
 
 MICROVIEW_INLINE void proxy_model::follower::columns_inserting(const model_index & /*parent*/, std::size_t /*first*/,
                                                                std::size_t /*last*/) noexcept {
-  owner_->source_changing();
+  owner().source_changing();
 }
 
 MICROVIEW_INLINE void proxy_model::follower::columns_inserted(const model_index & /*parent*/, std::size_t /*first*/,
                                                               std::size_t /*last*/) noexcept {
-  owner_->source_changed();
+  owner().source_changed();
 }
 
 MICROVIEW_INLINE void proxy_model::follower::columns_removing(const model_index & /*parent*/, std::size_t /*first*/,
                                                               std::size_t /*last*/) noexcept {
-  owner_->source_changing();
+  owner().source_changing();
 }
 
 MICROVIEW_INLINE void proxy_model::follower::columns_removed(const model_index & /*parent*/, std::size_t /*first*/,
                                                              std::size_t /*last*/) noexcept {
-  owner_->source_changed();
+  owner().source_changed();
 }
 
-MICROVIEW_INLINE void proxy_model::follower::model_resetting() noexcept { owner_->source_changing(); }
+MICROVIEW_INLINE void proxy_model::follower::model_resetting() noexcept { owner().source_changing(); }
 
-MICROVIEW_INLINE void proxy_model::follower::model_reset() noexcept { owner_->source_changed(); }
+MICROVIEW_INLINE void proxy_model::follower::model_reset() noexcept { owner().source_changed(); }
 
 MICROVIEW_INLINE void proxy_model::follower::model_gone() noexcept {
   // The source is half destroyed: its rows can no longer be read, so views see only the empty proxy.
-  owner_->begin_reset();
-  owner_->rebuild(); // no source any more: no rows
-  owner_->end_reset();
+  owner().begin_reset();
+  owner().rebuild(); // no source any more: no rows
+  owner().end_reset();
 }
 
 } // namespace microview

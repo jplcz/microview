@@ -289,8 +289,19 @@ MICROVIEW_INLINE void group::route_mouse(event &e) noexcept {
 }
 
 MICROVIEW_INLINE view::~view() {
+  while (const reloco::optional<view_link &> l = linked_from_.front()) {
+    linked_from_.remove(*l);
+    l->target_ = nullptr;
+  }
   if (owner_) {
     owner()->remove(*this);
+  }
+}
+
+MICROVIEW_INLINE void view_link::set(view &v) noexcept {
+  v.linked_from_.push_back(*this); // off the list of the view linked before
+  RELOCO_UNSAFE("~view clears the links on its list, and a link leaves it as it goes: target_ is null or live") {
+    target_ = &v;
   }
 }
 

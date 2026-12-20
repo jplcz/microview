@@ -40,7 +40,7 @@
 namespace microview {
 
 /** @brief A JSON document as a tree; see the file comment. */
-class MICROVIEW_API json_tree_model final : public item_model {
+class RELOCO_OWNER MICROVIEW_API json_tree_model final : public item_model {
 public:
   MICROVIEW_OBJECT(json_tree_model, item_model);
   /** @brief The columns, in order. */
@@ -66,8 +66,8 @@ public:
   [[nodiscard]] reloco::value_ptr<const reloco::json> value(const model_index &at) const noexcept;
 
   [[nodiscard]] model_index index(std::size_t row, std::size_t column,
-                                  const model_index &parent) const noexcept override;
-  [[nodiscard]] model_index parent(const model_index &child) const noexcept override;
+                                  const model_index &parent) const noexcept RELOCO_LIFETIMEBOUND override;
+  [[nodiscard]] model_index parent(const model_index &child) const noexcept RELOCO_LIFETIMEBOUND override;
   [[nodiscard]] std::size_t row_count(const model_index &parent) const noexcept override;
   [[nodiscard]] std::size_t column_count(const model_index &parent) const noexcept override;
   [[nodiscard]] bool has_children(const model_index &parent) const noexcept override;
@@ -75,7 +75,7 @@ public:
   [[nodiscard]] result<reloco::any> header_data(std::size_t section, orientation o,
                                                 item_role role) const noexcept override;
   [[nodiscard]] item_key key(const model_index &at) const noexcept override;
-  [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept override;
+  [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept RELOCO_LIFETIMEBOUND override;
 
 private:
   static constexpr std::size_t none = ~std::size_t{0};

@@ -96,7 +96,7 @@ public:
   [[nodiscard]] model_index map_to_source(const model_index &proxy) const noexcept;
 
   [[nodiscard]] model_index index(std::size_t row, std::size_t column,
-                                  const model_index &parent) const noexcept override;
+                                  const model_index &parent) const noexcept RELOCO_LIFETIMEBOUND override;
   [[nodiscard]] model_index parent(const model_index &child) const noexcept override;
   [[nodiscard]] std::size_t row_count(const model_index &parent) const noexcept override;
   [[nodiscard]] std::size_t column_count(const model_index &parent) const noexcept override;
@@ -107,7 +107,7 @@ public:
                                                 item_role role) const noexcept override;
   [[nodiscard]] item_flags flags(const model_index &at) const noexcept override;
   [[nodiscard]] item_key key(const model_index &at) const noexcept override;
-  [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept override;
+  [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept RELOCO_LIFETIMEBOUND override;
   [[nodiscard]] bool can_fetch_more(const model_index &parent) const noexcept override;
   [[nodiscard]] result<void> fetch_more(const model_index &parent) noexcept override;
 

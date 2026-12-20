@@ -37,7 +37,7 @@ public:
   [[nodiscard]] virtual std::size_t columns() const noexcept = 0;
 
   [[nodiscard]] model_index index(std::size_t row, std::size_t column,
-                                  const model_index &parent) const noexcept override;
+                                  const model_index &parent) const noexcept RELOCO_LIFETIMEBOUND override;
   [[nodiscard]] model_index parent(const model_index &child) const noexcept override;
   [[nodiscard]] std::size_t row_count(const model_index &parent) const noexcept override;
   [[nodiscard]] std::size_t column_count(const model_index &parent) const noexcept override;

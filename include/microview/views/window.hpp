@@ -34,7 +34,7 @@ public:
   /** @brief The area inside the frame, in the window's coordinates. */
   [[nodiscard]] rect client() const noexcept { return rect{0, 0, size().width, size().height}.inset(1); }
 
-  [[nodiscard]] reloco::optional<window &> as_window() noexcept override { return *this; }
+  [[nodiscard]] reloco::optional<window &> as_window() noexcept RELOCO_LIFETIMEBOUND override { return *this; }
 
   /** @brief Whether dragging the bottom-right corner (or Shift+arrows in move mode) resizes the window. */
   [[nodiscard]] bool resizable() const noexcept { return resizable_; }

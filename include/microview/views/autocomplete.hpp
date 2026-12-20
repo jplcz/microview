@@ -100,12 +100,19 @@ public:
   [[nodiscard]] std::size_t current() const noexcept { return list_.current(); }
   void set_current(std::size_t i) noexcept { list_.set_current(i); }
   /** @brief The line it completes; null once the line is gone. */
-  [[nodiscard]] reloco::optional<input_line &> line() const noexcept;
+  RELOCO_LT_RETURN(owner) [[nodiscard]] reloco::optional<input_line &> line() const noexcept;
 
   void handle_popup_event(event &e) noexcept override;
 
 private:
-  reloco::value_ptr<autocomplete> owner_;
+  // The autocomplete this popup is a member of.
+  [[nodiscard]] autocomplete &owner() const noexcept {
+    RELOCO_UNSAFE("owner_ is the autocomplete this popup is a member of: it lives as long as the popup") {
+      return *owner_;
+    }
+  }
+
+  reloco::value_ptr<autocomplete> owner_ RELOCO_LT(owner);
   list_box list_;
   scroll_bar bar_;
   detail::completion_caret caret_;
@@ -139,7 +146,7 @@ public:
   void close() noexcept;
   [[nodiscard]] bool is_open() const noexcept { return popup_.is_open(); }
   /** @brief The completions shown, or last asked for. */
-  [[nodiscard]] reloco::span<const string_view> candidates() const noexcept { return list_->entries(); }
+  [[nodiscard]] reloco::span<const string_view> candidates() const noexcept { return list_.entries(); }
   /** @brief Puts completion @p i in the line. */
   void accept(std::size_t i) noexcept;
   [[nodiscard]] reloco::optional<input_line &> line() const noexcept {
@@ -159,7 +166,7 @@ private:
   void line_gone() noexcept;
 
   reloco::value_ptr<input_line> line_;
-  reloco::value_ptr<completions> list_;
+  completions &list_;
   source source_{};
   int rows_{8};
   std::size_t min_length_{1};

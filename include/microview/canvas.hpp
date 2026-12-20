@@ -359,7 +359,7 @@ private:
     std::size_t pending_len{0};
 
     // the sink is used only inside print(), while this state lives.
-    [[nodiscard]] reloco::sink as_sink() & noexcept {
+    [[nodiscard]] reloco::sink as_sink() & noexcept RELOCO_LIFETIMEBOUND {
       reloco::sink s;
       s.ctx = this;
       s.write_fn = &print_state::write;

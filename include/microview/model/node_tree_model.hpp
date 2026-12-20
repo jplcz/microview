@@ -74,7 +74,8 @@ public:
    * @brief Adds @p value as row @p row (at most the parent's row count) under @p parent (the top level when
    * invalid); gives back its index (column 0).
    */
-  [[nodiscard]] result<model_index> insert(const model_index &parent, std::size_t row, T value) noexcept {
+  [[nodiscard]] result<model_index> insert(const model_index &parent, std::size_t row,
+                                           T value) noexcept RELOCO_LIFETIMEBOUND {
     const std::size_t up = parent.valid() ? slot_of(parent) : none;
     if ((parent.valid() && up == none) || row > children_of(up).size()) {
       return reloco::unexpected(error::out_of_bounds);
@@ -111,7 +112,7 @@ public:
   }
 
   /** @brief Adds @p value after the last row under @p parent. */
-  [[nodiscard]] result<model_index> append(const model_index &parent, T value) noexcept {
+  [[nodiscard]] result<model_index> append(const model_index &parent, T value) noexcept RELOCO_LIFETIMEBOUND {
     const std::size_t up = parent.valid() ? slot_of(parent) : none;
     if (parent.valid() && up == none) {
       return reloco::unexpected(error::out_of_bounds);
@@ -162,7 +163,7 @@ public:
   // ---- item_model --------------------------------------------------------------------------------------------------
 
   [[nodiscard]] model_index index(std::size_t row, std::size_t column,
-                                  const model_index &parent) const noexcept override {
+                                  const model_index &parent) const noexcept RELOCO_LIFETIMEBOUND override {
     const std::size_t up = parent.valid() ? slot_of(parent) : none;
     if ((parent.valid() && up == none) || column >= columns_.size()) {
       return {};
@@ -171,7 +172,7 @@ public:
     return row < siblings.size() ? make_index(row, column, siblings[row] + 1) : model_index{};
   }
 
-  [[nodiscard]] model_index parent(const model_index &child) const noexcept override {
+  [[nodiscard]] model_index parent(const model_index &child) const noexcept RELOCO_LIFETIMEBOUND override {
     const std::size_t slot = slot_of(child);
     if (slot == none || slots_[slot].parent == none) {
       return {};
@@ -247,7 +248,7 @@ public:
     return {key_of_ ? key_of_(*slots_[slot].value) : slots_[slot].key};
   }
 
-  [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept override {
+  [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept RELOCO_LIFETIMEBOUND override {
     const std::size_t under = root.valid() ? slot_of(root) : none;
     if (root.valid() && under == none) {
       return {};

@@ -39,7 +39,7 @@ void script(application &app, memory_backend &screen, const char *lines) {
 
 std::string text_of(const item_model &m, const model_index &i) {
   const result<reloco::any> v = m.data(i, item_role::display);
-  const reloco::value_ptr<const string_view> s = v ? v->downcast_ref<string_view>() : nullptr;
+  const reloco::optional<const string_view &> s = v ? v->downcast_ref<string_view>() : reloco::nullopt;
   return s ? std::string(s->data(), s->size()) : std::string("?");
 }
 

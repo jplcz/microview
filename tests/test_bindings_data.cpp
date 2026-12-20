@@ -25,7 +25,7 @@ namespace {
 
 reloco::json text(string_view s) { return reloco::json::try_string(s).value(); }
 
-std::string str(const reloco::value_ptr<const reloco::json> &j) {
+std::string str(reloco::optional<const reloco::json &> j) {
   if (!j || !j->is_string()) {
     return "<none>";
   }
@@ -60,7 +60,7 @@ struct fixture {
 
 TEST(FindPointer, WalksObjectsArraysAndEscapes) {
   const reloco::json doc = reloco::json::parse(R"({"a": {"b/c": [10, {"x~y": "deep"}]}, "": 1})").value();
-  EXPECT_EQ(find_pointer(doc, "").get(), &doc);
+  EXPECT_EQ(find_pointer(doc, "").as_ptr(), &doc);
   EXPECT_EQ(find_pointer(doc, "/a/b~1c/0")->get<std::int64_t>().value(), 10);
   EXPECT_EQ(str(find_pointer(doc, "/a/b~1c/1/x~0y")), "deep");
   EXPECT_TRUE(find_pointer(doc, "/")); // the key ""

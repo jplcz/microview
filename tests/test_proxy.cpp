@@ -46,7 +46,7 @@ std::string rows_of(const item_model &m) {
   std::string out;
   for (std::size_t r = 0; r < m.row_count({}); ++r) {
     const result<reloco::any> v = m.data(m.index(r, 0, {}), item_role::display);
-    const reloco::value_ptr<const string_view> s = v ? v->downcast_ref<string_view>() : nullptr;
+    const reloco::optional<const string_view &> s = v ? v->downcast_ref<string_view>() : reloco::nullopt;
     out += (out.empty() ? "" : " ") + (s ? std::string(s->data(), s->size()) : std::string("?"));
   }
   return out;

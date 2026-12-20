@@ -185,7 +185,7 @@ public:
     return {key_of_ ? key_of_(e.value) : e.key};
   }
 
-  [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept override {
+  [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept RELOCO_LIFETIMEBOUND override {
     if (root.valid()) {
       return {};
     }

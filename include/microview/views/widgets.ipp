@@ -168,14 +168,14 @@ MICROVIEW_INLINE void label::draw(canvas &c) noexcept {
 }
 
 MICROVIEW_INLINE void label::handle_event(event &e) noexcept {
-  if (link_ && e.kind == event_kind::mouse && e.action == mouse_action::press && e.button == mouse_button::left) {
+  if (link_.get() && e.kind == event_kind::mouse && e.action == mouse_action::press && e.button == mouse_button::left) {
     focus_link();
     e.clear();
   }
 }
 
 MICROVIEW_INLINE void label::handle_hotkey(event &e) noexcept {
-  if (link_ && hotkey_ != 0 && e.is_char(hotkey_, modifiers::alt)) {
+  if (link_.get() && hotkey_ != 0 && e.is_char(hotkey_, modifiers::alt)) {
     focus_link();
     e.clear();
   }

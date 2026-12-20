@@ -13,46 +13,49 @@ namespace microview {
 MICROVIEW_INLINE file_dialog::~file_dialog() = default;
 
 MICROVIEW_INLINE result<void> directory_listing::unsafe_read(string_view suffix) noexcept {
-  reloco::vector<char> full(path_.get_allocator()); // path + '/' + name + NUL, for stat
-  if (!append(full, path()) || !append(full, "/")) {
-    return reloco::unexpected(error::allocation_failed);
-  }
-  const std::size_t dir_len = full.size();
-  if (!append(full, string_view("\0", 1))) {
-    return reloco::unexpected(error::allocation_failed);
-  }
-  DIR *const d = opendir(full.data()); // the C directory handle, closed below.
-  if (d == nullptr) {
-    return reloco::unexpected(error::not_found);
-  }
-  reloco::vector<std::size_t> ends(path_.get_allocator()); // where each name ends in names_
-  bool ok = true;
-  // readdir's own entry, valid until the next call.
-  for (const dirent *e = readdir(d); e != nullptr && ok; e = readdir(d)) {
-    const string_view name(&e->d_name[0]); // the C struct's name field.
-    if (name == "." || (name.size() > 1 && name[0] == '.' && name != "..")) {
-      continue; // hidden files stay hidden; ".." is how to go up
+  RELOCO_UNSAFE("full is NUL-terminated before each C call; readdir's entry is read before the next readdir, and the "
+                "directory handle is closed once, on every path past opendir") {
+    reloco::vector<char> full(path_.get_allocator()); // path + '/' + name + NUL, for stat
+    if (!append(full, path()) || !append(full, "/")) {
+      return reloco::unexpected(error::allocation_failed);
     }
-    full.truncate(dir_len);
-    ok = append(full, name) && append(full, string_view("\0", 1));
-    struct stat st{};
-    const bool dir = ok && stat(full.data(), &st) == 0 && S_ISDIR(st.st_mode);
-    if (!dir && !suffix.empty() &&
-        (name.size() < suffix.size() || name.substr(name.size() - suffix.size()) != suffix)) {
-      continue;
+    const std::size_t dir_len = full.size();
+    if (!append(full, string_view("\0", 1))) {
+      return reloco::unexpected(error::allocation_failed);
     }
-    ok = ok && append(names_, name) && (!dir || append(names_, "/")) && ends.try_push_back(names_.size()).has_value();
+    DIR *const d = opendir(full.data()); // the C directory handle, closed below.
+    if (d == nullptr) {
+      return reloco::unexpected(error::not_found);
+    }
+    reloco::vector<std::size_t> ends(path_.get_allocator()); // where each name ends in names_
+    bool ok = true;
+    // readdir's own entry, valid until the next call.
+    for (const dirent *e = readdir(d); e != nullptr && ok; e = readdir(d)) {
+      const string_view name(&e->d_name[0]); // the C struct's name field.
+      if (name == "." || (name.size() > 1 && name[0] == '.' && name != "..")) {
+        continue; // hidden files stay hidden; ".." is how to go up
+      }
+      full.truncate(dir_len);
+      ok = append(full, name) && append(full, string_view("\0", 1));
+      struct stat st{};
+      const bool dir = ok && stat(full.data(), &st) == 0 && S_ISDIR(st.st_mode);
+      if (!dir && !suffix.empty() &&
+          (name.size() < suffix.size() || name.substr(name.size() - suffix.size()) != suffix)) {
+        continue;
+      }
+      ok = ok && append(names_, name) && (!dir || append(names_, "/")) && ends.try_push_back(names_.size()).has_value();
+    }
+    closedir(d);
+    if (!ok || !entries_.try_reserve(ends.size())) {
+      return reloco::unexpected(error::allocation_failed);
+    }
+    std::size_t start = 0;
+    for (const std::size_t end : ends) {
+      (void)entries_.try_push_back(string_view(names_.data() + start, end - start));
+      start = end;
+    }
+    return {};
   }
-  closedir(d);
-  if (!ok || !entries_.try_reserve(ends.size())) {
-    return reloco::unexpected(error::allocation_failed);
-  }
-  std::size_t start = 0;
-  for (const std::size_t end : ends) {
-    (void)entries_.try_push_back(string_view(names_.data() + start, end - start));
-    start = end;
-  }
-  return {};
 }
 
 MICROVIEW_INLINE void directory_listing::sort() noexcept {

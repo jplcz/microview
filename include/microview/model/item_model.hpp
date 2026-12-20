@@ -44,9 +44,9 @@
 #include <reloco/any.hpp>
 #include <reloco/default_allocator.hpp>
 #include <reloco/fmt.hpp>
-#include <reloco/intrusive_c_list.hpp>
 #include <reloco/optional.hpp>
 #include <reloco/ordering.hpp>
+#include <reloco/pin_list.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -113,16 +113,8 @@ public:
 private:
   friend class item_model;
 
-  // The intrusive list's links, in the layout `reloco::c_list` works on.
-  struct RELOCO_POINTER link {
-    // c_list hook layout; the list, not the node, owns these links.
-    model_listener *next = nullptr;
-    // c_list hook layout (address of the previous node's next link).
-    model_listener **prev = nullptr;
-  };
-
-  link link_{};
   reloco::value_ptr<item_model> model_{};
+  reloco::pin_list_hook link_; // on model_'s listeners; it takes itself off as it goes
 };
 
 /** @brief A data source for microview's item views; see the file comment. */
@@ -193,7 +185,7 @@ public:
    * when there is none. By default walks the rows in order, one at a time (no recursion); models that can look keys
    * up directly should override it.
    */
-  [[nodiscard]] virtual model_index find(item_key k, const model_index &root) const noexcept;
+  [[nodiscard]] virtual model_index find(item_key k, const model_index &root) const noexcept RELOCO_LIFETIMEBOUND;
 
   // ---- ordering -------------------------------------------------------------------------------------------------
 
@@ -232,14 +224,15 @@ public:
   }
 
   /** @brief Makes @p l follow this model (leaving the model it followed). */
-  void listen(model_listener &l RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  void listen(model_listener &l) noexcept;
 
   /** @brief Makes @p l stop following this model (nothing when it does not). */
   void unlisten(model_listener &l) noexcept;
 
 protected:
   /** @brief A valid index of this model: @p row, @p column, and the model's own @p id for the node. */
-  [[nodiscard]] model_index make_index(std::size_t row, std::size_t column, std::uintptr_t id = 0) const noexcept {
+  [[nodiscard]] model_index make_index(std::size_t row, std::size_t column,
+                                       std::uintptr_t id = 0) const noexcept RELOCO_LIFETIMEBOUND {
     return model_index(row, column, id, this);
   }
 
@@ -263,16 +256,10 @@ private:
   void end(change c) noexcept;
 
   // Calls @p f with each listener; @p f may make that listener leave.
-  template <typename F> void notify(F &&f) noexcept {
-    for (reloco::value_ptr<model_listener> l = listeners_.front(); l;) {
-      const reloco::value_ptr<model_listener> next = l->link_.next;
-      f(*l);
-      l = next;
-    }
-  }
+  template <typename F> void notify(F &&f) noexcept { listeners_.for_each(f); }
 
   reloco::allocator_ref alloc_;
-  reloco::c_list<model_listener, &model_listener::link_> listeners_;
+  reloco::pin_list<model_listener, &model_listener::link_> listeners_;
   change pending_ = change::none;
   model_index pending_parent_{};
   std::size_t pending_first_ = 0;

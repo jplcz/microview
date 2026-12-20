@@ -15,7 +15,7 @@ MICROVIEW_INLINE bool completions::add(string_view s) noexcept {
   for (std::size_t i = 0; i < s.size(); ++i) {
     text_[used_ + i] = s[i];
   }
-  entries_[count_++] = string_view(text_.data() + used_, s.size());
+  entries_[count_++] = string_view(text_.subspan(used_, s.size()));
   used_ += s.size();
   return true;
 }
@@ -48,9 +48,7 @@ MICROVIEW_INLINE completion_popup::completion_popup(autocomplete &owner) noexcep
   focus(caret_);
 }
 
-MICROVIEW_INLINE reloco::optional<input_line &> completion_popup::line() const noexcept {
-  RELOCO_UNSAFE("the autocomplete holds this popup as a member, so it outlives it") { return owner_.as_ref()->line(); }
-}
+MICROVIEW_INLINE reloco::optional<input_line &> completion_popup::line() const noexcept { return owner().line(); }
 
 MICROVIEW_INLINE void completion_popup::configure(reloco::span<const string_view> items, int width, int rows) noexcept {
   const int count = to_int(items.size());
@@ -89,24 +87,26 @@ MICROVIEW_INLINE void completion_popup::handle_popup_event(event &e) noexcept {
     finish(0);
   } else if (e.is_key(key::up) || e.is_key(key::down) || e.is_key(key::page_up) || e.is_key(key::page_down)) {
     list_.handle_event(e);
-  } else if (const reloco::optional<input_line &> line = owner_->line()) {
+  } else if (const reloco::optional<input_line &> line = owner().line()) {
     line->handle_event(e); // typing goes on in the line, which asks the list to follow
   }
   e.clear();
 }
 
 MICROVIEW_INLINE autocomplete::autocomplete(input_line &line, completions &storage) noexcept
-    : line_(&line), list_(&storage) {
-  if (line.completion_) {
-    line.completion_->line_gone();
+    : line_(&line), list_(storage) {
+  if (const reloco::optional<autocomplete &> before = line.completion()) {
+    before->line_gone();
   }
-  line.completion_ = this;
+  RELOCO_UNSAFE("~autocomplete clears it, and ~input_line tells this object (line_gone): completion_ is null or live") {
+    line.completion_ = this;
+  }
 }
 
 MICROVIEW_INLINE autocomplete::~autocomplete() {
   close();
-  if (line_) {
-    line_->completion_ = nullptr;
+  if (const reloco::optional<input_line &> l = line()) {
+    l->completion_ = nullptr;
   }
 }
 
@@ -116,24 +116,26 @@ MICROVIEW_INLINE void autocomplete::line_gone() noexcept {
 }
 
 MICROVIEW_INLINE bool autocomplete::ask() noexcept {
-  list_->clear();
-  if (line_ && source_) {
-    source_(line_->text(), *list_);
+  list_.clear();
+  const reloco::optional<input_line &> l = line();
+  if (l && source_) {
+    source_(l->text(), list_);
   }
-  return !list_->empty();
+  return !list_.empty();
 }
 
 MICROVIEW_INLINE bool autocomplete::open() noexcept {
-  const reloco::optional<view_host &> h = line_ ? line_->host() : reloco::nullopt;
+  const reloco::optional<input_line &> l = line();
+  const reloco::optional<view_host &> h = l ? l->host() : reloco::nullopt;
   if (!h || !ask()) {
     close();
     return false;
   }
-  popup_.configure(list_->entries(), line_->size().width, rows_);
+  popup_.configure(list_.entries(), l->size().width, rows_);
   if (popup_.is_open()) {
     return true;
   }
-  h->open_popup(popup_, line_->screen_origin() + point{0, 1}, [this](command_id c) noexcept {
+  h->open_popup(popup_, l->screen_origin() + point{0, 1}, [this](command_id c) noexcept {
     if (c == commands::ok) {
       accept(popup_.current());
     }
@@ -151,10 +153,11 @@ MICROVIEW_INLINE void autocomplete::close() noexcept {
 }
 
 MICROVIEW_INLINE void autocomplete::text_changed() noexcept {
-  if (!line_) {
+  const reloco::optional<input_line &> l = line();
+  if (!l) {
     return;
   }
-  if (line_->text().size() < min_length_ || (!as_you_type_ && !popup_.is_open())) {
+  if (l->text().size() < min_length_ || (!as_you_type_ && !popup_.is_open())) {
     close();
     return;
   }
@@ -162,9 +165,10 @@ MICROVIEW_INLINE void autocomplete::text_changed() noexcept {
 }
 
 MICROVIEW_INLINE void autocomplete::accept(std::size_t i) noexcept {
-  const reloco::span<const string_view> found = list_->entries();
-  if (line_ && i < found.size()) {
-    (void)line_->replace_text(found[i]);
+  const reloco::span<const string_view> found = list_.entries();
+  const reloco::optional<input_line &> l = line();
+  if (l && i < found.size()) {
+    (void)l->replace_text(found[i]);
   }
 }
 

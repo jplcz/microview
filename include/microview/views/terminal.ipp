@@ -19,6 +19,15 @@ namespace microview {
 namespace detail::term {
 
 /** @brief A short reply or key sequence, built through a sink. */
+/** @brief Appends @p sv to @p out, as much as there is room to grow it for. */
+inline void append_to(reloco::vector<char> &out, string_view sv) noexcept {
+  if (out.try_reserve(out.size() + sv.size())) {
+    for (const char ch : sv) {
+      (void)out.try_push_back(ch);
+    }
+  }
+}
+
 struct small_text {
   reloco::array<char, 48> bytes{};
   std::size_t len{0};
@@ -26,16 +35,12 @@ struct small_text {
   [[nodiscard]] string_view view() const & noexcept RELOCO_LIFETIMEBOUND { return {bytes.data(), len}; }
   string_view view() const && = delete;
   [[nodiscard]] reloco::sink as_sink() & noexcept RELOCO_LIFETIMEBOUND {
-    reloco::sink s;
-    s.ctx = this;
-    s.write_fn = &append;
-    return s;
+    return reloco::sink::to<&small_text::append>(*this);
   }
-  // the sink callback signature: ctx is this buffer, from as_sink().
-  static void append(void *ctx, string_view sv) noexcept {
-    auto &self = *static_cast<small_text *>(ctx);
-    for (std::size_t i = 0; i < sv.size() && self.len < self.bytes.size(); ++i) {
-      self.bytes[self.len++] = sv[i];
+  // Appends what fits of @p sv.
+  void append(string_view sv) noexcept {
+    for (std::size_t i = 0; i < sv.size() && len < bytes.size(); ++i) {
+      bytes[len++] = sv[i];
     }
   }
 };
@@ -222,10 +227,13 @@ MICROVIEW_INLINE structo::hw::console_rich_cell terminal_screen::to_rich(const c
 // ---- terminal_view ----------------------------------------------------------------------------------------------
 
 MICROVIEW_INLINE terminal_view::terminal_view(rect bounds, reloco::allocator_ref alloc) noexcept
-    : view(bounds), screen_(alloc), vt_(structo::hw::console_ref(screen_)), alt_(alloc), sb_(alloc) {
+    : view(bounds), screen_(alloc), alt_(alloc), vt_(structo::hw::console_ref(screen_)), sb_(alloc) {
   set_focusable(true);
   structo::hw::vt100_callbacks cb;
-  cb.ctx = this;
+  RELOCO_UNSAFE("the thunks cast ctx back to this view, which owns vt_, so outlives every call; the view does not "
+                "move (its copy and move are deleted)") {
+    cb.ctx = this;
+  }
   cb.bell = &terminal_view::bell_thunk;
   cb.title = &terminal_view::title_thunk;
   cb.reply = &terminal_view::reply_thunk;
@@ -236,28 +244,36 @@ MICROVIEW_INLINE terminal_view::terminal_view(rect bounds, reloco::allocator_ref
 
 // structo's vt100_callbacks signature: ctx is this view.
 MICROVIEW_INLINE void terminal_view::bell_thunk(void *ctx) noexcept {
-  auto &self = *static_cast<terminal_view *>(ctx);
-  if (self.bell_) {
-    self.bell_();
+  RELOCO_UNSAFE("ctx is this view, set by the constructor; the view owns vt_, which makes this call") {
+    auto &self = *static_cast<terminal_view *>(ctx);
+    if (self.bell_) {
+      self.bell_();
+    }
   }
 }
 
 // structo's vt100_callbacks signature: ctx is this view.
 MICROVIEW_INLINE void terminal_view::title_thunk(void *ctx, reloco::string_view text) noexcept {
-  auto &self = *static_cast<terminal_view *>(ctx);
-  if (self.title_) {
-    self.title_(text);
+  RELOCO_UNSAFE("ctx is this view, set by the constructor; the view owns vt_, which makes this call") {
+    auto &self = *static_cast<terminal_view *>(ctx);
+    if (self.title_) {
+      self.title_(text);
+    }
   }
 }
 
 // structo's vt100_callbacks signature: ctx is this view.
 MICROVIEW_INLINE void terminal_view::reply_thunk(void *ctx, reloco::string_view bytes) noexcept {
-  static_cast<terminal_view *>(ctx)->send(bytes);
+  RELOCO_UNSAFE("ctx is this view, set by the constructor; the view owns vt_, which makes this call") {
+    static_cast<terminal_view *>(ctx)->send(bytes);
+  }
 }
 
 // structo's vt100_callbacks signature: ctx is this view.
 MICROVIEW_INLINE void terminal_view::scrolled_off_thunk(void *ctx, std::size_t row) noexcept {
-  static_cast<terminal_view *>(ctx)->keep_row(row);
+  RELOCO_UNSAFE("ctx is this view, set by the constructor; the view owns vt_, which makes this call") {
+    static_cast<terminal_view *>(ctx)->keep_row(row);
+  }
 }
 
 MICROVIEW_INLINE void terminal_view::keep_row(std::size_t row) noexcept {
@@ -428,17 +444,7 @@ MICROVIEW_INLINE void terminal_view::copy_selection() noexcept {
     return;
   }
   reloco::vector<char> text(sb_.get_allocator());
-  reloco::sink into;
-  into.ctx = &text;
-  into.write_fn = [](void *ctx, string_view sv) noexcept {
-    auto &out = *static_cast<reloco::vector<char> *>(ctx);
-    if (out.try_reserve(out.size() + sv.size())) {
-      for (const char ch : sv) {
-        (void)out.try_push_back(ch);
-      }
-    }
-  };
-  write_selection(into);
+  write_selection(reloco::sink::to<&detail::term::append_to>(text));
   h->copy_to_clipboard(text.empty() ? string_view() : string_view(text.data(), text.size()));
 }
 
@@ -674,7 +680,7 @@ MICROVIEW_INLINE void terminal_view::report_mouse(const event &e) noexcept {
     // X10 reports are raw bytes 32-255; char carries their bit pattern.
     const reloco::array<char, 6> legacy{
         {'\x1b', '[', 'M', static_cast<char>(code + 32), static_cast<char>(x), static_cast<char>(y)}};
-    detail::term::small_text::append(&buf, string_view(legacy.data(), legacy.size()));
+    buf.append(string_view(legacy.data(), legacy.size()));
   }
   send(buf.view());
 }

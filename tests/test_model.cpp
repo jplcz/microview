@@ -405,7 +405,7 @@ const reloco::array<vector_column<planet>, 2> planet_columns{{
                                                                     : result<reloco::any>(reloco::any{});
      },
      [](planet &p, const reloco::any &value, item_role /*role*/) noexcept -> result<void> {
-       const reloco::value_ptr<const int> n = value.downcast_ref<int>();
+       const reloco::optional<const int &> n = value.downcast_ref<int>();
        if (!n) {
          return reloco::unexpected(error::invalid_argument);
        }

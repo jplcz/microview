@@ -34,7 +34,7 @@
 namespace microview {
 
 /** @brief A tree model's open rows, flat; see the file comment. */
-class MICROVIEW_API tree_rows_proxy final : public proxy_model {
+class RELOCO_OWNER MICROVIEW_API tree_rows_proxy final : public proxy_model {
 public:
   MICROVIEW_OBJECT(tree_rows_proxy, proxy_model);
   static constexpr std::size_t none = ~std::size_t{0};
@@ -77,9 +77,9 @@ public:
   [[nodiscard]] result<void> status() const noexcept { return status_; }
 
   [[nodiscard]] model_index map_to_source(const model_index &proxy) const noexcept override;
-  [[nodiscard]] model_index map_from_source(const model_index &source) const noexcept override;
+  [[nodiscard]] model_index map_from_source(const model_index &source) const noexcept RELOCO_LIFETIMEBOUND override;
   [[nodiscard]] model_index index(std::size_t row, std::size_t column,
-                                  const model_index &parent) const noexcept override;
+                                  const model_index &parent) const noexcept RELOCO_LIFETIMEBOUND override;
   [[nodiscard]] model_index parent(const model_index &child) const noexcept override;
   [[nodiscard]] std::size_t row_count(const model_index &parent) const noexcept override;
   [[nodiscard]] std::size_t column_count(const model_index &parent) const noexcept override;

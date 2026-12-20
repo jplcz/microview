@@ -98,6 +98,24 @@ TEST(Label, HotkeyAndClickFocusTheLinkedControl) {
   EXPECT_TRUE(name.focused());
 }
 
+TEST(Label, ItsLinkClearsWhenTheControlGoes) {
+  label name_label({2, 2, 6, 1}, "~N~ame:");
+  check_box first({2, 4, 20, 1}, "First");
+  {
+    check_box gone({2, 3, 20, 1}, "Gone");
+    name_label.set_link(gone);
+    EXPECT_EQ(name_label.names().as_ptr(), static_cast<view *>(&gone));
+  }
+  EXPECT_FALSE(name_label.names()); // not left naming a dead control
+  name_label.set_link(first);
+  EXPECT_EQ(name_label.names().as_ptr(), static_cast<view *>(&first));
+  {
+    label other({2, 5, 6, 1}, "~O~ther:");
+    other.set_link(first);
+  } // a label that goes leaves the control's links
+  EXPECT_EQ(name_label.names().as_ptr(), static_cast<view *>(&first));
+}
+
 TEST(RadioButtons, KeysClicksAndHotkeys) {
   memory_backend screen({40, 10});
   application app(screen);

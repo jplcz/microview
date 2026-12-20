@@ -185,7 +185,7 @@ MICROVIEW_INLINE string_view list_box::item_text(std::size_t index) noexcept {
   if (!value) {
     return {};
   }
-  if (const reloco::value_ptr<const string_view> s = value->downcast_ref<string_view>()) {
+  if (const reloco::optional<const string_view &> s = value->downcast_ref<string_view>()) {
     return *s; // points into the model, not into the any
   }
   text_length_ = 0;

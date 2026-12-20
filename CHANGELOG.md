@@ -371,8 +371,16 @@
     links are joined once all views are made. A view linking to itself is a mistake in the document.
   - Load options and table columns hold `reloco::optional<T &>`: `registry`, `base_theme`, `theme_name::colors`,
     `painter_name::painter`, `table_column::painter`. `view_types()` returns a `const` registry.
-  - C calls of the backends, the pty and `document_file` sit in single `RELOCO_UNSAFE` blocks with their reasons.
+  - C calls of the backends, the pty, `document_file`, the directory listing and the terminal's callbacks sit in
+    single `RELOCO_UNSAFE` blocks with their reasons.
+  - `view_link`: a link a view clears when it is destroyed. Labels (`set_link`) and form rows link to their
+    controls through it, so a control may go first; `set_link` and `form::add` no longer require the control to
+    outlive them.
+  - `find_pointer` and `data_bindings::get` return `reloco::optional<const json &>`; `tracked_window::target` is
+    `reloco::optional<window &>`; model listeners are a `reloco::pin_list`.
+  - `directory_listing` cannot be copied or moved: its entries view its names.
 - Linked lists (view children, timers, overlays, watchers, popup and dialog stacks, form rows, concat_proxy parts,
   view type registrations) are `reloco::pin_list`s: nodes unlink themselves as they go. `view_host::remove_timer`
   is gone: a `view_timer` stops itself.
 - Fixed: destroying an open dialog or popup left the application pointing at it (`view_host::close_dialog`).
+- Fixed: `terminal_view` destroyed the alternate screen's storage before the terminal that uses it.

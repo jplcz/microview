@@ -106,10 +106,10 @@ MICROVIEW_INLINE result<void> string_list_model::set_data(const model_index &ind
   if (!index.valid() || index.model().get() != this || (role != item_role::edit && role != item_role::display)) {
     return reloco::unexpected(error::unsupported_operation);
   }
-  if (const reloco::value_ptr<const string_view> s = value.downcast_ref<string_view>()) {
+  if (const reloco::optional<const string_view &> s = value.downcast_ref<string_view>()) {
     return set_text(index.row(), *s);
   }
-  if (const reloco::value_ptr<const reloco::string> s = value.downcast_ref<reloco::string>()) {
+  if (const reloco::optional<const reloco::string &> s = value.downcast_ref<reloco::string>()) {
     return set_text(index.row(), s->view());
   }
   return reloco::unexpected(error::invalid_argument);

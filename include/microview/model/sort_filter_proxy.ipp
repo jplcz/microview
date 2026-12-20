@@ -104,7 +104,7 @@ MICROVIEW_INLINE bool sort_filter_proxy::keeps(const item_model &source, std::si
   if (!value) {
     return false;
   }
-  if (const reloco::value_ptr<const string_view> s = value->downcast_ref<string_view>()) {
+  if (const reloco::optional<const string_view &> s = value->downcast_ref<string_view>()) {
     return detail::proxy::contains_folded(*s, text_.view());
   }
   detail::proxy::value_text written;

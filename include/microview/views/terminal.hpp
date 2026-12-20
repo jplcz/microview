@@ -246,8 +246,8 @@ private:
   static void scrolled_off_thunk(void *ctx, std::size_t row) noexcept;
 
   terminal_screen screen_;
+  reloco::vector<structo::hw::console_rich_cell> alt_; // the main screen while the alternate one shows; vt_ uses it
   structo::hw::vt100_terminal vt_;
-  reloco::vector<structo::hw::console_rich_cell> alt_; // the main screen while the alternate one shows
   send_fn send_{};
   resize_fn resize_{};
   send_fn title_{};

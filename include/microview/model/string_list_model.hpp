@@ -71,7 +71,7 @@ public:
   [[nodiscard]] result<void> set_data(const model_index &index, reloco::any value, item_role role) noexcept override;
   [[nodiscard]] item_flags flags(const model_index &index) const noexcept override;
   [[nodiscard]] item_key key(const model_index &index) const noexcept override;
-  [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept override;
+  [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept RELOCO_LIFETIMEBOUND override;
 
 private:
   struct entry {

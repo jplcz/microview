@@ -45,7 +45,7 @@ const reloco::array<vector_column<file>, 2> file_columns{{
 
 std::string text_of(const item_model &m, const model_index &i) {
   const result<reloco::any> v = m.data(i, item_role::display);
-  const reloco::value_ptr<const string_view> s = v ? v->downcast_ref<string_view>() : nullptr;
+  const reloco::optional<const string_view &> s = v ? v->downcast_ref<string_view>() : reloco::nullopt;
   return s ? std::string(s->data(), s->size()) : std::string("?");
 }
 
@@ -471,7 +471,7 @@ TEST(JsonTree, ShowsADocumentAsNamesValuesAndTypes) {
   EXPECT_EQ(model.column_count({}), 3U);
   const result<reloco::any> h = model.header_data(1, orientation::horizontal, item_role::display);
   ASSERT_TRUE(h.has_value());
-  ASSERT_NE(h->downcast_ref<string_view>(), nullptr);
+  ASSERT_TRUE(h->downcast_ref<string_view>());
   EXPECT_EQ(*h->downcast_ref<string_view>(), "Value");
   const model_index addrs = model.index(4, 0, {});
   const model_index second = model.index(1, 0, addrs);

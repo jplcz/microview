@@ -41,7 +41,7 @@ MICROVIEW_INLINE void paint_cell_text(const canvas &area, const painted_cell &ce
 
 MICROVIEW_INLINE void check_painter::paint(const canvas &area, const painted_cell &cell) noexcept {
   const result<reloco::any> v = cell.model.data(cell.at, item_role::checked);
-  const reloco::value_ptr<const bool> on = v ? v->downcast_ref<bool>() : nullptr;
+  const reloco::optional<const bool &> on = v ? v->downcast_ref<bool>() : reloco::nullopt;
   (void)area.text({0, 0}, on && *on ? "[x]" : "[ ]", cell.st);
   if (area.size().width > 4) {
     paint_cell_text(area.sub({4, 0, area.size().width - 4, 1}), cell, cell.st);

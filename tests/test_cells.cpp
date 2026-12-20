@@ -76,7 +76,7 @@ const reloco::array<vector_column<task>, 3> task_columns{{
        return role == item_role::checked ? m.make_value(t.finished) : result<reloco::any>(reloco::any{});
      },
      [](task &t, const reloco::any &value, item_role role) noexcept -> result<void> {
-       const reloco::value_ptr<const bool> on = value.downcast_ref<bool>();
+       const reloco::optional<const bool &> on = value.downcast_ref<bool>();
        if (role != item_role::checked || !on) {
          return reloco::unexpected(error::invalid_argument);
        }
@@ -90,7 +90,7 @@ const reloco::array<vector_column<task>, 3> task_columns{{
                                                                     : result<reloco::any>(reloco::any{});
      },
      [](task &t, const reloco::any &value, item_role /*role*/) noexcept -> result<void> {
-       const reloco::value_ptr<const string_view> text = value.downcast_ref<string_view>();
+       const reloco::optional<const string_view &> text = value.downcast_ref<string_view>();
        if (!text) {
          return reloco::unexpected(error::invalid_argument);
        }
@@ -107,7 +107,7 @@ const reloco::array<vector_column<task>, 3> task_columns{{
                                                                     : result<reloco::any>(reloco::any{});
      },
      [](task &t, const reloco::any &value, item_role /*role*/) noexcept -> result<void> {
-       const reloco::value_ptr<const int> n = value.downcast_ref<int>();
+       const reloco::optional<const int &> n = value.downcast_ref<int>();
        if (!n || *n < 0 || *n > 100) {
          return reloco::unexpected(error::out_of_range);
        }
@@ -149,7 +149,7 @@ TEST(Cells, ValuesFromText) {
   const reloco::allocator_ref a = reloco::default_allocator();
   result<reloco::any> n = value_from_text(any_of(5), " -42 ", a);
   ASSERT_TRUE(n.has_value());
-  ASSERT_NE(n->downcast_ref<int>(), nullptr);
+  ASSERT_TRUE(n->downcast_ref<int>());
   EXPECT_EQ(*n->downcast_ref<int>(), -42);
   EXPECT_EQ(value_from_text(any_of(5), "4x", a).error(), error::invalid_argument);
   EXPECT_EQ(value_from_text(any_of(5), "", a).error(), error::invalid_argument);
