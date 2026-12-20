@@ -171,7 +171,7 @@ private:
 };
 
 /** @brief One bar of a `bar_chart`. */
-struct RELOCO_POINTER RELOCO_COPYABLE bar {
+struct RELOCO_POINTER bar {
   string_view label{};
   std::int64_t value{0};
   color fill{}; ///< The bar's colour; the default means the theme's.
@@ -260,7 +260,7 @@ private:
 };
 
 template <typename... Args> void log_view::appendf(log_level level, string_view fmt, const Args &...args) noexcept {
-  struct RELOCO_COPYABLE text {
+  struct text {
     reloco::array<char, 256> bytes{};
     std::size_t size{0};
   };

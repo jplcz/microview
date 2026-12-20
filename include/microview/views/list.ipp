@@ -139,14 +139,14 @@ MICROVIEW_INLINE void list_box::scroll_bar_gone(scroll_bar &bar) noexcept {
 }
 
 MICROVIEW_INLINE bool list_box::marked(std::size_t i) const noexcept {
-  if (const reloco::value_ptr<item_model> m = link_.model(); m && selection_) {
+  if (const reloco::optional<item_model &> m = link_.model(); m && selection_) {
     return selection_->contains_row(*m, i);
   }
   return i < marks_.size() && marks_[i];
 }
 
 MICROVIEW_INLINE void list_box::set_marked(std::size_t i, bool m) noexcept {
-  if (const reloco::value_ptr<item_model> model = link_.model(); model && selection_) {
+  if (const reloco::optional<item_model &> model = link_.model(); model && selection_) {
     (void)selection_->set_row(*model, i, m); // no room for the key: the row stays as it was, which shows
     invalidate();
     return;
@@ -158,7 +158,7 @@ MICROVIEW_INLINE void list_box::set_marked(std::size_t i, bool m) noexcept {
 }
 
 MICROVIEW_INLINE void list_box::mark_range(std::size_t from, std::size_t to, bool only) noexcept {
-  if (const reloco::value_ptr<item_model> m = link_.model(); m && selection_) {
+  if (const reloco::optional<item_model &> m = link_.model(); m && selection_) {
     (void)selection_->set_rows(*m, from, to, only); // no room: as many as fitted, which shows
     invalidate();
     return;
@@ -177,7 +177,7 @@ MICROVIEW_INLINE void list_box::mark_range(std::size_t from, std::size_t to, boo
 MICROVIEW_INLINE std::size_t list_box::count() const noexcept { return link_.model() ? link_.rows() : items_.size(); }
 
 MICROVIEW_INLINE string_view list_box::item_text(std::size_t index) noexcept {
-  const reloco::value_ptr<item_model> m = link_.model();
+  const reloco::optional<item_model &> m = link_.model();
   if (!m) {
     return index < items_.size() ? items_[index] : string_view{};
   }

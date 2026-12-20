@@ -63,7 +63,7 @@ private:
 };
 
 /** @brief A whole number between two bounds: digits (and a leading `-` when the minimum is negative) while typing. */
-class RELOCO_COPYABLE MICROVIEW_API range_validator final : public validator {
+class MICROVIEW_API range_validator final : public validator {
 public:
   range_validator(std::int64_t minimum, std::int64_t maximum) noexcept : min_(minimum), max_(maximum) {}
 

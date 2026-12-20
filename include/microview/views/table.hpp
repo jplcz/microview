@@ -74,7 +74,7 @@ namespace microview {
  * @brief A column of a `table_view`: its title, width in cells, alignment, how narrow the user may make it, whether a
  * click on its title sorts, and the painter of a model's cells (none: their text).
  */
-struct RELOCO_POINTER RELOCO_COPYABLE table_column {
+struct RELOCO_POINTER table_column {
   string_view title{};
   int width{8};
   text_align align{text_align::left};
@@ -112,14 +112,14 @@ public:
    * @brief Shows @p model's top-level rows, instead of the cell callback; see the file comment. The model must
    * outlive the table or be destroyed first (the table then shows no rows).
    */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the table and the model unlink each other when either goes.
+  // the table and the model unlink each other when either goes.
   void set_model(item_model &model) noexcept;
 
   /** @brief Stops showing a model: no rows until a model or a row count is set. */
   void clear_model() noexcept;
 
   /** @brief The model shown; none when it shows none. */
-  [[nodiscard]] reloco::value_ptr<item_model> model() const noexcept { return link_.model(); }
+  [[nodiscard]] reloco::optional<item_model &> model() const noexcept { return link_.model(); }
 
   /** @brief Opens the editor over the current cell; false when it is not a model's editable cell. */
   bool edit_current() noexcept;
@@ -179,8 +179,12 @@ public:
   void set_select_command(command_id c) noexcept { select_command_ = c; }
 
   /** @brief Follows @p bar (the rows) and moves it along, until either is destroyed. */
-  [[nodiscard]] reloco::value_ptr<scroll_bar> attached_scroll_bar() const noexcept { return bar_; }
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the table and the bar unlink each other when either is destroyed.
+  [[nodiscard]] reloco::optional<scroll_bar &> attached_scroll_bar() const noexcept {
+    RELOCO_UNSAFE("the view and its bar unlink each other when either is destroyed: bar_ is null or live") {
+      return bar_.as_mut();
+    }
+  }
+  // the table and the bar unlink each other when either is destroyed.
   void set_scroll_bar(scroll_bar &bar) noexcept {
     if (const reloco::value_ptr<scroll_bar> old = bar_; old && old.get() != &bar) {
       bar_ = nullptr;

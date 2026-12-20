@@ -11,7 +11,7 @@ namespace microview {
 MICROVIEW_INLINE scroller::~scroller() { set_scroll_bars(nullptr, nullptr); }
 
 MICROVIEW_INLINE void scroller::set_content(view &child) noexcept {
-  if (const reloco::value_ptr<view> old = content()) {
+  if (const reloco::optional<view &> old = content()) {
     remove(*old);
   }
   child.set_bounds(rect::at({}, child.size()));
@@ -22,7 +22,7 @@ MICROVIEW_INLINE void scroller::set_content(view &child) noexcept {
 }
 
 MICROVIEW_INLINE void scroller::scroll_to(point p) noexcept {
-  const reloco::value_ptr<view> v = content();
+  const reloco::optional<view &> v = content();
   if (!v) {
     return;
   }
@@ -110,19 +110,19 @@ MICROVIEW_INLINE void scroller::handle_event(event &e) noexcept {
 }
 
 MICROVIEW_INLINE void scroller::follow_focus() noexcept {
-  const reloco::value_ptr<view> v = content();
-  const reloco::value_ptr<group> g = v ? v->as_group() : nullptr;
+  const reloco::optional<view &> v = content();
+  const reloco::optional<group &> g = v ? v->as_group() : reloco::nullopt;
   if (!g) {
     return;
   }
   point origin;
-  if (const reloco::value_ptr<view> leaf = g->focused_leaf(origin); leaf && leaf.get() != g.get()) {
+  if (const reloco::optional<view &> leaf = g->focused_leaf(origin); leaf && leaf.as_ptr() != g.as_ptr()) {
     scroll_into_view(rect::at(origin, leaf->size()));
   }
 }
 
 MICROVIEW_INLINE void scroller::sync_bars() noexcept {
-  const reloco::value_ptr<view> v = content();
+  const reloco::optional<view &> v = content();
   if (!v) {
     return;
   }

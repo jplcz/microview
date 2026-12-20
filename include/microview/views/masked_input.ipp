@@ -159,7 +159,7 @@ MICROVIEW_INLINE bool masked_input::redo() noexcept {
 }
 
 MICROVIEW_INLINE void masked_input::edit_command(command_id c) noexcept {
-  const reloco::value_ptr<view_host> h = host();
+  const reloco::optional<view_host &> h = host();
   if (c == commands::undo || c == commands::redo) {
     (void)(c == commands::undo ? undo() : redo());
   } else if ((c == commands::copy || c == commands::cut) && h && !empty()) {
@@ -301,7 +301,7 @@ MICROVIEW_INLINE void masked_input::handle_event(event &e) noexcept {
     }
     return;
   }
-  const reloco::value_ptr<view_host> h = host();
+  const reloco::optional<view_host &> h = host();
   const reloco::span<const key_binding> keys =
       h ? h->edit_key_bindings() : reloco::span<const key_binding>(default_edit_key_bindings);
   if (const command_id c = detail::edit_command_of(e, keys);

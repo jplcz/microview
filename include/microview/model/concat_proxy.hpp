@@ -51,7 +51,7 @@ public:
     part &operator=(part &&) = delete;
 
     /** @brief The model shown; none once it went. */
-    [[nodiscard]] reloco::value_ptr<item_model> source() const noexcept { return listened(); }
+    [[nodiscard]] reloco::optional<item_model &> source() const noexcept { return listened(); }
     /** @brief How many rows it shows. */
     [[nodiscard]] std::size_t rows() const noexcept;
 
@@ -112,10 +112,9 @@ public:
 private:
   // The first row of part @p p.
   [[nodiscard]] std::size_t offset_of(const part &p) const noexcept;
-  // NOLINTBEGIN(reloco-lifetime-annotations): a part links itself in and out, and leaves before it goes.
+  // a part links itself in and out, and leaves before it goes.
   void join(part &p) noexcept;
   void leave(part &p) noexcept;
-  // NOLINTEND(reloco-lifetime-annotations)
 
   reloco::value_ptr<part> first_{};
   std::uint64_t next_number_ = 1;

@@ -25,24 +25,24 @@ MICROVIEW_INLINE live_document::~live_document() {
 }
 
 MICROVIEW_INLINE string_view live_document::focused_id() const noexcept {
-  reloco::value_ptr<view> v = root_;
+  reloco::optional<view &> v = root();
   if (!v || !v->focused()) {
     return {};
   }
-  for (reloco::value_ptr<group> g = v->as_group(); g && g->current(); g = v->as_group()) {
+  for (reloco::optional<group &> g = v->as_group(); g && g->current(); g = v->as_group()) {
     v = g->current();
   }
   return sets_[current_].id_of(*v);
 }
 
 MICROVIEW_INLINE void live_document::focus_id(string_view id) noexcept {
-  const reloco::value_ptr<view> target = id.empty() ? nullptr : sets_[current_].find<view>(id);
+  const reloco::optional<view &> target = id.empty() ? reloco::nullopt : sets_[current_].find<view>(id);
   if (!target) {
     return;
   }
   // Each group on the way up focuses the child that leads to the target.
-  for (reloco::value_ptr<view> v = target; v && v.get() != place_.get(); v = v->owner()) {
-    if (const reloco::value_ptr<group> owner = v->owner()) {
+  for (reloco::optional<view &> v = target; v && v.as_ptr() != place_.get(); v = v->owner()) {
+    if (const reloco::optional<group &> owner = v->owner()) {
       owner->focus(*v);
     }
   }
@@ -51,7 +51,7 @@ MICROVIEW_INLINE void live_document::focus_id(string_view id) noexcept {
 MICROVIEW_INLINE result<void> live_document::apply(const reloco::json &doc) noexcept {
   view_set &spare = sets_[1 - current_];
   spare.clear();
-  const result<std::reference_wrapper<view>> made = spare.load(doc, last_error_, options_);
+  const result<view &> made = spare.load(doc, last_error_, options_);
   if (!made) {
     if (error_) {
       error_(last_error_);
@@ -59,7 +59,7 @@ MICROVIEW_INLINE result<void> live_document::apply(const reloco::json &doc) noex
     return reloco::unexpected(made.error());
   }
   if (loaded_) {
-    loaded_(spare, made->get());
+    loaded_(spare, *made);
   }
   // The id of the focused view outlives the old set: it is copied before that goes.
   focus_.clear();
@@ -69,7 +69,7 @@ MICROVIEW_INLINE result<void> live_document::apply(const reloco::json &doc) noex
   }
   sets_[current_].clear();
   current_ = 1 - current_;
-  root_ = &made->get();
+  root_ = &made.value();
   place_->insert(*root_);
   focus_id(focus_.view());
   return {};

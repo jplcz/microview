@@ -54,7 +54,7 @@ public:
   explicit tab_view(rect bounds) noexcept : group(bounds) { set_focusable(true); }
 
   /** @brief Adds @p page (it becomes a child) after the others; the first page added is shown. */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): a child, unlinked by the group when either is destroyed.
+  // a child, unlinked by the group when either is destroyed.
   void add_page(tab_page &page) noexcept;
 
   /** @brief The number of pages. */
@@ -99,11 +99,11 @@ private:
   // Pages are tab_pages: add_page is the only way in.
   [[nodiscard]] static string_view title_of(const view &v) noexcept { return static_cast<const tab_page &>(v).title(); }
 
-  [[nodiscard]] reloco::value_ptr<view> page(std::size_t index) noexcept;
+  [[nodiscard]] reloco::optional<view &> page(std::size_t index) noexcept;
 
   // Focuses the shown page's first stop; false if it has none.
   bool enter_page() noexcept {
-    const reloco::value_ptr<view> p = page(current_page());
+    const reloco::optional<view &> p = page(current_page());
     if (p && p->enter_focus(true)) {
       focus(*p);
       return true;

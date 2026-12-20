@@ -57,7 +57,7 @@ TEST(Views, KeysGoToTheFocusedChild) {
   probe b({5, 0, 5, 5}, log, "b");
   g.insert(a);
   g.insert(b);
-  EXPECT_EQ(g.current().get(), &a); // the first focusable inserted keeps the focus
+  EXPECT_EQ(g.current().as_ptr(), &a); // the first focusable inserted keeps the focus
   event e = event::character(U'x');
   g.handle_event(e);
   EXPECT_TRUE(e.empty());

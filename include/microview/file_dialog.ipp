@@ -21,15 +21,15 @@ MICROVIEW_INLINE result<void> directory_listing::unsafe_read(string_view suffix)
   if (!append(full, string_view("\0", 1))) {
     return reloco::unexpected(error::allocation_failed);
   }
-  DIR *const d = opendir(full.data()); // NOLINT(reloco-no-raw-pointer): the C directory handle, closed below.
+  DIR *const d = opendir(full.data()); // the C directory handle, closed below.
   if (d == nullptr) {
     return reloco::unexpected(error::not_found);
   }
   reloco::vector<std::size_t> ends(path_.get_allocator()); // where each name ends in names_
   bool ok = true;
-  // NOLINTNEXTLINE(reloco-no-raw-pointer): readdir's own entry, valid until the next call.
+  // readdir's own entry, valid until the next call.
   for (const dirent *e = readdir(d); e != nullptr && ok; e = readdir(d)) {
-    const string_view name(&e->d_name[0]); // NOLINT(reloco-c-array): the C struct's name field.
+    const string_view name(&e->d_name[0]); // the C struct's name field.
     if (name == "." || (name.size() > 1 && name[0] == '.' && name != "..")) {
       continue; // hidden files stay hidden; ".." is how to go up
     }

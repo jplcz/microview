@@ -40,7 +40,7 @@ namespace detail::md {
 // What a character of laid-out Markdown is.
 enum class role : std::uint8_t { text, heading1, heading, code_block, quote, rule, bullet };
 
-struct RELOCO_POINTER RELOCO_COPYABLE glyph {
+struct RELOCO_POINTER glyph {
   char32_t ch{U' '};
   role kind{role::text};
   bool bold{false};
@@ -70,7 +70,7 @@ protected:
   ~layout_visitor() = default;
 };
 
-struct RELOCO_COPYABLE layout_totals {
+struct layout_totals {
   int lines{0};
   int links{0};
 };
@@ -118,10 +118,14 @@ public:
   void follow_link(int i) noexcept;
 
   /** @brief Follows and moves @p bar until either is destroyed. */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the view and its bar unlink each other when either is destroyed.
+  // the view and its bar unlink each other when either is destroyed.
   void set_scroll_bar(scroll_bar &bar) noexcept;
   /** @brief The scroll bar it moves; null when none. */
-  [[nodiscard]] reloco::value_ptr<scroll_bar> attached_scroll_bar() const noexcept { return bar_; }
+  [[nodiscard]] reloco::optional<scroll_bar &> attached_scroll_bar() const noexcept {
+    RELOCO_UNSAFE("the view and its bar unlink each other when either is destroyed: bar_ is null or live") {
+      return bar_.as_mut();
+    }
+  }
   void scrolled(scroll_bar &bar) noexcept override;
   void scroll_bar_gone(scroll_bar &bar) noexcept override;
 

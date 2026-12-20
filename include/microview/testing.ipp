@@ -14,7 +14,7 @@ namespace microview {
 
 namespace detail::testing {
 
-struct RELOCO_POINTER RELOCO_COPYABLE named_key {
+struct RELOCO_POINTER named_key {
   string_view name{};
   key code{key::none};
 };

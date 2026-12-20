@@ -172,7 +172,11 @@ public:
    */
   bool replace_text(string_view t) noexcept;
   /** @brief The completion list attached (`autocomplete`), or null. */
-  [[nodiscard]] reloco::value_ptr<autocomplete> completion() const noexcept { return completion_; }
+  [[nodiscard]] reloco::optional<autocomplete &> completion() const noexcept {
+    RELOCO_UNSAFE("an autocomplete unlinks itself from its line when it is destroyed: completion_ is null or live") {
+      return completion_.as_mut();
+    }
+  }
   /** @brief Replaces the text and puts the cursor at its end; `out_of_bounds` (text unchanged) if it does not fit. */
   [[nodiscard]] result<void> set_text(string_view t) noexcept;
 
@@ -208,7 +212,11 @@ public:
   /** @brief Checks edits and the final text with @p v (it must outlive the line, or be cleared first). */
   void set_validator(const validator &v RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept { validator_ = &v; }
   void clear_validator() noexcept { validator_ = nullptr; }
-  [[nodiscard]] reloco::value_ptr<const validator> current_validator() const noexcept { return validator_; }
+  [[nodiscard]] reloco::optional<const validator &> current_validator() const noexcept {
+    RELOCO_UNSAFE("set_validator captures the validator by this: it outlives the line's use of it") {
+      return validator_.as_ref();
+    }
+  }
 
   [[nodiscard]] result<void> validate() noexcept override;
 

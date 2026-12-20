@@ -28,7 +28,7 @@ namespace detail::key_names {
   return true;
 }
 
-struct RELOCO_POINTER RELOCO_COPYABLE key_name {
+struct RELOCO_POINTER key_name {
   string_view name{};
   key code{key::none};
 };

@@ -41,7 +41,7 @@ TEST(LiveDocument, ReplacesItsViewsKeepingTheFocusAndKeepsThemOnAMistake) {
   std::string last_error;
   doc.on_loaded([&loads](view_set &views, view &root) noexcept {
     ++loads;
-    EXPECT_EQ(views.find<window>("w").get(), &root); // the new views, before they show
+    EXPECT_EQ(views.find<window>("w").as_ptr(), &root); // the new views, before they show
     EXPECT_FALSE(root.owner());
   });
   doc.on_error([&last_error](const view_load_error &e) noexcept {
@@ -51,18 +51,18 @@ TEST(LiveDocument, ReplacesItsViewsKeepingTheFocusAndKeepsThemOnAMistake) {
   ASSERT_TRUE(doc.apply(string_view(version_one))) << last_error;
   EXPECT_EQ(loads, 1);
   ASSERT_TRUE(doc.root());
-  EXPECT_EQ(doc.root()->owner().get(), static_cast<group *>(&app.desktop()));
-  const reloco::value_ptr<window> first = doc.views().find<window>("w");
+  EXPECT_EQ(doc.root()->owner().as_ptr(), static_cast<group *>(&app.desktop()));
+  const reloco::optional<window &> first = doc.views().find<window>("w");
   ASSERT_TRUE(first);
   first->focus(*doc.views().find<view>("name"));
   ASSERT_TRUE(doc.views().find<view>("name")->focused());
 
   ASSERT_TRUE(doc.apply(string_view(version_two)));
   EXPECT_EQ(loads, 2);
-  const reloco::value_ptr<window> second = doc.views().find<window>("w");
+  const reloco::optional<window &> second = doc.views().find<window>("w");
   ASSERT_TRUE(second);
   EXPECT_EQ(str(second->title()), "Two");
-  EXPECT_EQ(doc.root().get(), static_cast<view *>(second.get()));
+  EXPECT_EQ(doc.root().as_ptr(), static_cast<view *>(second.as_ptr()));
   std::size_t shown = 0;
   app.desktop().for_each([&shown](view &) noexcept { ++shown; });
   EXPECT_EQ(shown, 1U); // the old window went
@@ -72,7 +72,7 @@ TEST(LiveDocument, ReplacesItsViewsKeepingTheFocusAndKeepsThemOnAMistake) {
 
   EXPECT_FALSE(doc.apply(string_view(R"({"type": "window", "children": [{"type": "nope"}]})")));
   EXPECT_EQ(last_error, "/children/0/type: unknown type: nope");
-  EXPECT_EQ(doc.root().get(), static_cast<view *>(second.get())); // still shown
+  EXPECT_EQ(doc.root().as_ptr(), static_cast<view *>(second.as_ptr())); // still shown
   EXPECT_EQ(loads, 2);
   EXPECT_FALSE(doc.apply(string_view("{half")));
   EXPECT_EQ(last_error, ": not JSON");

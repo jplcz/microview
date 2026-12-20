@@ -143,7 +143,7 @@ enum class edit_kind : std::uint8_t {
 class RELOCO_OWNER MICROVIEW_API edit_history {
 public:
   /** @brief One edit to apply, as `undo` and `redo` give it; its views point into the storage until the next change. */
-  struct RELOCO_POINTER RELOCO_COPYABLE change {
+  struct RELOCO_POINTER change {
     std::size_t at{0};      ///< The byte offset of the edit.
     string_view removed{};  ///< For `undo`: the bytes to put back; for `redo`: the bytes to remove again.
     string_view inserted{}; ///< For `undo`: the bytes to remove; for `redo`: the bytes to insert again.

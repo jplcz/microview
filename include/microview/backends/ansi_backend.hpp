@@ -54,7 +54,7 @@ namespace microview {
 using input_queue = event_queue<64>;
 
 /** @brief Reads up to `buf.size()` bytes, waiting at most `timeout_ms` (-1: forever). Returns 0 on timeout. */
-struct RELOCO_POINTER RELOCO_COPYABLE byte_source {
+struct RELOCO_POINTER byte_source {
   using read_fn_t = result<std::size_t> (*)(void *ctx, reloco::span<char> buf, int timeout_ms) noexcept;
   void *ctx{nullptr};
   read_fn_t read_fn{nullptr};
@@ -84,7 +84,7 @@ public:
 
 private:
   void color_params(color c, bool background) noexcept;
-  // NOLINTNEXTLINE(reloco-no-raw-pointer): the sink callback signature: ctx is this writer, from as_sink().
+  // the sink callback signature: ctx is this writer, from as_sink().
   static void sink_write(void *ctx, string_view sv) noexcept;
 
   reloco::sink out_;
@@ -103,7 +103,7 @@ private:
  * `take_clipboard`, which the backend asks after every byte.
  */
 /** @brief What a terminal said of itself in reply to `ansi_options::probe_graphics`'s questions. */
-struct RELOCO_COPYABLE terminal_reply {
+struct terminal_reply {
   bool kitty_graphics{false}; ///< It answered the kitty graphics query OK.
   bool sixel{false};          ///< Its primary device attributes list sixel graphics (4).
   extent cell_pixels{};       ///< A cell's size in pixels (`CSI 16 t`); zero if it did not say.
@@ -220,7 +220,7 @@ private:
   bool focus_gained_{false};
 };
 
-struct RELOCO_COPYABLE ansi_options {
+struct ansi_options {
   color_depth colors{color_depth::ansi16};
   bool unicode{true};
   bool mouse{true};
@@ -284,7 +284,7 @@ namespace detail::ansi {
 using image_entry = microview::detail::image_entry;
 
 // Cells of a picture in sight in a frame, a rectangle of them: where on screen, and from which of its cells.
-struct RELOCO_COPYABLE image_area {
+struct image_area {
   std::uint32_t id{0};
   rect screen{};
   int column{0};

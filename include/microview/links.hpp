@@ -131,7 +131,7 @@ public:
   }
 
 private:
-  struct RELOCO_COPYABLE entry {
+  struct entry {
     std::size_t offset{0};
     std::size_t size{0};
     bool used{false};

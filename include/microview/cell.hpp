@@ -18,7 +18,7 @@
 
 namespace microview {
 
-struct RELOCO_COPYABLE cell {
+struct cell {
   char32_t ch{U' '};
   style st{};
   /** @brief Columns this cell's character covers: 1, 2 for a wide character, 0 for the cell a wide one covers. */

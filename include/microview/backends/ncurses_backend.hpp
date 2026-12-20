@@ -83,7 +83,7 @@ private:
   }
 
   screen_buffer previous_;
-  // NOLINTNEXTLINE(reloco-no-raw-pointer): the ncurses screen, a C library handle this backend owns.
+  // the ncurses screen, a C library handle this backend owns.
   SCREEN *screen_{nullptr};
   point cursor_{};
   bool cursor_visible_{false};

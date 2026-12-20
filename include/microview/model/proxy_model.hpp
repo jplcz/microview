@@ -38,14 +38,14 @@ public:
   ~proxy_model() override;
 
   /** @brief Shows @p source (a reset). */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the proxy and the source unlink each other when either goes.
+  // the proxy and the source unlink each other when either goes.
   void set_source(item_model &source) noexcept;
 
   /** @brief Shows nothing (a reset). */
   void clear_source() noexcept;
 
   /** @brief The model shown; none when it shows none. */
-  [[nodiscard]] reloco::value_ptr<item_model> source() const noexcept { return follower_.listened(); }
+  [[nodiscard]] reloco::optional<item_model &> source() const noexcept { return follower_.listened(); }
 
   /** @brief The source's index for proxy index @p proxy; invalid for an invalid one. */
   [[nodiscard]] virtual model_index map_to_source(const model_index &proxy) const noexcept = 0;
@@ -74,7 +74,7 @@ private:
   // Hears the source and turns each of its changes into a reset of the proxy.
   class RELOCO_POINTER follower final : public model_listener {
   public:
-    // NOLINTNEXTLINE(reloco-lifetime-annotations): the proxy owns its follower, so outlives it.
+    // the proxy owns its follower, so outlives it.
     explicit follower(proxy_model &owner) noexcept : owner_(&owner) {}
     ~follower() override;
     follower(const follower &) = delete;

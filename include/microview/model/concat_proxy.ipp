@@ -34,7 +34,7 @@ MICROVIEW_INLINE concat_proxy::part::~part() {
 }
 
 MICROVIEW_INLINE std::size_t concat_proxy::part::rows() const noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   return s ? s->row_count({}) : 0;
 }
 
@@ -231,7 +231,7 @@ MICROVIEW_INLINE std::size_t concat_proxy::column_count(const model_index &paren
   bool any = false;
   std::size_t least = 0;
   for (reloco::value_ptr<part> p = first_; p; p = p->next_) {
-    if (const reloco::value_ptr<item_model> s = p->source()) {
+    if (const reloco::optional<item_model &> s = p->source()) {
       const std::size_t n = s->column_count({});
       least = any && least < n ? least : n;
       any = true;
@@ -258,7 +258,7 @@ MICROVIEW_INLINE result<void> concat_proxy::set_data(const model_index &at, relo
   if (!p) {
     return reloco::unexpected(error::out_of_bounds);
   }
-  const reloco::value_ptr<item_model> s = p->source();
+  const reloco::optional<item_model &> s = p->source();
   return s->set_data(s->index(row, at.column(), {}), std::move(value), role);
 }
 
@@ -281,7 +281,7 @@ MICROVIEW_INLINE item_key concat_proxy::key(const model_index &at) const noexcep
   if (!p) {
     return {};
   }
-  const reloco::value_ptr<item_model> s = p->source();
+  const reloco::optional<item_model &> s = p->source();
   return {detail::concat::mix(p->number_, s->key(s->index(row, 0, {})).value)};
 }
 
@@ -291,7 +291,7 @@ MICROVIEW_INLINE model_index concat_proxy::find(item_key k, const model_index &r
   }
   std::size_t at = 0;
   for (reloco::value_ptr<part> p = first_; p; p = p->next_) {
-    const reloco::value_ptr<item_model> s = p->source();
+    const reloco::optional<item_model &> s = p->source();
     const std::size_t n = p->rows();
     for (std::size_t r = 0; r < n; ++r) {
       if (detail::concat::mix(p->number_, s->key(s->index(r, 0, {})).value) == k.value) {
@@ -308,7 +308,7 @@ MICROVIEW_INLINE bool concat_proxy::can_fetch_more(const model_index &parent) co
     return false;
   }
   for (reloco::value_ptr<part> p = first_; p; p = p->next_) {
-    if (const reloco::value_ptr<item_model> s = p->source(); s && s->can_fetch_more({})) {
+    if (const reloco::optional<item_model &> s = p->source(); s && s->can_fetch_more({})) {
       return true;
     }
   }
@@ -320,7 +320,7 @@ MICROVIEW_INLINE result<void> concat_proxy::fetch_more(const model_index &parent
     return {};
   }
   for (reloco::value_ptr<part> p = first_; p; p = p->next_) {
-    if (const reloco::value_ptr<item_model> s = p->source(); s && s->can_fetch_more({})) {
+    if (const reloco::optional<item_model &> s = p->source(); s && s->can_fetch_more({})) {
       return s->fetch_more({}); // the first that can: its rows come before the others'
     }
   }

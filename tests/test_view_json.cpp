@@ -52,7 +52,7 @@ std::string what(const view_load_error &e) {
 // Loads @p text, expecting a mistake: "where: what".
 std::string mistake(view_set &views, const char *text, const view_load_options &options = {}) {
   view_load_error error;
-  const result<std::reference_wrapper<view>> r = views.load(string_view(text), error, options);
+  const result<view &> r = views.load(string_view(text), error, options);
   return r ? std::string("loaded") : where(error) + ": " + what(error);
 }
 
@@ -72,11 +72,11 @@ TEST(ViewJson, MakesADialogItsControlsAndTheirText) {
   view_set views;
   view_load_error error;
   std::unique_ptr<std::string> text = std::make_unique<std::string>(find_dialog);
-  const result<std::reference_wrapper<view>> root = views.load(string_view(text->data(), text->size()), error);
+  const result<view &> root = views.load(string_view(text->data(), text->size()), error);
   ASSERT_TRUE(root) << where(error) << ": " << what(error);
   text.reset(); // the views copied what they show
   EXPECT_EQ(views.size(), 6U);
-  const reloco::value_ptr<input_line> in = views.find<input_line>("text");
+  const reloco::optional<input_line &> in = views.find<input_line>("text");
   ASSERT_TRUE(in);
   EXPECT_EQ(in->text(), "pear");
   EXPECT_FALSE(views.find<button>("text")); // not a button
@@ -88,7 +88,7 @@ TEST(ViewJson, MakesADialogItsControlsAndTheirText) {
 
   memory_backend screen{{50, 12}};
   application app{screen};
-  app.desktop().insert(root->get());
+  app.desktop().insert(*root);
   ASSERT_TRUE(app.start());
   EXPECT_TRUE(app.pump());
   EXPECT_TRUE(shows(screen, 1, "Find"));
@@ -105,7 +105,7 @@ TEST(ViewJson, MakesADialogItsControlsAndTheirText) {
 TEST(ViewJson, LaysOutBoxesAndJoinsATableToItsScrollBar) {
   view_set views;
   view_load_error error;
-  const result<std::reference_wrapper<view>> root = views.load(R"({
+  const result<view &> root = views.load(R"({
     "type": "window", "title": "Files", "bounds": [0, 0, 40, 12], "children": [
       { "type": "box", "id": "body", "direction": "row", "bounds": [1, 1, 38, 10], "children": [
         { "type": "table", "id": "files", "weight": 1, "scroll_bar": "bar", "columns": [
@@ -113,10 +113,10 @@ TEST(ViewJson, LaysOutBoxesAndJoinsATableToItsScrollBar) {
           { "title": "Size", "width": 8, "align": "right", "sortable": false },
           { "title": "Done", "width": 6, "painter": "progress", "maximum": 10 } ] },
         { "type": "scroll_bar", "id": "bar", "size": 1 } ] } ] })",
-                                                               error);
+                                         error);
   ASSERT_TRUE(root) << where(error) << ": " << what(error);
-  const reloco::value_ptr<table_view> files = views.find<table_view>("files");
-  const reloco::value_ptr<scroll_bar> bar = views.find<scroll_bar>("bar");
+  const reloco::optional<table_view &> files = views.find<table_view>("files");
+  const reloco::optional<scroll_bar &> bar = views.find<scroll_bar>("bar");
   ASSERT_TRUE(files);
   ASSERT_TRUE(bar);
   EXPECT_EQ(files->bounds().width, 37); // the box gave it what the bar left
@@ -137,15 +137,15 @@ TEST(ViewJson, LaysOutBoxesAndJoinsATableToItsScrollBar) {
 TEST(ViewJson, FlattensNestedTreeNodes) {
   view_set views;
   view_load_error error;
-  const result<std::reference_wrapper<view>> root = views.load(R"({
+  const result<view &> root = views.load(R"({
     "type": "tree", "id": "t", "bounds": [0, 0, 20, 8], "nodes": [
       { "text": "src", "open": true, "nodes": [
         { "text": "main.cpp" },
         { "text": "lib", "nodes": [ { "text": "a.cpp" } ] } ] },
       { "text": "README" } ] })",
-                                                               error);
+                                         error);
   ASSERT_TRUE(root) << where(error) << ": " << what(error);
-  const reloco::value_ptr<tree_view> t = views.find<tree_view>("t");
+  const reloco::optional<tree_view &> t = views.find<tree_view>("t");
   ASSERT_TRUE(t);
   EXPECT_EQ(t->count(), 4U); // src, main.cpp, lib (closed), README
 }
@@ -153,13 +153,13 @@ TEST(ViewJson, FlattensNestedTreeNodes) {
 TEST(ViewJson, SplitsTwoPanes) {
   view_set views;
   view_load_error error;
-  const result<std::reference_wrapper<view>> root = views.load(R"({
+  const result<view &> root = views.load(R"({
     "type": "splitter", "bounds": [0, 0, 30, 10], "position": 12, "minimums": [5, 5], "children": [
       { "type": "list", "id": "left", "items": ["a", "b"] },
       { "type": "text", "id": "right", "text": "preview" } ] })",
-                                                               error);
+                                         error);
   ASSERT_TRUE(root) << where(error) << ": " << what(error);
-  EXPECT_EQ(static_cast<splitter &>(root->get()).position(), 12);
+  EXPECT_EQ(static_cast<splitter &>(*root).position(), 12);
   EXPECT_EQ(views.find<list_box>("left")->bounds().width, 12);
 }
 
@@ -224,16 +224,16 @@ struct greeter final : status_line {
 
 MICROVIEW_IMPL(greeter)
 
-result<std::reference_wrapper<view>> make_greeter(view_builder &b) noexcept {
+result<view &> make_greeter(view_builder &b) noexcept {
   const result<string_view> text = b.text("greeting", "hello");
   if (!text) {
     return reloco::unexpected(text.error());
   }
-  const result<std::reference_wrapper<greeter>> g = b.make<greeter>(b.bounds(), *text);
+  const result<greeter &> g = b.make<greeter>(b.bounds(), *text);
   if (!g) {
     return reloco::unexpected(g.error());
   }
-  return std::ref(static_cast<view &>(g->get()));
+  return static_cast<view &>(*g);
 }
 
 } // namespace
@@ -249,13 +249,13 @@ TEST(ViewJson, TakesTheCallersTypesCommandsAndPainters) {
   options.painters = painters;
   view_set views;
   view_load_error error;
-  const result<std::reference_wrapper<view>> root = views.load(string_view(R"({
+  const result<view &> root = views.load(string_view(R"({
     "type": "group", "bounds": [0, 0, 30, 5], "children": [
       { "type": "greeter", "id": "g", "greeting": "hi there", "bounds": [0, 0, 20, 1] },
       { "type": "button", "id": "go", "text": "Go", "command": "launch" },
       { "type": "button", "id": "n", "text": "N", "command": 1234 },
       { "type": "table", "id": "t", "columns": [{ "title": "On", "painter": "tick" }] } ] })"),
-                                                               error, options);
+                                         error, options);
   ASSERT_TRUE(root) << where(error) << ": " << what(error);
   ASSERT_TRUE(views.find<greeter>("g"));
   EXPECT_EQ(views.find<button>("go")->command(), commands::user_commands + 7);
@@ -275,16 +275,16 @@ public:
   MICROVIEW_OBJECT(gauge, view);
   static constexpr string_view json_name = "gauge";
   gauge(rect bounds, int level) noexcept : view(bounds), level_(level) {}
-  static result<std::reference_wrapper<view>> from_json(view_builder &b) noexcept {
+  static result<view &> from_json(view_builder &b) noexcept {
     const result<int> level = b.number("level", 0, 0, 100);
     if (!level) {
       return reloco::unexpected(level.error());
     }
-    const result<std::reference_wrapper<gauge>> g = b.make<gauge>(b.bounds(), *level);
+    const result<gauge &> g = b.make<gauge>(b.bounds(), *level);
     if (!g) {
       return reloco::unexpected(g.error());
     }
-    return std::ref(static_cast<view &>(g->get()));
+    return static_cast<view &>(*g);
   }
   static result<void> to_json(view_writer &w, view &v) noexcept {
     return w.integer("level", static_cast<gauge &>(v).level());
@@ -307,12 +307,12 @@ public:
   MICROVIEW_OBJECT(stack, group);
   static constexpr string_view json_name = "stack";
   using group::group;
-  static result<std::reference_wrapper<view>> from_json(view_builder &b) noexcept {
-    const result<std::reference_wrapper<stack>> s = b.make<stack>(b.bounds());
+  static result<view &> from_json(view_builder &b) noexcept {
+    const result<stack &> s = b.make<stack>(b.bounds());
     if (!s) {
       return reloco::unexpected(s.error());
     }
-    return std::ref(static_cast<view &>(s->get()));
+    return static_cast<view &>(*s);
   }
   static result<void> adopt_json(view_builder & /*b*/, view &parent,
                                  reloco::span<const reloco::value_ptr<view>> children) noexcept {
@@ -341,7 +341,7 @@ TEST(ViewJson, ControlsRegisterThemselves) {
       {"type": "gauge", "id": "a"}, {"type": "gauge", "id": "b"}]})"),
                            error))
         << where(error) << ": " << what(error);
-    EXPECT_TRUE(views.find<gauge>("a")->owner().get() == views.find<view>("s").get());
+    EXPECT_TRUE(views.find<gauge>("a")->owner().as_ptr() == views.find<view>("s").as_ptr());
   }
   EXPECT_FALSE(view_types().find("stack")); // unregistered with the scope
   EXPECT_EQ(mistake(views, R"({"type": "stack"})"), "/type: unknown type: stack");
@@ -400,13 +400,13 @@ public:
 TEST(ViewJson, SavesViewsAsTheyAreAndLoadsThemBack) {
   view_set views;
   view_load_error error;
-  const result<std::reference_wrapper<view>> root = views.load(string_view(find_dialog), error);
+  const result<view &> root = views.load(string_view(find_dialog), error);
   ASSERT_TRUE(root) << where(error) << ": " << what(error);
   ASSERT_TRUE(views.find<input_line>("text")->set_text("plum"));
   views.find<check_box>("case")->set_checked(false);
   views.find<radio_buttons>("where")->set_value(0);
   view_set again;
-  const std::string doc = round_trip(views, root->get(), again);
+  const std::string doc = round_trip(views, *root, again);
   EXPECT_TRUE(has(doc, R"("command":"ok")")) << doc;
   EXPECT_TRUE(has(doc, R"("link":"text")")) << doc;
   EXPECT_TRUE(has(doc, R"("validator":{"filter":"abcdefghijklmnopqrstuvwxyz"})")) << doc;
@@ -425,13 +425,13 @@ TEST(ViewJson, SavesViewsAsTheyAreAndLoadsThemBack) {
     }
   });
   ASSERT_TRUE(first);
-  EXPECT_EQ(first->names().get(), again.find<view>("text").get());
+  EXPECT_EQ(first->names().as_ptr(), again.find<view>("text").as_ptr());
 }
 
 TEST(ViewJson, SavesLayoutsColumnsNodesAndTheCallersControls) {
   view_set views;
   view_load_error error;
-  const result<std::reference_wrapper<view>> root = views.load(string_view(R"({
+  const result<view &> root = views.load(string_view(R"({
     "type": "window", "title": "All", "bounds": [0, 0, 60, 20], "children": [
       { "type": "box", "direction": "row", "gap": 1, "bounds": [1, 1, 58, 8], "children": [
         { "type": "table", "id": "t", "weight": 1, "scroll_bar": "bar", "columns": [
@@ -444,11 +444,11 @@ TEST(ViewJson, SavesLayoutsColumnsNodesAndTheCallersControls) {
       { "type": "gauge", "id": "g", "level": 3, "bounds": [30, 10, 10, 1], "anchors": ["right", "bottom"] },
       { "type": "splitter", "bounds": [40, 10, 18, 8], "position": 6, "minimums": [2, 3], "children": [
         { "type": "status", "text": "left" }, { "type": "text", "text": "right", "visible": false } ] } ] })"),
-                                                               error);
+                                         error);
   ASSERT_TRUE(root) << where(error) << ": " << what(error);
   views.find<gauge>("g")->set_level(9);
   view_set again;
-  const std::string doc = round_trip(views, root->get(), again);
+  const std::string doc = round_trip(views, *root, again);
   EXPECT_TRUE(has(doc, R"("painter":"progress","maximum":10)")) << doc;
   EXPECT_TRUE(has(doc, R"("level":9)")) << doc;
   EXPECT_TRUE(has(doc, R"("anchors":["right","bottom"])")) << doc;
@@ -458,7 +458,7 @@ TEST(ViewJson, SavesLayoutsColumnsNodesAndTheCallersControls) {
   EXPECT_EQ(cols.front().align, text_align::center);
   EXPECT_FALSE(cols.front().sortable);
   EXPECT_EQ(cols.back().painter->type(), reloco::type_id::of<progress_painter>());
-  EXPECT_EQ(again.find<table_view>("t")->attached_scroll_bar().get(), again.find<scroll_bar>("bar").get());
+  EXPECT_EQ(again.find<table_view>("t")->attached_scroll_bar().as_ptr(), again.find<scroll_bar>("bar").as_ptr());
   const reloco::span<const tree_node> nodes = again.find<tree_view>("files")->nodes();
   ASSERT_EQ(nodes.size(), 5U);
   EXPECT_EQ(nodes[3].text, "b.cpp");
@@ -470,14 +470,13 @@ TEST(ViewJson, SavesLayoutsColumnsNodesAndTheCallersControls) {
 TEST(ViewJson, SavesViewsCodePutInAndTellsWhatItCannotSave) {
   view_set views;
   view_load_error error;
-  const result<std::reference_wrapper<view>> root =
-      views.load(string_view(R"({"type": "group", "bounds": [0, 0, 30, 10], "children": [
+  const result<view &> root = views.load(string_view(R"({"type": "group", "bounds": [0, 0, 30, 10], "children": [
         {"type": "label", "id": "l", "text": "Name"},
         {"type": "input", "id": "in"},
         {"type": "table", "id": "t", "columns": [{"title": "A"}]}]})"),
-                 error);
+                                         error);
   ASSERT_TRUE(root) << where(error) << ": " << what(error);
-  auto &g = static_cast<group &>(root->get());
+  auto &g = static_cast<group &>(*root);
   button extra{{1, 8, 8, 1}, "More", commands::help};
   g.insert(extra);
   view_set again;
@@ -524,12 +523,12 @@ TEST(ViewJson, RejectsAClassThatDeclaresNoTypeOfItsOwn) {
     using status_line::status_line;
   };
   const view_type type{"undeclared",
-                       [](view_builder &b) noexcept -> result<std::reference_wrapper<view>> {
-                         const result<std::reference_wrapper<undeclared>> u = b.make<undeclared>(b.bounds(), "x");
+                       [](view_builder &b) noexcept -> result<view &> {
+                         const result<undeclared &> u = b.make<undeclared>(b.bounds(), "x");
                          if (!u) {
                            return reloco::unexpected(u.error());
                          }
-                         return std::ref(static_cast<view &>(u->get()));
+                         return static_cast<view &>(*u);
                        },
                        nullptr};
   const std::array<view_type, 1> types{{type}};
@@ -549,18 +548,18 @@ TEST(ViewJson, GivesViewsThemesByNameOrByTheStylesTheyChange) {
   options.themes = themes;
   view_set views;
   view_load_error error;
-  const result<std::reference_wrapper<view>> root = views.load(string_view(R"({
+  const result<view &> root = views.load(string_view(R"({
     "type": "group", "bounds": [0, 0, 60, 20], "children": [
       { "type": "window", "id": "dark", "title": "D", "bounds": [0, 0, 20, 5], "theme": "dark" },
       { "type": "window", "id": "mine", "title": "M", "bounds": [20, 0, 20, 5], "theme": "alarm" },
       { "type": "window", "id": "own", "title": "O", "bounds": [40, 0, 20, 5], "theme": {
           "base": "monochrome", "window_body": { "fg": "yellow", "attrs": ["underline"] } } } ] })"),
-                                                               error, options);
+                                         error, options);
   ASSERT_TRUE(root) << where(error) << ": " << what(error);
   // By value: with a shared microview, the library's builtin_themes is not the program's.
   EXPECT_TRUE(*views.find<window>("dark")->own_theme() == builtin_themes[1].colors);
-  EXPECT_EQ(views.find<window>("mine")->own_theme().get(), &alarm);
-  const reloco::value_ptr<const theme> own = views.find<window>("own")->own_theme();
+  EXPECT_EQ(views.find<window>("mine")->own_theme().as_ptr(), &alarm);
+  const reloco::optional<const theme &> own = views.find<window>("own")->own_theme();
   ASSERT_TRUE(own);
   EXPECT_EQ(own->window_body.fg, color::yellow());
   EXPECT_EQ(own->window_body.bg, theme::monochrome().window_body.bg); // left alone: the base's
@@ -569,11 +568,11 @@ TEST(ViewJson, GivesViewsThemesByNameOrByTheStylesTheyChange) {
 
   // Saved: names stay names; the other theme is the styles it changes from default_theme, and loads back the same.
   view_set again;
-  const std::string doc = round_trip(views, root->get(), again, options);
+  const std::string doc = round_trip(views, *root, again, options);
   EXPECT_TRUE(has(doc, R"("theme":"dark")")) << doc;
   EXPECT_TRUE(has(doc, R"("theme":"alarm")")) << doc;
   ASSERT_EQ(again.size(), views.size()) << doc;
-  const reloco::value_ptr<const theme> back = again.find<window>("own")->own_theme();
+  const reloco::optional<const theme &> back = again.find<window>("own")->own_theme();
   ASSERT_TRUE(back);
   EXPECT_EQ(back->window_body, own->window_body);
   EXPECT_EQ(back->menu_selected, own->menu_selected);

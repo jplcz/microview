@@ -127,7 +127,7 @@ TEST(Markdown, LinksWebAddressesForTheTerminal) {
   ASSERT_TRUE(app.start());
   ASSERT_TRUE(app.pump());
   const point o = app.desktop().bounds().origin();
-  const reloco::value_ptr<link_table> links = screen.frame().links();
+  const reloco::optional<link_table &> links = screen.frame().links();
   ASSERT_TRUE(links);
   const std::uint16_t web = screen.frame().at(o).link;
   EXPECT_EQ(links->at(web), "https://example.org");
@@ -170,13 +170,13 @@ TEST(Markdown, FromDocuments) {
   constexpr string_view doc_text = R"j({"type": "group", "children": [
       {"type": "markdown", "id": "help", "bounds": [0, 0, 20, 5], "text": "# Hi\n\n[x](y)", "scroll_bar": "bar"},
       {"type": "scroll_bar", "id": "bar", "bounds": [20, 0, 1, 5]}]})j";
-  const result<std::reference_wrapper<view>> root = views.load(doc_text, error);
+  const result<view &> root = views.load(doc_text, error);
   ASSERT_TRUE(root);
-  const reloco::value_ptr<markdown_view> md = views.find<markdown_view>("help");
+  const reloco::optional<markdown_view &> md = views.find<markdown_view>("help");
   ASSERT_TRUE(md);
   EXPECT_EQ(md->link_count(), 1);
-  EXPECT_EQ(md->attached_scroll_bar().get(), views.find<scroll_bar>("bar").get());
-  const result<reloco::json> doc = views.save(root->get(), error);
+  EXPECT_EQ(md->attached_scroll_bar().as_ptr(), views.find<scroll_bar>("bar").as_ptr());
+  const result<reloco::json> doc = views.save(*root, error);
   ASSERT_TRUE(doc);
   const result<reloco::string> text = doc->dump();
   ASSERT_TRUE(text);

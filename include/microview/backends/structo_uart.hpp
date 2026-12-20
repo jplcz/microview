@@ -70,7 +70,7 @@ struct RELOCO_POINTER structo_uart_options {
 
 class RELOCO_POINTER MICROVIEW_API structo_uart_backend final : public ansi_backend {
 public:
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): options is copied; only the clock it names is kept, as documented.
+  // options is copied; only the clock it names is kept, as documented.
   explicit structo_uart_backend(structo::hw::uart_ref uart, const structo_uart_options &options = {},
                                 reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
       : ansi_backend(make_sink(this), byte_source{this, &structo_uart_backend::read_some}, options.size, options.ansi,
@@ -104,7 +104,7 @@ public:
   [[nodiscard]] std::uint64_t now_ms() const noexcept override;
 
 private:
-  // NOLINTNEXTLINE(reloco-no-raw-pointer): the sink callback signature: ctx is this backend.
+  // the sink callback signature: ctx is this backend.
   static reloco::sink make_sink(structo_uart_backend *self) noexcept {
     reloco::sink s;
     s.ctx = self;
@@ -112,7 +112,7 @@ private:
     return s;
   }
 
-  // NOLINTNEXTLINE(reloco-no-raw-pointer): the sink callback signature: ctx is this backend.
+  // the sink callback signature: ctx is this backend.
   static void write_all(void *ctx, string_view bytes) noexcept {
     const structo::hw::uart_ref &uart = static_cast<structo_uart_backend *>(ctx)->uart_;
     for (const char ch : bytes) {
@@ -122,7 +122,7 @@ private:
     }
   }
 
-  // NOLINTNEXTLINE(reloco-no-raw-pointer): the byte_source callback signature: ctx is this backend.
+  // the byte_source callback signature: ctx is this backend.
   static result<std::size_t> read_some(void *ctx, reloco::span<char> buf, int timeout_ms) noexcept;
 
   structo::hw::uart_ref uart_;

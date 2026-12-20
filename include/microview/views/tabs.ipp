@@ -13,7 +13,7 @@ MICROVIEW_INLINE void tab_view::add_page(tab_page &page) noexcept {
   page.set_anchors(anchor::all); // pages follow the tab view's size
   page.set_visible(pages() == 0);
   insert(page);
-  if (const reloco::value_ptr<view> shown = this->page(current_page())) {
+  if (const reloco::optional<view &> shown = *this->page(current_page())) {
     focus(*shown); // insert focused the new page, which may be hidden
   }
   invalidate();
@@ -32,12 +32,12 @@ MICROVIEW_INLINE std::size_t tab_view::current_page() const noexcept {
 }
 
 MICROVIEW_INLINE void tab_view::show_page(std::size_t index) noexcept {
-  const reloco::value_ptr<view> target = page(index);
+  const reloco::optional<view &> target = page(index);
   if (!target) {
     return;
   }
   const bool on_strip = on_tab_strip();
-  for_each([&target](view &v) noexcept { v.set_visible(&v == target.get()); });
+  for_each([&target](view &v) noexcept { v.set_visible(&v == target.as_ptr()); });
   if (!on_strip) {
     focus(*target);
   }
@@ -46,7 +46,7 @@ MICROVIEW_INLINE void tab_view::show_page(std::size_t index) noexcept {
 
 MICROVIEW_INLINE bool tab_view::enter_focus(bool forward) noexcept {
   if (!forward) {
-    if (const reloco::value_ptr<view> p = page(current_page()); p && p->enter_focus(false)) {
+    if (const reloco::optional<view &> p = page(current_page()); p && p->enter_focus(false)) {
       focus(*p);
       return true;
     }
@@ -73,7 +73,7 @@ MICROVIEW_INLINE bool tab_view::step_focus(bool forward) noexcept {
 
 MICROVIEW_INLINE void tab_view::describe(description &d) noexcept {
   d.add("tab");
-  if (const reloco::value_ptr<view> p = page(current_page())) {
+  if (const reloco::optional<view &> p = page(current_page())) {
     d.add(title_of(*p));
   }
   d.add_position(current_page() + 1, pages());
@@ -188,15 +188,12 @@ MICROVIEW_INLINE bool tab_view::tab_hotkey(event &e) noexcept {
   return true;
 }
 
-MICROVIEW_INLINE reloco::value_ptr<view> tab_view::page(std::size_t index) noexcept {
-  std::size_t i = 0;
-  reloco::value_ptr<view> found;
-  for_each([&i, &found, index](view &v) noexcept {
-    if (i++ == index) {
-      found = &v;
-    }
-  });
-  return found;
+MICROVIEW_INLINE reloco::optional<view &> tab_view::page(std::size_t index) noexcept {
+  reloco::optional<view &> v = first_child();
+  for (std::size_t i = 0; v && i < index; ++i) {
+    v = v->next_sibling();
+  }
+  return v;
 }
 
 MICROVIEW_INLINE int tab_view::x_of_tab(std::size_t index) const noexcept {

@@ -27,7 +27,7 @@
 namespace microview {
 
 /** @brief A command for the palette: its title (`~` hotkey marks are left out), command and key hint. */
-struct RELOCO_POINTER RELOCO_COPYABLE palette_entry {
+struct RELOCO_POINTER palette_entry {
   string_view title{};
   command_id command{0};
   string_view hint{}; ///< A key, as `"Ctrl+S"`; shown on the right.

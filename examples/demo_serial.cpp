@@ -36,7 +36,7 @@ struct serial_line {
   bool raw{false};
 };
 
-// NOLINTNEXTLINE(reloco-no-raw-pointer): the sink callback signature: ctx is the serial line.
+// the sink callback signature: ctx is the serial line.
 void write_all(void *ctx, microview::string_view bytes) noexcept {
   const int fd = static_cast<serial_line *>(ctx)->fd;
   std::size_t done = 0;
@@ -55,7 +55,7 @@ void write_all(void *ctx, microview::string_view bytes) noexcept {
 }
 
 // Under the reactor only timeout 0 comes here: whatever the line holds, without waiting.
-// NOLINTNEXTLINE(reloco-no-raw-pointer): the byte_source callback signature: ctx is the serial line.
+// the byte_source callback signature: ctx is the serial line.
 microview::result<std::size_t> read_some(void *ctx, reloco::span<char> buf, int timeout_ms) noexcept {
   const int fd = static_cast<serial_line *>(ctx)->fd;
   if (timeout_ms != 0) {
@@ -72,7 +72,7 @@ microview::result<std::size_t> read_some(void *ctx, reloco::span<char> buf, int 
 }
 
 bool open_line(serial_line &line, const char *device) noexcept {
-  // NOLINTNEXTLINE(reloco-no-raw-pointer): open(2) takes a C string.
+  // open(2) takes a C string.
   line.fd = device != nullptr ? ::open(device, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC) : STDIN_FILENO;
   if (line.fd < 0 || ::tcgetattr(line.fd, &line.saved) != 0) {
     return false;
@@ -103,7 +103,7 @@ void close_line(serial_line &line, bool owned) noexcept {
 } // namespace
 
 int main(int argc, char **argv) {
-  const char *device = nullptr; // NOLINT(reloco-no-raw-pointer): argv is C interop.
+  const char *device = nullptr; // argv is C interop.
   int inline_rows = 0;
   for (int i = 1; i < argc; ++i) {
     if (std::strcmp(argv[i], "--inline") == 0 && i + 1 < argc) {

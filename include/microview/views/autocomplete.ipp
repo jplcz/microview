@@ -23,9 +23,8 @@ MICROVIEW_INLINE bool completions::add(string_view s) noexcept {
 MICROVIEW_INLINE void detail::completion_caret::draw(canvas &c) noexcept { (void)c; }
 
 MICROVIEW_INLINE reloco::optional<point> detail::completion_caret::cursor() const noexcept {
-  const reloco::value_ptr<const completion_popup> list =
-      owner() ? object_cast<completion_popup>(*owner()) : reloco::value_ptr<const completion_popup>{};
-  const reloco::value_ptr<const input_line> line = list ? list->line() : nullptr;
+  const reloco::optional<completion_popup &> list = owner() ? object_cast<completion_popup>(*owner()) : reloco::nullopt;
+  const reloco::optional<input_line &> line = list ? list->line() : reloco::nullopt;
   if (!line) {
     return {};
   }
@@ -49,7 +48,9 @@ MICROVIEW_INLINE completion_popup::completion_popup(autocomplete &owner) noexcep
   focus(caret_);
 }
 
-MICROVIEW_INLINE reloco::value_ptr<input_line> completion_popup::line() const noexcept { return owner_->line(); }
+MICROVIEW_INLINE reloco::optional<input_line &> completion_popup::line() const noexcept {
+  RELOCO_UNSAFE("the autocomplete holds this popup as a member, so it outlives it") { return owner_.as_ref()->line(); }
+}
 
 MICROVIEW_INLINE void completion_popup::configure(reloco::span<const string_view> items, int width, int rows) noexcept {
   const int count = to_int(items.size());
@@ -88,7 +89,7 @@ MICROVIEW_INLINE void completion_popup::handle_popup_event(event &e) noexcept {
     finish(0);
   } else if (e.is_key(key::up) || e.is_key(key::down) || e.is_key(key::page_up) || e.is_key(key::page_down)) {
     list_.handle_event(e);
-  } else if (const reloco::value_ptr<input_line> line = owner_->line()) {
+  } else if (const reloco::optional<input_line &> line = owner_->line()) {
     line->handle_event(e); // typing goes on in the line, which asks the list to follow
   }
   e.clear();
@@ -123,7 +124,7 @@ MICROVIEW_INLINE bool autocomplete::ask() noexcept {
 }
 
 MICROVIEW_INLINE bool autocomplete::open() noexcept {
-  const reloco::value_ptr<view_host> h = line_ ? line_->host() : nullptr;
+  const reloco::optional<view_host &> h = line_ ? line_->host() : reloco::nullopt;
   if (!h || !ask()) {
     close();
     return false;
@@ -144,7 +145,7 @@ MICROVIEW_INLINE void autocomplete::close() noexcept {
   if (!popup_.is_open()) {
     return;
   }
-  if (const reloco::value_ptr<view_host> h = popup_.host()) {
+  if (const reloco::optional<view_host &> h = popup_.host()) {
     h->close_popup(popup_);
   }
 }

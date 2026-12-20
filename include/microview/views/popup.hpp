@@ -122,7 +122,7 @@ private:
  * menu is open already. Works under any loop.
  */
 inline bool open_popup_menu(view &from, point local, reloco::span<const menu_item> items, end_handler done) noexcept {
-  const reloco::value_ptr<view_host> h = from.host();
+  const reloco::optional<view_host &> h = from.host();
   return h && static_cast<bool>(h->open_menu(items, from.screen_origin() + local, std::move(done)));
 }
 

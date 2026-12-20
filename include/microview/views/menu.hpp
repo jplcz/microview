@@ -39,7 +39,7 @@
 
 namespace microview {
 
-struct RELOCO_POINTER RELOCO_COPYABLE menu_item {
+struct RELOCO_POINTER menu_item {
   string_view title{};                   ///< `"~O~pen..."`; empty for a separator line.
   command_id command{0};                 ///< Sent when picked.
   string_view hint{};                    ///< A key shown on the right, as `"F3"`.

@@ -254,7 +254,7 @@ MICROVIEW_INLINE void input_line::handle_event(event &e) noexcept {
   const bool edits = completion_ && e.kind == event_kind::key &&
                      ((e.code == key::character && e.mods == modifiers::none && e.ch >= 0x20) ||
                       e.is_key(key::backspace) || e.is_key(key::del));
-  const reloco::value_ptr<view_host> h = host();
+  const reloco::optional<view_host &> h = host();
   const reloco::span<const key_binding> keys =
       h ? h->edit_key_bindings() : reloco::span<const key_binding>(default_edit_key_bindings);
   if (const command_id c = detail::edit_command_of(e, keys); c != 0 && c != commands::find) {
@@ -353,7 +353,7 @@ MICROVIEW_INLINE void input_line::handle_mouse(event &e) noexcept {
 }
 
 MICROVIEW_INLINE void input_line::edit_command(command_id c) noexcept {
-  const reloco::value_ptr<view_host> h = host();
+  const reloco::optional<view_host &> h = host();
   if (c == commands::select_all) {
     select(0, buffer_.size());
     return;

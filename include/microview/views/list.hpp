@@ -180,14 +180,14 @@ public:
    * @brief Shows @p model's top-level rows instead of the items; see the class comment. The model must outlive the
    * list or be destroyed first (the list then shows no rows).
    */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the list and the model unlink each other when either goes.
+  // the list and the model unlink each other when either goes.
   void set_model(item_model &model) noexcept;
 
   /** @brief Stops showing a model: the items again. */
   void clear_model() noexcept;
 
   /** @brief The model shown; none when it shows none. */
-  [[nodiscard]] reloco::value_ptr<item_model> model() const noexcept { return link_.model(); }
+  [[nodiscard]] reloco::optional<item_model &> model() const noexcept { return link_.model(); }
 
   /** @brief Call after the number of items changed, for a subclass overriding `count()`. */
   void items_changed() noexcept {
@@ -198,7 +198,11 @@ public:
 
   /** @brief The items it shows without a model. */
   [[nodiscard]] reloco::span<const string_view> items() const noexcept { return items_; }
-  [[nodiscard]] reloco::value_ptr<scroll_bar> attached_scroll_bar() const noexcept { return bar_; }
+  [[nodiscard]] reloco::optional<scroll_bar &> attached_scroll_bar() const noexcept {
+    RELOCO_UNSAFE("the view and its bar unlink each other when either is destroyed: bar_ is null or live") {
+      return bar_.as_mut();
+    }
+  }
   [[nodiscard]] std::size_t current() const noexcept { return current_; }
   /** @brief Makes item @p i (clamped) current and scrolls it into view. */
   void set_current(std::size_t i) noexcept;
@@ -206,7 +210,7 @@ public:
   [[nodiscard]] std::size_t top() const noexcept { return top_; }
 
   /** @brief Follows @p bar and moves it along, until either of them is destroyed. */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the list and the bar unlink each other when either is destroyed.
+  // the list and the bar unlink each other when either is destroyed.
   void set_scroll_bar(scroll_bar &bar) noexcept {
     if (const reloco::value_ptr<scroll_bar> old = bar_; old && old.get() != &bar) {
       bar_ = nullptr;

@@ -45,7 +45,7 @@ namespace microview {
 namespace detail {
 
 // A cell's text, cut at the buffer's size.
-struct RELOCO_COPYABLE cell_text {
+struct cell_text {
   reloco::array<char, 256> bytes{};
   std::size_t size{0};
 

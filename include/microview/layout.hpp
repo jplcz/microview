@@ -45,7 +45,7 @@ public:
   layout_cursor(int length, int fixed, int weights, int gap) noexcept
       : length_(length), spare_(length > fixed ? length - fixed : 0), weights_(weights), gap_(gap) {}
 
-  struct RELOCO_COPYABLE span_of_cells {
+  struct span_of_cells {
     int at{0};
     int length{0};
   };
@@ -84,7 +84,7 @@ private:
 } // namespace detail
 
 /** @brief A view and how to size it, for `lay_out`. */
-struct RELOCO_POINTER RELOCO_COPYABLE layout_item {
+struct RELOCO_POINTER layout_item {
   reloco::value_ptr<view> item{};
   int size{0};   ///< Cells along the direction.
   int weight{0}; ///< Share of what is left over.
@@ -105,7 +105,7 @@ public:
   box(rect bounds, box_direction direction, int gap = 0) noexcept : group(bounds), direction_(direction), gap_(gap) {}
 
   /** @brief Adds @p v after the others and lays the box out again. */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): a child, unlinked by the group when either is destroyed.
+  // a child, unlinked by the group when either is destroyed.
   void add(view &v) noexcept {
     insert(v);
     relayout();
@@ -130,13 +130,13 @@ private:
 };
 
 /** @brief A row or a column of a `grid`: @p size cells, and a share @p weight of what is left over. */
-struct RELOCO_COPYABLE grid_track {
+struct grid_track {
   int size{0};
   int weight{0};
 };
 
 /** @brief Where a child of a `grid` goes: its first column and row, and how many of each it spans. */
-struct RELOCO_COPYABLE grid_cell {
+struct grid_cell {
   int column{0};
   int row{0};
   int columns{1};
@@ -170,20 +170,20 @@ public:
       : group(bounds), columns_(columns), rows_(rows), column_gap_(gap > 0 ? gap : 0) {}
 
   /** @brief Adds @p v after the others (into the next cell) and lays the grid out again. */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): a child, unlinked by the group when either is destroyed.
+  // a child, unlinked by the group when either is destroyed.
   void add(view &v) noexcept {
     insert(v);
     relayout();
   }
 
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): kept, as the constructor's are; the caller keeps them alive.
+  // kept, as the constructor's are; the caller keeps them alive.
   void set_tracks(reloco::span<const grid_track> columns, reloco::span<const grid_track> rows) noexcept {
     columns_ = columns;
     rows_ = rows;
     relayout();
   }
   /** @brief The cells of the children, in the order they were added. */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): kept, as the tracks are; the caller keeps them alive.
+  // kept, as the tracks are; the caller keeps them alive.
   void set_cells(reloco::span<const grid_cell> cells) noexcept {
     cells_ = cells;
     relayout();
@@ -241,7 +241,7 @@ public:
   }
 
   /** @brief Makes @p first and @p second its children, the panes: the first two children are, in order. */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): children, unlinked by the group when either is destroyed.
+  // children, unlinked by the group when either is destroyed.
   void set_panes(view &first, view &second) noexcept {
     insert(first);
     insert(second);

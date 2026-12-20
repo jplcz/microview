@@ -65,7 +65,7 @@ MICROVIEW_INLINE void combo_box::open_list() noexcept {
       current = i;
     }
   }
-  if (const reloco::value_ptr<view_host> h = host()) {
+  if (const reloco::optional<view_host &> h = host()) {
     // The pick arrives later, from the application's loop; the items do not change while the list is open.
     (void)h->open_list(items, size().width, rows_, current, screen_origin() + point{0, 1},
                        [this](std::size_t i) noexcept { picked(i); });

@@ -42,19 +42,11 @@ public:
    * @brief Shows @p child (the size it has now), scrolled to its top left; it becomes the scroller's child, and
    * focusable, so that keys reach the controls in it.
    */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): a child, unlinked by the group when either is destroyed.
+  // a child, unlinked by the group when either is destroyed.
   void set_content(view &child) noexcept;
 
   /** @brief The content: the scroller's child (found, not kept, so it may be destroyed first). */
-  [[nodiscard]] reloco::value_ptr<view> content() noexcept {
-    reloco::value_ptr<view> found;
-    for_each([&found](view &v) noexcept {
-      if (!found) {
-        found = &v;
-      }
-    });
-    return found;
-  }
+  [[nodiscard]] reloco::optional<view &> content() noexcept { return first_child(); }
 
   /** @brief The top-left point of the content shown. */
   [[nodiscard]] point offset() const noexcept { return offset_; }
@@ -66,7 +58,7 @@ public:
   void scroll_into_view(rect r) noexcept;
 
   /** @brief Follows and moves @p horizontal and @p vertical (either may be null) until any of them is destroyed. */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the scroller and its bars unlink each other when either is destroyed.
+  // the scroller and its bars unlink each other when either is destroyed.
   void set_scroll_bars(reloco::value_ptr<scroll_bar> horizontal, reloco::value_ptr<scroll_bar> vertical) noexcept;
 
   void scrolled(scroll_bar &bar) noexcept override;

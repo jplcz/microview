@@ -42,7 +42,7 @@
 namespace microview {
 
 /** @brief How the views of a class show a value, for `data_bindings`. */
-struct RELOCO_COPYABLE binding_kind {
+struct binding_kind {
   reloco::type_id type{}; ///< Views that are one (`object::is_a`).
   /** @brief The view's value as JSON, made with @p alloc; an error for a view that only shows (a static text). */
   result<reloco::json> (*read)(view &v, reloco::allocator_ref alloc) noexcept = nullptr;
@@ -105,7 +105,7 @@ public:
   /** @brief Called with the pointer a view put a new value at (the user typed, checked, picked). */
   template <typename F> void on_change(F &&f) noexcept { on_change_ = std::forward<F>(f); }
   /** @brief Kinds of view tried before microview's own (they must outlive the bindings). */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): kept, as documented; the caller keeps them alive.
+  // kept, as documented; the caller keeps them alive.
   void set_kinds(reloco::span<const binding_kind> kinds) noexcept { kinds_ = kinds; }
 
   void watched_value_changed(view &v) noexcept override;

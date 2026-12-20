@@ -58,7 +58,7 @@ TEST(Grid, SpansCoverTheGapsAndCellsOutsideGetNothing) {
 TEST(Grid, LoadsAndSavesFromDocuments) {
   view_set views;
   view_load_error error;
-  const result<std::reference_wrapper<view>> root = views.load(string_view(R"({
+  const result<view &> root = views.load(string_view(R"({
     "type": "grid", "bounds": [0, 0, 30, 6], "gap": 2, "row_gap": 1,
     "columns": [{"size": 8}, {"weight": 1}],
     "rows": [{"size": 1}, {"weight": 1}],
@@ -68,13 +68,13 @@ TEST(Grid, LoadsAndSavesFromDocuments) {
       {"type": "text", "id": "wide", "text": "wide"},
       {"type": "text", "id": "flowed", "text": "flowed"}
     ]})"),
-                                                               error);
+                                         error);
   ASSERT_TRUE(root);
   EXPECT_EQ(views.find<view>("top")->bounds(), (rect{10, 0, 20, 1}));
   EXPECT_EQ(views.find<view>("wide")->bounds(), (rect{0, 2, 30, 4}));
   EXPECT_EQ(views.find<view>("flowed")->bounds(), (rect{0, 0, 8, 0})); // flowed past the rows: no room
 
-  const result<reloco::json> doc = views.save(root->get(), error);
+  const result<reloco::json> doc = views.save(*root, error);
   ASSERT_TRUE(doc);
   view_set again;
   ASSERT_TRUE(again.load(*doc, error));

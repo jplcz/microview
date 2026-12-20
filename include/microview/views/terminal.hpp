@@ -224,7 +224,7 @@ private:
   void follow_size() noexcept;
   void report_mouse(const event &e) noexcept;
   // Scrollback and selection work in absolute rows: row 0 is the first row ever shown at the top of the screen.
-  struct RELOCO_COPYABLE text_pos {
+  struct text_pos {
     std::uint64_t row{0};
     int col{0};
   };
@@ -238,12 +238,11 @@ private:
   void copy_selection() noexcept;
   void keep_row(std::size_t row) noexcept;
   void rewidth_scrollback(int width) noexcept;
-  // NOLINTBEGIN(reloco-no-raw-pointer): structo's vt100_callbacks signatures: ctx is this view.
+  // structo's vt100_callbacks signatures: ctx is this view.
   static void bell_thunk(void *ctx) noexcept;
   static void title_thunk(void *ctx, reloco::string_view text) noexcept;
   static void reply_thunk(void *ctx, reloco::string_view bytes) noexcept;
   static void scrolled_off_thunk(void *ctx, std::size_t row) noexcept;
-  // NOLINTEND(reloco-no-raw-pointer)
 
   terminal_screen screen_;
   structo::hw::vt100_terminal vt_;

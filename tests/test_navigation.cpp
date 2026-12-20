@@ -163,7 +163,7 @@ TEST(Hover, MarksTheViewUnderThePointerAndShowsItsTooltip) {
   ASSERT_TRUE(g.app.start());
   script(g.app, g.screen, "move 15 2");
   EXPECT_TRUE(g.b.hovered());
-  EXPECT_EQ(g.app.hovered_view().get(), &g.b);
+  EXPECT_EQ(g.app.hovered_view().as_ptr(), &g.b);
   EXPECT_TRUE(g.app.tooltip_shown().empty()); // not yet
   script(g.app, g.screen, "wait 800\nmove 15 2");
   EXPECT_EQ(str(g.app.tooltip_shown()), "Second button");
@@ -209,7 +209,7 @@ TEST(Hover, TheStatusLineHintUnderThePointer) {
   EXPECT_EQ(open->first, 10);
   EXPECT_FALSE(app.status().hint_at(9).has_value()); // the gap
   script(app, screen, "move 3 9");
-  EXPECT_EQ(app.hovered_view().get(), &app.status());
+  EXPECT_EQ(app.hovered_view().as_ptr(), &app.status());
   app.stop();
 }
 

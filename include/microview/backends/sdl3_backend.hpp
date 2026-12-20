@@ -21,8 +21,8 @@
 
 namespace microview {
 
-struct RELOCO_POINTER RELOCO_COPYABLE sdl3_options {
-  // NOLINTNEXTLINE(reloco-no-raw-pointer): SDL takes a C string; the caller keeps it alive until open().
+struct RELOCO_POINTER sdl3_options {
+  // SDL takes a C string; the caller keeps it alive until open().
   const char *title{"microview"};
   extent cells{80, 25}; ///< Initial window size, in cells.
   int scale{1};         ///< Pixels per font pixel.
@@ -88,14 +88,14 @@ public:
   /** @brief Puts @p text on SDL's clipboard (the system's). */
   void set_clipboard(string_view text) noexcept override {
     // SDL wants a C string: copy into SDL's own memory, which it frees nowhere but here.
-    // NOLINTNEXTLINE(reloco-no-raw-pointer): SDL_malloc'd C string, freed below.
+    // SDL_malloc'd C string, freed below.
     char *const copy = static_cast<char *>(SDL_malloc(text.size() + 1));
     if (copy == nullptr) {
       return;
     }
-    // NOLINTNEXTLINE(reloco-banned-construct): copying into the C buffer SDL takes.
+    // copying into the C buffer SDL takes.
     SDL_memcpy(copy, text.data(), text.size());
-    copy[text.size()] = '\0'; // NOLINT(reloco-pointer-arithmetic): within the size + 1 bytes allocated.
+    copy[text.size()] = '\0'; // within the size + 1 bytes allocated.
     (void)SDL_SetClipboardText(copy);
     SDL_free(copy);
   }
@@ -105,7 +105,7 @@ public:
     if (!SDL_HasClipboardText()) {
       return false;
     }
-    // NOLINTNEXTLINE(reloco-no-raw-pointer): SDL's C string, freed below.
+    // SDL's C string, freed below.
     char *const text = SDL_GetClipboardText();
     if (text == nullptr) {
       return false;
@@ -340,9 +340,9 @@ private:
   sdl3_options options_;
   framebuffer_surface surface_;
   event_queue<64> queue_{};
-  SDL_Window *window_{nullptr};     // NOLINT(reloco-no-raw-pointer): an SDL handle this backend owns.
-  SDL_Renderer *renderer_{nullptr}; // NOLINT(reloco-no-raw-pointer): an SDL handle this backend owns.
-  SDL_Texture *texture_{nullptr};   // NOLINT(reloco-no-raw-pointer): an SDL handle this backend owns.
+  SDL_Window *window_{nullptr};     // an SDL handle this backend owns.
+  SDL_Renderer *renderer_{nullptr}; // an SDL handle this backend owns.
+  SDL_Texture *texture_{nullptr};   // an SDL handle this backend owns.
   point cursor_{};
   point last_mouse_{-1, -1};
   bool cursor_visible_{false};

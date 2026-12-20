@@ -23,7 +23,11 @@ class RELOCO_POINTER MICROVIEW_API label : public view {
 public:
   MICROVIEW_OBJECT(label, view);
   void describe(description &d) noexcept override { d.add(text_); }
-  [[nodiscard]] reloco::value_ptr<view> names() const noexcept override { return link_; }
+  [[nodiscard]] reloco::optional<view &> names() const noexcept override {
+    RELOCO_UNSAFE("set_link captures the control by this: its caller keeps it alive while the label lives") {
+      return link_.as_mut();
+    }
+  }
   label(rect bounds, string_view text) noexcept : view(bounds), text_(text), hotkey_(hotkey_of(text)) {}
 
   /** @brief The control (in the same group) the label names; it must outlive the label or be unlinked. */

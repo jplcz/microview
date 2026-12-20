@@ -21,7 +21,7 @@ namespace detail::posix_term {
 
 // The value of environment variable @p name, or empty when it is not set.
 [[nodiscard]] inline string_view env_value(const char *RELOCO_STATIC_STR name) noexcept {
-  // NOLINTNEXTLINE(reloco-no-raw-pointer): getenv's result, viewed at once and not kept past this call's user.
+  // getenv's result, viewed at once and not kept past this call's user.
   const char *v = std::getenv(name);
   return v != nullptr ? string_view(v) : string_view();
 }
@@ -30,7 +30,7 @@ namespace detail::posix_term {
   return haystack.find(needle) != string_view::npos;
 }
 
-// NOLINTNEXTLINE(reloco-no-raw-pointer): the sink's context is the backend itself.
+// the sink's context is the backend itself.
 [[nodiscard]] inline reloco::sink make_sink(posix_terminal_backend *self, reloco::sink::write_fn_t fn) noexcept {
   reloco::sink s;
   s.ctx = self;
@@ -93,7 +93,7 @@ MICROVIEW_INLINE posix_terminal_backend::posix_terminal_backend(const posix_term
                    options.detect ? detect_options(options.ansi) : options.ansi, alloc),
       options_(options) {}
 
-// NOLINTNEXTLINE(reloco-no-raw-pointer): the sink callback signature: ctx is this backend.
+// the sink callback signature: ctx is this backend.
 MICROVIEW_INLINE void posix_terminal_backend::write_all(void *ctx, string_view bytes) noexcept {
   const int fd = static_cast<posix_terminal_backend *>(ctx)->options_.output_fd;
   std::size_t done = 0;
@@ -111,7 +111,7 @@ MICROVIEW_INLINE void posix_terminal_backend::write_all(void *ctx, string_view b
   }
 }
 
-// NOLINTNEXTLINE(reloco-no-raw-pointer): the byte_source callback signature: ctx is this backend.
+// the byte_source callback signature: ctx is this backend.
 MICROVIEW_INLINE result<std::size_t> posix_terminal_backend::read_some(void *ctx, reloco::span<char> buf,
                                                                        int timeout_ms) noexcept {
   const int fd = static_cast<posix_terminal_backend *>(ctx)->options_.input_fd;

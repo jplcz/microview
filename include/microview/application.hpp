@@ -102,7 +102,11 @@ public:
   virtual void overlay_view_leaving(view &v) noexcept { (void)v; }
 
   /** @brief The application it is on; null when none. */
-  [[nodiscard]] reloco::value_ptr<application> overlay_host() const noexcept { return app_; }
+  [[nodiscard]] reloco::optional<application &> overlay_host() const noexcept {
+    RELOCO_UNSAFE("the application and its hook unlink each other when either is destroyed: app_ is null or live") {
+      return app_.as_mut();
+    }
+  }
 
 private:
   friend class application;
@@ -130,7 +134,11 @@ public:
   virtual void watched_view_leaving(view &v) noexcept { (void)v; }
 
   /** @brief The application it is on; null when none. */
-  [[nodiscard]] reloco::value_ptr<application> watcher_host() const noexcept { return app_; }
+  [[nodiscard]] reloco::optional<application &> watcher_host() const noexcept {
+    RELOCO_UNSAFE("the application and its hook unlink each other when either is destroyed: app_ is null or live") {
+      return app_.as_mut();
+    }
+  }
 
 private:
   friend class application;
@@ -143,8 +151,8 @@ public:
   explicit application(backend &out RELOCO_LIFETIMEBOUND,
                        reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
       : backend_(&out), links_(alloc), frame_(alloc), overlay_frame_(alloc), clipboard_(alloc) {
-    frame_.set_links(&links_);
-    overlay_frame_.set_links(&links_);
+    frame_.set_links(links_);
+    overlay_frame_.set_links(links_);
     desktop_.set_focusable(true); // the screen's focused child, so windows on it can be focused
     root_.insert(desktop_);
     root_.insert(status_);
@@ -162,15 +170,15 @@ public:
    * @brief Shows @p p at @p screen_pos, moved to stay on screen, on top of everything; it takes all input until it
    * finishes, and then @p done gets its result. Returns at once. Popups may open popups.
    */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the popup is held until it finishes; the caller keeps it alive.
+  // the popup is held until it finishes; the caller keeps it alive.
   void open_popup(popup &p, point screen_pos, end_handler done) noexcept override;
 
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): only unlinks the popup; nothing of it is kept.
+  // only unlinks the popup; nothing of it is kept.
   void close_popup(popup &p) noexcept override;
 
   bool add_timer(view_timer &t RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept override;
 
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): only unlinks the timer; nothing of it is kept.
+  // only unlinks the timer; nothing of it is kept.
   void remove_timer(view_timer &t) noexcept override { unlink_timer(t); }
 
   /** @brief Milliseconds until the next `view_timer` is due (0 when one is overdue), or -1 when none is armed. */
@@ -182,11 +190,11 @@ public:
    */
   bool fire_timers() noexcept;
 
-  reloco::value_ptr<popup> open_menu(reloco::span<const menu_item> items, point screen_pos,
-                                     end_handler done) noexcept override;
+  reloco::optional<popup &> open_menu(reloco::span<const menu_item> items, point screen_pos,
+                                      end_handler done) noexcept override;
 
-  reloco::value_ptr<popup> open_list(reloco::span<const string_view> items, int width, int rows, std::size_t current,
-                                     point screen_pos, pick_handler done) noexcept override;
+  reloco::optional<popup &> open_list(reloco::span<const string_view> items, int width, int rows, std::size_t current,
+                                      point screen_pos, pick_handler done) noexcept override;
 
   void copy_to_clipboard(string_view text) noexcept override;
 
@@ -222,7 +230,7 @@ public:
   /** @brief The help topic of the focused view (in a popup, if one is open), or 0. */
   [[nodiscard]] std::uint32_t focused_help_context() const noexcept {
     point origin;
-    const reloco::value_ptr<view> leaf = popup_ ? popup_->focused_leaf(origin) : desktop_.focused_leaf(origin);
+    const reloco::optional<view &> leaf = popup_ ? popup_->focused_leaf(origin) : desktop_.focused_leaf(origin);
     if (leaf) {
       return leaf->effective_help_context();
     }
@@ -241,7 +249,7 @@ public:
     root_.insert(bar);
     layout(root_.size());
   }
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the caller's backend, which the application only drives.
+  // the caller's backend, which the application only drives.
   [[nodiscard]] backend &output() & noexcept { return *backend_; }
 
   /** @brief Draws with @p t from the next frame on; @p t must outlive the application. */
@@ -253,13 +261,13 @@ public:
   /** @brief Puts @p o over the frames (on top of overlays added before); it must be taken off, or go, first. */
   void add_overlay(frame_overlay &o RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
   /** @brief Takes @p o off. */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): unlinks o, and keeps nothing of it.
+  // unlinks o, and keeps nothing of it.
   void remove_overlay(frame_overlay &o) noexcept;
   /** @brief An overlay's look changed: the frame is presented again next time, the views not drawn again. */
   void overlay_changed() noexcept { overlay_dirty_ = true; }
   /** @brief Has @p w told of value changes and views leaving, until it is taken off (or goes). */
   void add_watcher(view_watcher &w RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): unlinks w, and keeps nothing of it.
+  // unlinks w, and keeps nothing of it.
   void remove_watcher(view_watcher &w) noexcept;
   void view_value_changed(view &v) noexcept override;
 
@@ -312,7 +320,7 @@ public:
    * @brief Takes @p d off the screen now, if it is open, without calling its handler (it ends with `cancel`): for
    * whoever waits on it going away (a coroutine destroyed mid-wait).
    */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): only unlinks the dialog; nothing of it is kept.
+  // only unlinks the dialog; nothing of it is kept.
   void close(dialog &d) noexcept;
 
   /**
@@ -320,7 +328,7 @@ public:
    * input until it ends, and then it is taken off again and @p done gets the command that ended it. Dialogs may
    * open dialogs; @p d must stay alive until it ends.
    */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the dialog is held until it ends; the caller keeps it alive.
+  // the dialog is held until it ends; the caller keeps it alive.
   void open(dialog &d, end_handler done = {}, bool center = true) noexcept {
     if (center) {
       const rect area = desktop_.bounds();
@@ -386,8 +394,9 @@ public:
 
   /** @brief The view under the mouse pointer (`view::hovered`), or null. */
   // A view of the screen, not the application's storage.
-  // NOLINTNEXTLINE(reloco-lifetime-annotations, reloco-ref-qualified-member): see above.
-  [[nodiscard]] reloco::value_ptr<view> hovered_view() const noexcept { return hover_; }
+  [[nodiscard]] reloco::optional<view &> hovered_view() const noexcept {
+    RELOCO_UNSAFE("track_pointer and view_leaving clear hover_ before the view goes") { return hover_.as_mut(); }
+  }
 
   void view_leaving(view &v) noexcept override;
 
@@ -417,7 +426,9 @@ private:
 
   protected:
     void damaged(rect r) noexcept override { app_->damage_.add(r); }
-    [[nodiscard]] reloco::value_ptr<view_host> provide_host() noexcept override { return app_.get(); }
+    [[nodiscard]] reloco::optional<view_host &> provide_host() noexcept override {
+      RELOCO_UNSAFE("the application owns its screen root, so it outlives it") { return app_.as_mut(); }
+    }
 
   private:
     reloco::value_ptr<application> app_;
@@ -446,14 +457,14 @@ private:
   void pick_window(std::size_t i) noexcept;
 
   // Takes finished popups and ended dialogs off the screen, newest first, and tells their handlers.
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): only unlinks the timer; nothing of it is kept.
+  // only unlinks the timer; nothing of it is kept.
   void unlink_timer(view_timer &t) noexcept;
 
   void close_finished() noexcept;
 
   void layout(extent s) noexcept;
 
-  // NOLINTNEXTLINE(reloco-no-raw-pointer): the sink callback signature: ctx is a vector of this application.
+  // the sink callback signature: ctx is a vector of this application.
   static void append_to(void *ctx, string_view sv) noexcept {
     auto &out = *static_cast<reloco::vector<char> *>(ctx);
     if (out.try_reserve(out.size() + sv.size())) {
@@ -491,6 +502,20 @@ private:
   void menu_close() noexcept {
     if (menu_) {
       menu_->close();
+    }
+  }
+
+  // The open popup, the modal dialog and the menu bar: the application holds each from opening (setting) it until it
+  // closes (is replaced), and the opener keeps it alive meanwhile.
+  [[nodiscard]] reloco::optional<popup &> popup_ref() const noexcept {
+    RELOCO_UNSAFE("an open popup stays alive until close_popup unlinks it") { return popup_.as_mut(); }
+  }
+  [[nodiscard]] reloco::optional<dialog &> modal_ref() const noexcept {
+    RELOCO_UNSAFE("an open dialog stays alive until it ends, which unlinks it") { return modal_.as_mut(); }
+  }
+  [[nodiscard]] reloco::optional<menu_bar &> menu_ref() const noexcept {
+    RELOCO_UNSAFE("set_menu_bar captures the bar by this: it outlives the application's use of it") {
+      return menu_.as_mut();
     }
   }
 

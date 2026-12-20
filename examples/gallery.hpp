@@ -134,7 +134,7 @@ inline constexpr reloco::array<help_topic, 5> help_topics{{
      "Apply runs the form's checks: a field that fails shows why under it.\n\nBack to {Contents:1}."},
 }};
 
-struct RELOCO_POINTER RELOCO_COPYABLE planet_row {
+struct RELOCO_POINTER planet_row {
   string_view name;
   int moons;
   int au_tenths; // the distance from the sun, in tenths of an AU

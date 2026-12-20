@@ -59,12 +59,16 @@ public:
 
   /** @brief Picks @p v (it must be on screen). */
   void select(view &v RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
-  [[nodiscard]] reloco::value_ptr<view> selected() const noexcept { return selected_; }
+  [[nodiscard]] reloco::optional<view &> selected() const noexcept {
+    RELOCO_UNSAFE("overlay_view_leaving moves the selection off a view before it goes: selected_ is null or live") {
+      return selected_.as_mut();
+    }
+  }
 
   /** @brief The view after @p v in the tree, parents before children (the first after the last). */
-  [[nodiscard]] reloco::value_ptr<view> next_of(view &v) const noexcept;
+  [[nodiscard]] reloco::optional<view &> next_of(view &v) const noexcept;
   /** @brief The view before @p v in the same order (the last before the first). */
-  [[nodiscard]] reloco::value_ptr<view> previous_of(view &v) const noexcept;
+  [[nodiscard]] reloco::optional<view &> previous_of(view &v) const noexcept;
 
   void overlay_event(event &e) noexcept override;
   void draw_overlay(canvas &screen, const frame_info &frame) noexcept override;

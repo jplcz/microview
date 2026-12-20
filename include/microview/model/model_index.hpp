@@ -44,7 +44,7 @@ enum class item_role : std::uint16_t {
 /** @brief The application's role @p n: `item_role::user` + @p n (at most 64535). */
 [[nodiscard]] constexpr item_role user_role(std::uint16_t n) noexcept {
   RELOCO_ASSERT(n <= 0xFFFFU - static_cast<std::uint16_t>(item_role::user), "user_role: past the last role");
-  // NOLINTNEXTLINE(reloco-narrowing-flow): in range, asserted above.
+  // in range, asserted above.
   return static_cast<item_role>(static_cast<std::uint16_t>(static_cast<unsigned>(item_role::user) + n));
 }
 
@@ -76,7 +76,7 @@ enum class orientation : std::uint8_t { horizontal, vertical };
  * @brief A row's stable name in its model: it stays the same while the row is moved, sorted or filtered, and a new
  * row does not take it over. Models choose what it is (a record id, a node address, a hash of a path).
  */
-struct RELOCO_COPYABLE item_key {
+struct item_key {
   std::uint64_t value = 0;
 
   [[nodiscard]] friend constexpr bool operator==(item_key a, item_key b) noexcept { return a.value == b.value; }
@@ -98,7 +98,7 @@ public:
   [[nodiscard]] constexpr std::uintptr_t internal_id() const noexcept { return id_; }
 
   /** @brief The model the index came from; none for an invalid index. */
-  // NOLINTNEXTLINE(reloco-ref-qualified-member,reloco-lifetime-annotations): the model is not part of the index.
+  // the model is not part of the index.
   [[nodiscard]] constexpr reloco::value_ptr<const item_model> model() const noexcept { return model_; }
 
   [[nodiscard]] constexpr bool valid() const noexcept { return static_cast<bool>(model_); }

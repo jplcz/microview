@@ -23,7 +23,7 @@
 #include <unistd.h>
 
 // POSIX: the application declares it (unistd.h does only with some feature macros).
-// NOLINTNEXTLINE(reloco-no-raw-pointers): the C environment, for execve.
+// the C environment, for execve.
 extern char **environ;
 
 namespace microview {
@@ -48,7 +48,7 @@ namespace detail::pty {
 }
 
 // execve's arrays are of `char *const`, though it changes neither the pointers nor the strings.
-// NOLINTNEXTLINE(reloco-no-raw-pointers): the C array execve takes.
+// the C array execve takes.
 [[nodiscard]] inline char *const *unsafe_exec_array(const char *const *strings) noexcept {
   return const_cast<char *const *>(strings);
 }
@@ -92,7 +92,7 @@ MICROVIEW_INLINE result<void> pty_process::build_environment(string_view term) n
                         !term_entry_.try_push_back('\0'))) {
     return reloco::unexpected(error::allocation_failed);
   }
-  // NOLINTBEGIN(reloco-no-raw-pointers,reloco-unchecked-pointer-arithmetic): walking the C environment.
+  // walking the C environment.
   for (char **e = environ; e != nullptr && *e != nullptr; ++e) {
     if (!term.empty() && string_view(*e).substr(0, 5) == "TERM=") {
       continue;
@@ -101,7 +101,6 @@ MICROVIEW_INLINE result<void> pty_process::build_environment(string_view term) n
       return reloco::unexpected(error::allocation_failed);
     }
   }
-  // NOLINTEND(reloco-no-raw-pointers,reloco-unchecked-pointer-arithmetic)
   if ((!term.empty() && !env_.try_push_back(term_entry_.data())) || !env_.try_push_back(nullptr)) {
     return reloco::unexpected(error::allocation_failed);
   }
@@ -150,12 +149,12 @@ MICROVIEW_INLINE result<void> pty_process::start(reloco::span<const char *const>
 
   const char *const directory = options.directory;
   const char *const path = path_.data();
-  RELOCO_BEGIN_UNSAFE_CODE
-  // NOLINTNEXTLINE(reloco-no-raw-pointers): execve takes C arrays; the vectors stay unchanged until it runs.
-  char *const *const args = detail::pty::unsafe_exec_array(args_.data());
-  // NOLINTNEXTLINE(reloco-no-raw-pointers): execve takes C arrays; the vectors stay unchanged until it runs.
-  char *const *const env = detail::pty::unsafe_exec_array(env_.data());
-  RELOCO_END_UNSAFE_CODE
+  char *const *args = nullptr;
+  char *const *env = nullptr;
+  RELOCO_UNSAFE("execve takes C arrays; the vectors stay unchanged until it runs") {
+    args = detail::pty::unsafe_exec_array(args_.data());
+    env = detail::pty::unsafe_exec_array(env_.data());
+  }
   const ::pid_t pid = ::fork();
   if (pid < 0) {
     (void)::close(slave);

@@ -43,7 +43,7 @@
 namespace microview {
 
 /** @brief A column of a `vector_table_model<T>`: its title, how to read a row's value, and how to set one. */
-template <typename T> struct RELOCO_POINTER RELOCO_COPYABLE vector_column {
+template <typename T> struct RELOCO_POINTER vector_column {
   // Plain functions, like reloco::sink's: a column describes, it holds no state (captureless lambdas convert).
   using getter = result<reloco::any> (*)(const T &row, item_role role, const item_model &model) noexcept;
   using setter = result<void> (*)(T &row, const reloco::any &value, item_role role) noexcept;
@@ -216,7 +216,7 @@ private:
 
   reloco::span<const vector_column<T>> columns_;
   reloco::vector<entry> rows_;
-  // NOLINTNEXTLINE(reloco-mutable-member): key_of_ is called from const lookups; calling it changes nothing.
+  // key_of_ is called from const lookups; calling it changes nothing.
   mutable key_fn key_of_{};
   std::uint64_t next_key_ = 1;
 };

@@ -20,7 +20,7 @@ MICROVIEW_INLINE string_view role_of(const view &v) noexcept {
 
 MICROVIEW_INLINE void walk_accessible(view &root, function<void(const accessible_node &)> f, bool hidden_too) noexcept {
   description said;
-  reloco::value_ptr<view> v = &root;
+  reloco::optional<view &> v = root;
   std::size_t depth = 0;
   while (v) {
     const bool shown = hidden_too || v->visible();
@@ -30,7 +30,7 @@ MICROVIEW_INLINE void walk_accessible(view &root, function<void(const accessible
       f(accessible_node{*v, depth, role_of(*v), said, v->focused()});
     }
     // Into the children first, then on to the next sibling, climbing until there is one (never past the root).
-    const reloco::value_ptr<group> g = shown ? v->as_group() : nullptr;
+    const reloco::optional<group &> g = shown ? v->as_group() : reloco::nullopt;
     if (g && g->first_child()) {
       v = g->first_child();
       ++depth;
@@ -40,7 +40,7 @@ MICROVIEW_INLINE void walk_accessible(view &root, function<void(const accessible
       v = v->owner();
       --depth;
     }
-    v = depth == 0 ? nullptr : v->next_sibling();
+    v = depth == 0 ? reloco::nullopt : v->next_sibling();
   }
 }
 
@@ -57,7 +57,7 @@ MICROVIEW_INLINE void write_accessible_tree(view &root, const reloco::sink &out,
           out.write(n.said.text());
         }
         // Only the end of the focus chain: its owners are focused too, as the path to it.
-        const reloco::value_ptr<group> g = n.v.as_group();
+        const reloco::optional<group &> g = n.v.as_group();
         const bool leaf = !g || !g->current();
         if (n.focused && leaf) {
           out.write(", focused");

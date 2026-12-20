@@ -26,7 +26,7 @@ namespace microview {
 class link_table;
 
 // The cells are the buffer's own; the link table it names them in is the application's, set and read as a number.
-// NOLINTNEXTLINE(reloco-pointer-annotation): a value that owns its cells; the table pointer is a setting, not storage.
+// a value that owns its cells; the table pointer is a setting, not storage.
 class screen_buffer {
 public:
   explicit screen_buffer(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept : cells_(alloc) {}
@@ -70,9 +70,13 @@ public:
    * @brief The table the cells' links are numbered in (`cell::link`), which must outlive the buffer's use; drawing
    * with `canvas::linked` adds to it. Null, the default, and links are not drawn.
    */
-  void set_links(reloco::value_ptr<link_table> links) noexcept { links_ = links; }
-  // NOLINTNEXTLINE(reloco-ref-qualified-member,reloco-lifetime-annotations): the caller's table, not the buffer's.
-  [[nodiscard]] reloco::value_ptr<link_table> links() const noexcept { return links_; }
+  void set_links(link_table &links RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept { links_ = &links; }
+  // the caller's table, not the buffer's.
+  [[nodiscard]] reloco::optional<link_table &> links() const noexcept {
+    RELOCO_UNSAFE("set_links captures the table by this: it outlives the buffer's use of it") {
+      return links_.as_mut();
+    }
+  }
 
   void clear(const cell &fill = {}) noexcept {
     for (std::size_t i = 0; i < cells_.size(); ++i) {

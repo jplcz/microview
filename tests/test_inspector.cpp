@@ -81,27 +81,27 @@ TEST(Inspector, ShowsThePickedViewAndHidesWithoutTrace) {
 
   send(f.app, f.screen, event::key_press(key::f12));
   ASSERT_TRUE(debug.shown());
-  EXPECT_EQ(debug.selected().get(), static_cast<view *>(&f.ok)); // the focused view
+  EXPECT_EQ(debug.selected().as_ptr(), static_cast<view *>(&f.ok)); // the focused view
   EXPECT_TRUE(on_screen(f.screen, "Inspector"));
   EXPECT_TRUE(on_screen(f.screen, "microview::button"));
   EXPECT_TRUE(on_screen(f.screen, "button, OK"));
   EXPECT_TRUE(on_screen(f.screen, "#ok"));
 
   send(f.app, f.screen, event::key_press(key::down)); // the Cancel button, after it
-  EXPECT_EQ(debug.selected().get(), static_cast<view *>(&f.cancel));
+  EXPECT_EQ(debug.selected().as_ptr(), static_cast<view *>(&f.cancel));
   EXPECT_TRUE(on_screen(f.screen, "button, Cancel"));
   send(f.app, f.screen, event::key_press(key::up));
-  EXPECT_EQ(debug.selected().get(), static_cast<view *>(&f.ok));
+  EXPECT_EQ(debug.selected().as_ptr(), static_cast<view *>(&f.ok));
   send(f.app, f.screen, event::key_press(key::left)); // its window
-  EXPECT_EQ(debug.selected().get(), static_cast<view *>(&f.w));
+  EXPECT_EQ(debug.selected().as_ptr(), static_cast<view *>(&f.w));
   send(f.app, f.screen, event::key_press(key::right)); // its first child
-  EXPECT_EQ(debug.selected().get(), static_cast<view *>(&f.l));
+  EXPECT_EQ(debug.selected().as_ptr(), static_cast<view *>(&f.l));
 
   // A click picks; the button under it is not pressed while the inspector is shown.
   const point at = f.ok.screen_origin() + point{2, 0};
   send(f.app, f.screen, event::mouse(mouse_action::press, mouse_button::left, at));
   send(f.app, f.screen, event::mouse(mouse_action::release, mouse_button::left, at));
-  EXPECT_EQ(debug.selected().get(), static_cast<view *>(&f.ok));
+  EXPECT_EQ(debug.selected().as_ptr(), static_cast<view *>(&f.ok));
   EXPECT_EQ(f.w.oks, 0);
 
   send(f.app, f.screen, event::key_press(key::escape));
@@ -118,17 +118,17 @@ TEST(Inspector, WalksTheTreeBothWaysAndRoundTheEnds) {
   // Forwards from the top, then backwards, visits the same views in reverse.
   std::array<reloco::value_ptr<view>, 64> seen{};
   std::size_t n = 0;
-  for (reloco::value_ptr<view> v = &top; n < seen.size();) {
-    seen[n++] = v;
+  for (reloco::optional<view &> v = top; n < seen.size();) {
+    seen[n++] = v.as_ptr();
     v = debug.next_of(*v);
-    if (v.get() == &top) {
+    if (v.as_ptr() == &top) {
       break;
     }
   }
   ASSERT_LT(n, seen.size());
   // Exactly: previous_of undoes next_of everywhere.
   for (std::size_t i = 0; i < n; ++i) {
-    EXPECT_EQ(debug.previous_of(*debug.next_of(*seen[i])).get(), seen[i].get());
+    EXPECT_EQ(debug.previous_of(*debug.next_of(*seen[i])).as_ptr(), seen[i].get());
   }
 }
 
@@ -139,7 +139,7 @@ TEST(Inspector, ForgetsAViewThatLeavesAndShowsWhereFramesDrew) {
   send(f.app, f.screen, event::key_press(key::f12));
   debug->select(f.cancel);
   f.w.remove(f.cancel);
-  EXPECT_EQ(debug->selected().get(), static_cast<view *>(&f.w)); // its owner, still on screen
+  EXPECT_EQ(debug->selected().as_ptr(), static_cast<view *>(&f.w)); // its owner, still on screen
   send(f.app, f.screen, event::character(U'd'));
   EXPECT_TRUE(debug->damage_shown());
   f.l.invalidate();

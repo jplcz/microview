@@ -167,7 +167,7 @@ TEST(Autocomplete, EitherCanGoFirst) {
     std::array<char, 8> text{};
     input_line line({0, 0, 8, 1}, text);
     names = std::make_unique<autocomplete>(line, storage);
-    EXPECT_EQ(line.completion().get(), names.get());
+    EXPECT_EQ(line.completion().as_ptr(), names.get());
   }
   EXPECT_FALSE(names->line());
   EXPECT_FALSE(names->open());

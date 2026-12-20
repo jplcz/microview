@@ -44,7 +44,7 @@
 namespace microview {
 
 /** @brief One help topic: its number (not 0), title, status-line hint and text. */
-struct RELOCO_POINTER RELOCO_COPYABLE help_topic {
+struct RELOCO_POINTER help_topic {
   std::uint32_t id{0};
   string_view title{};
   string_view hint{};
@@ -54,7 +54,7 @@ struct RELOCO_POINTER RELOCO_COPYABLE help_topic {
 namespace detail::help {
 
 /** @brief A piece of laid-out topic text: a word or a link at a row and column. */
-struct RELOCO_POINTER RELOCO_COPYABLE run {
+struct RELOCO_POINTER run {
   int x{0};
   int y{0};
   string_view text{};

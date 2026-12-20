@@ -16,7 +16,7 @@
 
 namespace microview {
 
-struct RELOCO_COPYABLE theme {
+struct theme {
   style desktop;
   style window_body;
   style window_frame;        ///< An inactive window's frame and title.
@@ -259,7 +259,7 @@ static_assert(sizeof(theme) == 36 * sizeof(style), "theme: a style added must be
 inline constexpr theme default_theme = theme::classic();
 
 /** @brief A built-in theme and its name, for a theme menu or a setting. */
-struct RELOCO_COPYABLE RELOCO_POINTER named_theme {
+struct RELOCO_POINTER named_theme {
   string_view name;
   theme colors;
 };

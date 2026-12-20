@@ -284,7 +284,7 @@ MICROVIEW_INLINE void toast::show(string_view text, int ms) noexcept {
   width = width > area.width - 2 ? area.width - 2 : width;
   width = width < 5 ? 5 : width;
   set_bounds({area.width - width - 1, area.height - 4, width, 3});
-  if (owner().get() == &d) {
+  if (owner().as_ptr() == &d) {
     d.bring_to_front(*this);
   } else {
     d.insert(*this);
@@ -295,7 +295,7 @@ MICROVIEW_INLINE void toast::show(string_view text, int ms) noexcept {
 
 MICROVIEW_INLINE void toast::dismiss() noexcept {
   timer_.stop();
-  if (const reloco::value_ptr<group> o = owner()) {
+  if (const reloco::optional<group &> o = owner()) {
     o->remove(*this);
   }
 }

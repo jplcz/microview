@@ -77,7 +77,9 @@ public:
   [[nodiscard]] view_set &views() & noexcept RELOCO_LIFETIMEBOUND { return sets_[current_]; }
   view_set &views() && = delete;
   /** @brief The root shown; null before the first load that worked. */
-  [[nodiscard]] reloco::value_ptr<view> root() const noexcept { return root_; }
+  [[nodiscard]] reloco::optional<view &> root() const noexcept {
+    RELOCO_UNSAFE("root_ is null or the root of the current set, which this document owns") { return root_.as_mut(); }
+  }
   /** @brief The group the views are shown in. */
   [[nodiscard]] group &place() const noexcept { return *place_; }
   /** @brief The last mistake told (empty after a load that worked). */

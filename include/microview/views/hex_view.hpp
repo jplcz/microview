@@ -78,7 +78,7 @@ public:
   [[nodiscard]] reloco::optional<point> cursor() const noexcept override;
 
 private:
-  struct RELOCO_COPYABLE change {
+  struct change {
     std::size_t offset{0};
     std::uint8_t before{0};
     std::uint8_t after{0};

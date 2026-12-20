@@ -18,7 +18,7 @@ MICROVIEW_INLINE std::size_t tree_rows_proxy::depth(std::size_t row) const noexc
 }
 
 MICROVIEW_INLINE bool tree_rows_proxy::can_open(std::size_t row) const noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   if (!s || row >= rows_.size()) {
     return false;
   }
@@ -27,7 +27,7 @@ MICROVIEW_INLINE bool tree_rows_proxy::can_open(std::size_t row) const noexcept 
 }
 
 MICROVIEW_INLINE bool tree_rows_proxy::is_open(std::size_t row) const noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   return s && row < rows_.size() && open_.contains(s->key(rows_[row].source).value);
 }
 
@@ -44,7 +44,7 @@ MICROVIEW_INLINE std::size_t tree_rows_proxy::parent_row(std::size_t row) const 
 }
 
 MICROVIEW_INLINE result<void> tree_rows_proxy::open(std::size_t row) noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   if (!s || row >= rows_.size()) {
     return reloco::unexpected(error::out_of_bounds);
   }
@@ -63,7 +63,7 @@ MICROVIEW_INLINE result<void> tree_rows_proxy::open(std::size_t row) noexcept {
 }
 
 MICROVIEW_INLINE void tree_rows_proxy::close(std::size_t row) noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   if (!s || row >= rows_.size()) {
     return;
   }
@@ -104,7 +104,7 @@ model_index tree_rows_proxy::next_node(const item_model &source, model_index nod
 }
 
 MICROVIEW_INLINE result<void> tree_rows_proxy::open_all() noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   if (!s) {
     return {};
   }
@@ -129,7 +129,7 @@ MICROVIEW_INLINE void tree_rows_proxy::close_all() noexcept {
 
 MICROVIEW_INLINE result<void> tree_rows_proxy::build() noexcept {
   rows_.clear();
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   if (!s) {
     return {};
   }
@@ -152,7 +152,7 @@ MICROVIEW_INLINE void tree_rows_proxy::rebuild() noexcept {
 }
 
 MICROVIEW_INLINE model_index tree_rows_proxy::map_to_source(const model_index &proxy) const noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   if (!s || !proxy.valid() || proxy.model().get() != this || proxy.row() >= rows_.size()) {
     return {};
   }
@@ -161,8 +161,8 @@ MICROVIEW_INLINE model_index tree_rows_proxy::map_to_source(const model_index &p
 }
 
 MICROVIEW_INLINE model_index tree_rows_proxy::map_from_source(const model_index &src) const noexcept {
-  const reloco::value_ptr<item_model> s = source();
-  if (!s || !src.valid() || src.model().get() != s.get()) {
+  const reloco::optional<item_model &> s = source();
+  if (!s || !src.valid() || src.model().get() != s.as_ptr()) {
     return {};
   }
   const model_index first = src.column() == 0 ? src : s->index(src.row(), 0, s->parent(src));
@@ -189,14 +189,14 @@ MICROVIEW_INLINE std::size_t tree_rows_proxy::row_count(const model_index &paren
 }
 
 MICROVIEW_INLINE std::size_t tree_rows_proxy::column_count(const model_index &parent) const noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   return parent.valid() || !s ? 0 : s->column_count({});
 }
 
 MICROVIEW_INLINE bool tree_rows_proxy::has_children(const model_index & /*parent*/) const noexcept { return false; }
 
 MICROVIEW_INLINE void tree_rows_proxy::rows_shown(std::size_t first, std::size_t end) noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   if (!s) {
     return;
   }

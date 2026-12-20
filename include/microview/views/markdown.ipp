@@ -78,7 +78,7 @@ namespace detail::md {
   return s < e && t[s] == '>';
 }
 
-struct RELOCO_POINTER RELOCO_COPYABLE list_marker {
+struct RELOCO_POINTER list_marker {
   std::size_t content{0};
   string_view mark{}; // "-" or "12."
   int indent{0};
@@ -120,7 +120,7 @@ struct RELOCO_POINTER RELOCO_COPYABLE list_marker {
 
 // ---- blocks ---------------------------------------------------------------------------------------------------
 
-struct RELOCO_POINTER RELOCO_COPYABLE block {
+struct RELOCO_POINTER block {
   role kind{role::text};
   bool empty{false};     // a blank line
   std::size_t begin{0};  // the text, [begin, end)
@@ -662,7 +662,7 @@ public:
   [[nodiscard]] int line() const noexcept { return line_; }
   [[nodiscard]] int hit() const noexcept { return hit_; }
   // The URL is in the text laid out, not in the finder.
-  // NOLINTNEXTLINE(reloco-ref-qualified-member,reloco-lifetime-annotations): a view of the text, not of this.
+  // a view of the text, not of this.
   [[nodiscard]] string_view url() const noexcept { return url_; }
 
 private:
@@ -712,7 +712,7 @@ MICROVIEW_INLINE void markdown_view::set_current_link(int i) noexcept {
 MICROVIEW_INLINE void markdown_view::follow_link(int i) noexcept {
   const string_view url = link_url(i);
   if (i >= 0 && i < links_ && on_link_) {
-    // NOLINTNEXTLINE(reloco-borrow-check): the URL is in the caller's text, which the handler cannot change here.
+    // the URL is in the caller's text, which the handler cannot change here.
     on_link_(url);
   }
 }

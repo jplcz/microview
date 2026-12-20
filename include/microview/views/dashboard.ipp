@@ -51,7 +51,7 @@ MICROVIEW_INLINE void draw_bar(const canvas &c, point at, int width, std::uint64
 }
 
 // The text of @p v and @p unit, cut at the buffer's size.
-struct RELOCO_COPYABLE number_text {
+struct number_text {
   reloco::array<char, 32> bytes{};
   std::size_t size{0};
 

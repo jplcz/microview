@@ -36,7 +36,7 @@
 
 namespace microview {
 
-struct RELOCO_COPYABLE capabilities {
+struct capabilities {
   color_depth colors{color_depth::ansi16};
   bool unicode{true}; ///< Can show non-ASCII characters (box drawing, ...). Without it views use ASCII fallbacks.
   bool mouse{false};

@@ -34,14 +34,14 @@
 namespace microview {
 
 /** @brief A style as text. */
-struct RELOCO_COPYABLE style_json {
+struct style_json {
   reloco::inline_string<16> fg{};
   reloco::inline_string<16> bg{};
   reloco::inline_vector<reloco::inline_string<12>, 7> attrs{};
 };
 
 /** @brief A theme as text: what `save_theme` writes and `load_theme` reads. */
-struct RELOCO_COPYABLE theme_json {
+struct theme_json {
   style_json desktop{};
   style_json window_body{};
   style_json window_frame{};
@@ -80,9 +80,9 @@ struct RELOCO_COPYABLE theme_json {
   style_json success{};
 };
 
-// NOLINTNEXTLINE(reloco-no-raw-pointer): reloco's macro declares ADL tag functions taking `const Type *`.
+// reloco's macro declares ADL tag functions taking `const Type *`.
 RELOCO_JSON_FIELDS_WITH_DEFAULTS(style_json, fg, bg, attrs)
-// NOLINTNEXTLINE(reloco-no-raw-pointer): reloco's macro declares ADL tag functions taking `const Type *`.
+// reloco's macro declares ADL tag functions taking `const Type *`.
 RELOCO_JSON_FIELDS_WITH_DEFAULTS(theme_json, desktop, window_body, window_frame, window_frame_active, label, status,
                                  status_hotkey, dialog_body, dialog_frame, dialog_frame_active, button, button_focused,
                                  button_shadow, cluster, cluster_focused, input, input_focused, list, list_focused,

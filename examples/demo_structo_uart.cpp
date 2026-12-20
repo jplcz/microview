@@ -65,7 +65,7 @@ template <> struct structo::hw::uart_traits<fd_uart> {
 };
 
 int main(int argc, char **argv) {
-  const char *device = nullptr; // NOLINT(reloco-no-raw-pointer): argv is C interop.
+  const char *device = nullptr; // argv is C interop.
   for (int i = 1; i < argc; ++i) {
     if (std::strcmp(argv[i], "--reactor") != 0) {
       device = argv[i];

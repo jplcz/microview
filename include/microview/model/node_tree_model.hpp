@@ -331,7 +331,7 @@ private:
   reloco::span<const vector_column<T>> columns_;
   reloco::vector<node> slots_;
   reloco::vector<std::size_t> top_; // the top-level slots, in row order
-  // NOLINTNEXTLINE(reloco-mutable-member): key_of_ is called from const lookups; calling it changes nothing.
+  // key_of_ is called from const lookups; calling it changes nothing.
   mutable key_fn key_of_{};
   std::size_t free_ = none; // the first free slot
   std::size_t live_ = 0;

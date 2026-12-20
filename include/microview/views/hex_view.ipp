@@ -243,7 +243,7 @@ MICROVIEW_INLINE void hex_view::handle_event(event &e) noexcept {
     handle_mouse(e);
     return;
   }
-  const reloco::value_ptr<view_host> h = host();
+  const reloco::optional<view_host &> h = host();
   const reloco::span<const key_binding> keys =
       h ? h->edit_key_bindings() : reloco::span<const key_binding>(default_edit_key_bindings);
   if (const command_id c = detail::edit_command_of(e, keys); c == commands::undo || c == commands::redo) {

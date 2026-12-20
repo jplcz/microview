@@ -42,7 +42,7 @@
 
 namespace microview {
 
-struct RELOCO_POINTER RELOCO_COPYABLE tree_node {
+struct RELOCO_POINTER tree_node {
   string_view text{};    ///< What the row shows.
   std::uint8_t depth{0}; ///< 0 for a top-level node; a child is one deeper than its parent.
   bool open{false};      ///< Whether its children show.

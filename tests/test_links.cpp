@@ -58,7 +58,7 @@ TEST(LinkTable, CanvasDrawsLinkedCells) {
   const canvas plain(frame);
   (void)plain.linked("https://x.example").text({0, 0}, "ab", {}); // no table: no link
   EXPECT_EQ(frame.at({0, 0}).link, 0);
-  frame.set_links(&t);
+  frame.set_links(t);
   const canvas c(frame);
   (void)c.linked("https://x.example").text({0, 0}, "ab", {});
   (void)c.text({2, 0}, "c", {});
@@ -91,7 +91,7 @@ TEST(LinkTable, TheApplicationForgetsLinksNoLongerShown) {
   app.desktop().insert(label);
   ASSERT_TRUE(app.start());
   ASSERT_TRUE(app.pump());
-  const reloco::value_ptr<link_table> links = screen.frame().links();
+  const reloco::optional<link_table &> links = screen.frame().links();
   ASSERT_TRUE(links);
   const point at = app.desktop().bounds().origin(); // the label is at the desktop's corner
   const std::uint16_t first = screen.frame().at(at).link;

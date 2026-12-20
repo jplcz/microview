@@ -170,7 +170,7 @@ public:
   [[nodiscard]] std::uint64_t now_ms() const noexcept override;
 
 private:
-  struct RELOCO_COPYABLE input_state {
+  struct input_state {
     modifiers mods{modifiers::none};
     bool shift{false};
     bool ctrl{false};

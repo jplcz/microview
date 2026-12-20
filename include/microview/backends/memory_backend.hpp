@@ -45,7 +45,7 @@ public:
   MICROVIEW_API void set_clipboard(string_view text) noexcept override;
 
   /** @brief Keeps the picture, as an output that shows images would, while `caps().graphics` is not none. */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the pixels are kept until release_image, as for any backend.
+  // the pixels are kept until release_image, as for any backend.
   [[nodiscard]] std::uint32_t attach_image(const pixmap &image, extent cells) noexcept override {
     if (caps_.graphics == graphics_protocol::none || !detail::image_table<16>::fits(image, cells)) {
       return 0;
@@ -101,7 +101,7 @@ public:
       const reloco::utf8_encoded e = reloco::encode_utf8(c.ch);
       const string_view units = e.view();
       for (std::size_t i = 0; i < units.size() && n < out.size(); ++i) {
-        // NOLINTNEXTLINE(reloco-checked-operator): Span is the caller's buffer type; n < out.size() is checked above.
+        // Span is the caller's buffer type; n < out.size() is checked above.
         out[n++] = units[i];
       }
     }

@@ -41,7 +41,7 @@
 namespace microview {
 
 /** @brief A window whose layout is saved, under @p id. */
-struct RELOCO_POINTER RELOCO_COPYABLE tracked_window {
+struct RELOCO_POINTER tracked_window {
   string_view id{};
   reloco::value_ptr<window> target{};
 
@@ -50,7 +50,7 @@ struct RELOCO_POINTER RELOCO_COPYABLE tracked_window {
 };
 
 /** @brief One window in a saved layout. */
-struct RELOCO_COPYABLE window_state {
+struct window_state {
   reloco::inline_string<32> id{};
   int x{0};
   int y{0};
@@ -62,15 +62,15 @@ struct RELOCO_COPYABLE window_state {
 };
 
 /** @brief A saved layout; the version is 1. */
-struct RELOCO_COPYABLE desktop_state {
+struct desktop_state {
   std::uint32_t version{1};
   reloco::inline_vector<window_state, 32> windows{};
   reloco::inline_string<32> focused{}; ///< The id of the focused window; empty for none tracked.
 };
 
-// NOLINTNEXTLINE(reloco-no-raw-pointer): reloco's macro declares ADL tag functions taking `const Type *`.
+// reloco's macro declares ADL tag functions taking `const Type *`.
 RELOCO_JSON_FIELDS_WITH_DEFAULTS(window_state, id, x, y, width, height, open, zoomed, z)
-// NOLINTNEXTLINE(reloco-no-raw-pointer): reloco's macro declares ADL tag functions taking `const Type *`.
+// reloco's macro declares ADL tag functions taking `const Type *`.
 RELOCO_JSON_FIELDS_WITH_DEFAULTS(desktop_state, version, windows, focused)
 
 /** @brief Fills @p out with the layout of @p windows on @p app's desktop. */

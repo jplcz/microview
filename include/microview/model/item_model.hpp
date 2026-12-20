@@ -76,7 +76,12 @@ public:
   virtual ~model_listener();
 
   /** @brief The model this listener follows; none when it follows none. */
-  [[nodiscard]] reloco::value_ptr<item_model> listened() const noexcept { return model_; }
+  [[nodiscard]] reloco::optional<item_model &> listened() const noexcept {
+    RELOCO_UNSAFE(
+        "a model unlinks its listeners when it is destroyed, and a listener its model: model_ is null or live") {
+      return model_.as_mut();
+    }
+  }
 
   /** @brief Values changed in the rectangle of cells from @p first to @p last (same parent). */
   virtual void data_changed(const model_index &first, const model_index &last) noexcept;
@@ -110,9 +115,9 @@ private:
 
   // The intrusive list's links, in the layout `reloco::c_list` works on.
   struct RELOCO_POINTER link {
-    // NOLINTNEXTLINE(reloco-no-raw-pointer): c_list hook layout; the list, not the node, owns these links.
+    // c_list hook layout; the list, not the node, owns these links.
     model_listener *next = nullptr;
-    // NOLINTNEXTLINE(reloco-no-raw-pointer): c_list hook layout (address of the previous node's next link).
+    // c_list hook layout (address of the previous node's next link).
     model_listener **prev = nullptr;
   };
 

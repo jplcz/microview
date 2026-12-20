@@ -68,7 +68,7 @@ TEST(Object, CastsToItsClassAndTheClassesItDerivesFrom) {
   EXPECT_TRUE(object_cast<button>(o));
   EXPECT_EQ(object_cast<button>(o)->command(), commands::ok);
   EXPECT_FALSE(object_cast<label>(o));
-  EXPECT_EQ(object_cast<window>(d).get(), &d); // a dialog is a window
+  EXPECT_EQ(object_cast<window>(d).as_ptr(), &d); // a dialog is a window
   EXPECT_TRUE(object_cast<group>(d));
   EXPECT_TRUE(object_cast<view>(d)); // abstract, and reached all the same
   EXPECT_TRUE(object_cast<object>(d));

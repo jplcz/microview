@@ -48,7 +48,7 @@
 namespace microview {
 
 /** @brief A class, as `object::of_class` gives it: its type and its base's record (none for `object`). */
-struct RELOCO_POINTER RELOCO_COPYABLE object_class {
+struct RELOCO_POINTER object_class {
   reloco::type_id type{};
   reloco::value_ptr<const object_class> base{};
 };
@@ -106,17 +106,26 @@ protected:
   ~object() = default;
 };
 
-/** @brief @p o as a @p T when it is one, or derives from one (`object::is_a`); null otherwise. */
-template <typename T> [[nodiscard]] reloco::value_ptr<T> object_cast(object &o RELOCO_LIFETIMEBOUND) noexcept {
+/** @brief @p o as a @p T when it is one, or derives from one (`object::is_a`); nothing otherwise (Rust's `downcast_ref`). */
+template <typename T> [[nodiscard]] reloco::optional<T &> object_cast(object &o RELOCO_LIFETIMEBOUND) noexcept {
   static_assert(std::is_base_of_v<object, T>, "object_cast: T must be a microview::object");
-  return o.is_a(reloco::type_id::of<T>()) ? reloco::value_ptr<T>(&static_cast<T &>(o)) : reloco::value_ptr<T>{};
+  if (!o.is_a(reloco::type_id::of<T>())) {
+    return reloco::nullopt;
+  }
+  RELOCO_UNSAFE("is_a says o is a T or derives from one, so the downcast is to its real type") {
+    return static_cast<T &>(o);
+  }
 }
 
 template <typename T>
-[[nodiscard]] reloco::value_ptr<const T> object_cast(const object &o RELOCO_LIFETIMEBOUND) noexcept {
+[[nodiscard]] reloco::optional<const T &> object_cast(const object &o RELOCO_LIFETIMEBOUND) noexcept {
   static_assert(std::is_base_of_v<object, T>, "object_cast: T must be a microview::object");
-  return o.is_a(reloco::type_id::of<T>()) ? reloco::value_ptr<const T>(&static_cast<const T &>(o))
-                                          : reloco::value_ptr<const T>{};
+  if (!o.is_a(reloco::type_id::of<T>())) {
+    return reloco::nullopt;
+  }
+  RELOCO_UNSAFE("is_a says o is a T or derives from one, so the downcast is to its real type") {
+    return static_cast<const T &>(o);
+  }
 }
 
 } // namespace microview

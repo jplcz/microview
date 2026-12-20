@@ -13,7 +13,7 @@ MICROVIEW_INLINE model_client::~model_client() = default;
 MICROVIEW_INLINE model_link::~model_link() = default; // the listener leaves the model itself
 
 MICROVIEW_INLINE void model_link::drop() noexcept {
-  if (const reloco::value_ptr<item_model> m = listened()) {
+  if (const reloco::optional<item_model &> m = listened()) {
     m->unlisten(*this);
   }
   later_.stop();
@@ -21,14 +21,14 @@ MICROVIEW_INLINE void model_link::drop() noexcept {
 }
 
 MICROVIEW_INLINE std::size_t model_link::rows() const noexcept {
-  const reloco::value_ptr<item_model> m = listened();
+  const reloco::optional<item_model &> m = listened();
   return m ? m->row_count({}) : 0;
 }
 
 MICROVIEW_INLINE void model_link::show_rows(std::size_t first, std::size_t visible) noexcept {
   shown_first_ = first;
   shown_count_ = visible;
-  const reloco::value_ptr<item_model> m = listened();
+  const reloco::optional<item_model &> m = listened();
   if (!m || fetching_) {
     return;
   }
@@ -52,7 +52,7 @@ MICROVIEW_INLINE void model_link::show_rows(std::size_t first, std::size_t visib
 
 MICROVIEW_INLINE void model_link::remember() noexcept {
   keyed_ = false;
-  const reloco::value_ptr<item_model> m = listened();
+  const reloco::optional<item_model &> m = listened();
   const reloco::optional<std::size_t> row = client_->model_current_row();
   if (!m || !row.has_value()) {
     return;
@@ -65,7 +65,7 @@ MICROVIEW_INLINE void model_link::remember() noexcept {
 }
 
 MICROVIEW_INLINE void model_link::restore() noexcept {
-  const reloco::value_ptr<item_model> m = listened();
+  const reloco::optional<item_model &> m = listened();
   reloco::optional<std::size_t> current{};
   if (m && keyed_) {
     if (const model_index at = m->find(key_, {}); at.valid() && !m->parent(at).valid()) {

@@ -259,7 +259,7 @@ MICROVIEW_INLINE bool structo_console_backend::translate_key(const structo::hw::
 
 MICROVIEW_INLINE bool structo_console_backend::key_down(std::uint16_t usage, event &out) noexcept {
   using structo::hw::hid_key;
-  struct RELOCO_COPYABLE named {
+  struct named {
     hid_key from{};
     key to{};
   };

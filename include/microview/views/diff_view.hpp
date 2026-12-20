@@ -35,7 +35,7 @@ namespace microview {
 enum class diff_kind : std::uint8_t { same, removed, added, changed };
 
 /** @brief A row of a diff: a line of the left text, of the right one, or both (`diff_view::none` for no line). */
-struct RELOCO_COPYABLE diff_row {
+struct diff_row {
   std::size_t left{0};
   std::size_t right{0};
   diff_kind kind{diff_kind::same};

@@ -38,7 +38,7 @@ enum class graphics_protocol : std::uint8_t {
 };
 
 /** @brief Pixels, `0xAARRGGBB` row by row, that you keep: @p width by @p height of them. */
-struct RELOCO_POINTER RELOCO_COPYABLE pixmap {
+struct RELOCO_POINTER pixmap {
   int width{0};
   int height{0};
   reloco::span<const std::uint32_t> pixels{};
@@ -65,7 +65,7 @@ struct RELOCO_POINTER RELOCO_COPYABLE pixmap {
 inline constexpr char32_t image_placeholder = U'\U0010EEEE';
 
 /** @brief Which cell of which image an `image_cell` is. */
-struct RELOCO_COPYABLE image_spot {
+struct image_spot {
   std::uint32_t id{0}; ///< From `attach_image`: below 2^24.
   int column{0};       ///< Below 4096.
   int row{0};          ///< Below 4096.
@@ -97,7 +97,7 @@ struct RELOCO_COPYABLE image_spot {
 namespace detail {
 
 // A picture an output was given (`attach_image`), and how many cells it covers.
-struct RELOCO_POINTER RELOCO_COPYABLE image_entry {
+struct RELOCO_POINTER image_entry {
   std::uint32_t id{0}; // 0: a free slot
   pixmap image{};
   extent cells{};

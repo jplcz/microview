@@ -248,7 +248,7 @@ MICROVIEW_INLINE void tree_table::describe(description &d) noexcept {
   if (row >= row_count()) {
     return;
   }
-  if (const reloco::value_ptr<item_model> m = model(); m && showing_model()) {
+  if (const reloco::optional<item_model &> m = model(); m && showing_model()) {
     reloco::inline_string<64> text; // longer text is cut: a description names the row, it need not spell it out
     reloco::sink out;
     out.ctx = &text;

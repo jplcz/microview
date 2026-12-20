@@ -27,7 +27,7 @@
 
 namespace microview {
 
-struct RELOCO_COPYABLE posix_terminal_options {
+struct posix_terminal_options {
   int input_fd{0};
   int output_fd{1};
   bool detect{true};            ///< Pick colors and Unicode from $COLORTERM, $TERM and the locale variables.
@@ -58,9 +58,9 @@ public:
   [[nodiscard]] static ansi_options detect_options(const ansi_options &base) noexcept;
 
 private:
-  // NOLINTNEXTLINE(reloco-no-raw-pointer): the sink callback signature: ctx is this backend.
+  // the sink callback signature: ctx is this backend.
   static void write_all(void *ctx, string_view bytes) noexcept;
-  // NOLINTNEXTLINE(reloco-no-raw-pointer): the byte_source callback signature: ctx is this backend.
+  // the byte_source callback signature: ctx is this backend.
   static result<std::size_t> read_some(void *ctx, reloco::span<char> buf, int timeout_ms) noexcept;
 
   posix_terminal_options options_;

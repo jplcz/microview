@@ -54,7 +54,9 @@ public:
 
   /** @brief The message shown under the field (empty: none). */
   [[nodiscard]] string_view message() const noexcept { return message_.text(); }
-  [[nodiscard]] reloco::value_ptr<view> control() const noexcept { return control_; }
+  [[nodiscard]] reloco::optional<view &> control() const noexcept {
+    RELOCO_UNSAFE("form::add captures the control by the row: it outlives the row") { return control_.as_mut(); }
+  }
   [[nodiscard]] const label &caption() const & noexcept RELOCO_LIFETIMEBOUND { return caption_; }
   const label &caption() const && = delete;
 
@@ -95,8 +97,8 @@ public:
    * @brief Adds @p row with @p control (@p height rows tall) under the rows before it. Both become the form's
    * (the control a child of it); they must outlive it or be removed first.
    */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the row and control are linked into the form, which unlinks them.
-  void add(form_field &row, view &control, int height = 1) noexcept;
+  // the row and control are linked into the form, which unlinks them.
+  void add(form_field &row, view &control RELOCO_LIFETIME_CAPTURE_BY(row), int height = 1) noexcept;
 
   /** @brief The width of the label column: the widest label's. */
   [[nodiscard]] int label_width() const noexcept {

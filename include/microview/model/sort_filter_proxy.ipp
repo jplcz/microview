@@ -31,7 +31,7 @@ namespace detail::proxy {
 }
 
 // A value as text, cut at the buffer's size.
-struct RELOCO_COPYABLE value_text {
+struct value_text {
   reloco::array<char, 128> bytes{};
   std::size_t size{0};
 
@@ -128,7 +128,7 @@ MICROVIEW_INLINE bool sort_filter_proxy::goes_before(const item_model &source, s
 MICROVIEW_INLINE result<void> sort_filter_proxy::build() noexcept {
   to_source_.clear();
   to_proxy_.clear();
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   if (!s) {
     return {};
   }
@@ -166,7 +166,7 @@ MICROVIEW_INLINE void sort_filter_proxy::rebuild() noexcept {
 }
 
 MICROVIEW_INLINE model_index sort_filter_proxy::map_to_source(const model_index &proxy) const noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   if (!s || !proxy.valid() || proxy.model().get() != this || proxy.row() >= to_source_.size()) {
     return {};
   }
@@ -174,8 +174,9 @@ MICROVIEW_INLINE model_index sort_filter_proxy::map_to_source(const model_index 
 }
 
 MICROVIEW_INLINE model_index sort_filter_proxy::map_from_source(const model_index &src) const noexcept {
-  const reloco::value_ptr<item_model> s = source();
-  if (!s || !src.valid() || src.model().get() != s.get() || s->parent(src).valid() || src.row() >= to_proxy_.size()) {
+  const reloco::optional<item_model &> s = source();
+  if (!s || !src.valid() || src.model().get() != s.as_ptr() || s->parent(src).valid() ||
+      src.row() >= to_proxy_.size()) {
     return {};
   }
   const std::size_t row = to_proxy_[src.row()];
@@ -197,7 +198,7 @@ MICROVIEW_INLINE std::size_t sort_filter_proxy::row_count(const model_index &par
 }
 
 MICROVIEW_INLINE std::size_t sort_filter_proxy::column_count(const model_index &parent) const noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   return parent.valid() || !s ? 0 : s->column_count({});
 }
 

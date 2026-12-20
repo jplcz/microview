@@ -19,7 +19,7 @@ namespace microview {
 namespace detail::term {
 
 /** @brief A short reply or key sequence, built through a sink. */
-struct RELOCO_COPYABLE small_text {
+struct small_text {
   reloco::array<char, 48> bytes{};
   std::size_t len{0};
 
@@ -31,7 +31,7 @@ struct RELOCO_COPYABLE small_text {
     s.write_fn = &append;
     return s;
   }
-  // NOLINTNEXTLINE(reloco-no-raw-pointer): the sink callback signature: ctx is this buffer, from as_sink().
+  // the sink callback signature: ctx is this buffer, from as_sink().
   static void append(void *ctx, string_view sv) noexcept {
     auto &self = *static_cast<small_text *>(ctx);
     for (std::size_t i = 0; i < sv.size() && self.len < self.bytes.size(); ++i) {
@@ -55,7 +55,7 @@ struct RELOCO_COPYABLE small_text {
   return bits + 1;
 }
 
-struct RELOCO_COPYABLE key_code {
+struct key_code {
   key k{key::none};
   int code{0};
 };
@@ -178,7 +178,7 @@ namespace detail::term {
   return structo::hw::console_rich_color::default_color();
 }
 
-struct RELOCO_COPYABLE attr_bit {
+struct attr_bit {
   std::uint16_t structo_bit{};
   attr microview_attr{};
 };
@@ -234,7 +234,7 @@ MICROVIEW_INLINE terminal_view::terminal_view(rect bounds, reloco::allocator_ref
   follow_size();
 }
 
-// NOLINTNEXTLINE(reloco-no-raw-pointer): structo's vt100_callbacks signature: ctx is this view.
+// structo's vt100_callbacks signature: ctx is this view.
 MICROVIEW_INLINE void terminal_view::bell_thunk(void *ctx) noexcept {
   auto &self = *static_cast<terminal_view *>(ctx);
   if (self.bell_) {
@@ -242,7 +242,7 @@ MICROVIEW_INLINE void terminal_view::bell_thunk(void *ctx) noexcept {
   }
 }
 
-// NOLINTNEXTLINE(reloco-no-raw-pointer): structo's vt100_callbacks signature: ctx is this view.
+// structo's vt100_callbacks signature: ctx is this view.
 MICROVIEW_INLINE void terminal_view::title_thunk(void *ctx, reloco::string_view text) noexcept {
   auto &self = *static_cast<terminal_view *>(ctx);
   if (self.title_) {
@@ -250,12 +250,12 @@ MICROVIEW_INLINE void terminal_view::title_thunk(void *ctx, reloco::string_view 
   }
 }
 
-// NOLINTNEXTLINE(reloco-no-raw-pointer): structo's vt100_callbacks signature: ctx is this view.
+// structo's vt100_callbacks signature: ctx is this view.
 MICROVIEW_INLINE void terminal_view::reply_thunk(void *ctx, reloco::string_view bytes) noexcept {
   static_cast<terminal_view *>(ctx)->send(bytes);
 }
 
-// NOLINTNEXTLINE(reloco-no-raw-pointer): structo's vt100_callbacks signature: ctx is this view.
+// structo's vt100_callbacks signature: ctx is this view.
 MICROVIEW_INLINE void terminal_view::scrolled_off_thunk(void *ctx, std::size_t row) noexcept {
   static_cast<terminal_view *>(ctx)->keep_row(row);
 }
@@ -423,7 +423,7 @@ MICROVIEW_INLINE void terminal_view::write_selection(const reloco::sink &out) co
 }
 
 MICROVIEW_INLINE void terminal_view::copy_selection() noexcept {
-  const reloco::value_ptr<view_host> h = host();
+  const reloco::optional<view_host &> h = host();
   if (!h || !has_selection_) {
     return;
   }
@@ -671,10 +671,9 @@ MICROVIEW_INLINE void terminal_view::report_mouse(const event &e) noexcept {
     const int code = e.action == mouse_action::release && b < 64 ? 3 + (b & ~3) : b;
     const int x = e.pos.x + 33 < 255 ? e.pos.x + 33 : 255;
     const int y = e.pos.y + 33 < 255 ? e.pos.y + 33 : 255;
-    // NOLINTBEGIN(reloco-narrowing-flow): X10 reports are raw bytes 32-255; char carries their bit pattern.
+    // X10 reports are raw bytes 32-255; char carries their bit pattern.
     const reloco::array<char, 6> legacy{
         {'\x1b', '[', 'M', static_cast<char>(code + 32), static_cast<char>(x), static_cast<char>(y)}};
-    // NOLINTEND(reloco-narrowing-flow)
     detail::term::small_text::append(&buf, string_view(legacy.data(), legacy.size()));
   }
   send(buf.view());
@@ -712,7 +711,7 @@ MICROVIEW_INLINE void terminal_view::handle_event(event &e) noexcept {
     }
   }
   if (e.is_command(commands::paste)) {
-    const reloco::value_ptr<view_host> h = host();
+    const reloco::optional<view_host &> h = host();
     if (h) {
       const string_view text = h->clipboard();
       if (vt_.bracketed_paste()) {

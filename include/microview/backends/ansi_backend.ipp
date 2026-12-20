@@ -238,7 +238,7 @@ MICROVIEW_INLINE void ansi_writer::flush() noexcept {
   }
 }
 
-// NOLINTNEXTLINE(reloco-no-raw-pointer): the sink callback signature: ctx is this writer, from as_sink().
+// the sink callback signature: ctx is this writer, from as_sink().
 MICROVIEW_INLINE void ansi_writer::sink_write(void *ctx, string_view sv) noexcept {
   static_cast<ansi_writer *>(ctx)->raw(sv);
 }
@@ -862,7 +862,7 @@ MICROVIEW_INLINE result<void> ansi_backend::present(const screen_buffer &frame) 
     shown_.clear(); // sixels went with the cells
   }
   std::uint16_t link = 0; // the hyperlink the terminal is in, while options_.hyperlinks
-  const reloco::value_ptr<const link_table> links = options_.hyperlinks ? frame.links() : nullptr;
+  const reloco::optional<const link_table &> links = options_.hyperlinks ? frame.links() : reloco::nullopt;
   for_each_change(previous_, frame, [this, &at, &link, links](point p, const cell &c) noexcept {
     if (p != at) {
       move(p);

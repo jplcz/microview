@@ -100,7 +100,7 @@ public:
   [[nodiscard]] std::size_t current() const noexcept { return list_.current(); }
   void set_current(std::size_t i) noexcept { list_.set_current(i); }
   /** @brief The line it completes; null once the line is gone. */
-  [[nodiscard]] reloco::value_ptr<input_line> line() const noexcept;
+  [[nodiscard]] reloco::optional<input_line &> line() const noexcept;
 
   void handle_popup_event(event &e) noexcept override;
 
@@ -142,7 +142,11 @@ public:
   [[nodiscard]] reloco::span<const string_view> candidates() const noexcept { return list_->entries(); }
   /** @brief Puts completion @p i in the line. */
   void accept(std::size_t i) noexcept;
-  [[nodiscard]] reloco::value_ptr<input_line> line() const noexcept { return line_; }
+  [[nodiscard]] reloco::optional<input_line &> line() const noexcept {
+    RELOCO_UNSAFE("a line tells its autocomplete (line_gone) when it is destroyed: line_ is null or live") {
+      return line_.as_mut();
+    }
+  }
 
 private:
   friend class input_line;

@@ -30,7 +30,7 @@ inline constexpr reloco::array<char32_t, 35> focus_hint_marks = []() noexcept {
   if (!v.tooltip().empty()) {
     return v.tooltip();
   }
-  for (reloco::value_ptr<group> g = v.owner(); g; g = g->owner()) {
+  for (reloco::optional<group &> g = v.owner(); g; g = g->owner()) {
     if (!g->tooltip().empty()) {
       return g->tooltip();
     }
@@ -145,21 +145,21 @@ MICROVIEW_INLINE bool application::fire_timers() noexcept {
   return fired;
 }
 
-MICROVIEW_INLINE reloco::value_ptr<popup> application::open_menu(reloco::span<const menu_item> items, point screen_pos,
+MICROVIEW_INLINE reloco::optional<popup &> application::open_menu(reloco::span<const menu_item> items, point screen_pos,
                                                                  end_handler done) noexcept {
   if (menu_popup_.is_open() || items.empty()) {
-    return nullptr;
+    return reloco::nullopt;
   }
   menu_popup_.set_items(items);
   open_popup(menu_popup_, screen_pos, std::move(done));
-  return &menu_popup_;
+  return menu_popup_;
 }
 
-MICROVIEW_INLINE reloco::value_ptr<popup> application::open_list(reloco::span<const string_view> items, int width,
+MICROVIEW_INLINE reloco::optional<popup &> application::open_list(reloco::span<const string_view> items, int width,
                                                                  int rows, std::size_t current, point screen_pos,
                                                                  pick_handler done) noexcept {
   if (list_popup_.is_open() || items.empty()) {
-    return nullptr;
+    return reloco::nullopt;
   }
   list_popup_.configure(items, width, rows);
   list_popup_.set_current(current);
@@ -171,7 +171,7 @@ MICROVIEW_INLINE reloco::value_ptr<popup> application::open_list(reloco::span<co
       handler(c == commands::ok ? list_popup_.current() : no_pick);
     }
   });
-  return &list_popup_;
+  return list_popup_;
 }
 
 MICROVIEW_INLINE void application::copy_to_clipboard(string_view text) noexcept {
@@ -298,7 +298,7 @@ MICROVIEW_INLINE result<void> application::render() noexcept {
   point origin;
   const reloco::value_ptr<group> focus_root =
       popup_ ? reloco::value_ptr<group>(popup_.get()) : reloco::value_ptr<group>(&desktop_);
-  const reloco::value_ptr<view> leaf = menu_open() ? nullptr : focus_root->focused_leaf(origin);
+  const reloco::optional<view &> leaf = menu_open() ? reloco::nullopt : focus_root->focused_leaf(origin);
   const reloco::optional<point> at = leaf ? leaf->cursor() : reloco::optional<point>();
   if (at.has_value()) {
     backend_->show_cursor(focus_root->bounds().origin() + origin + *at);
@@ -486,8 +486,8 @@ MICROVIEW_INLINE void application::show_window_list() noexcept {
   reloco::vector<reloco::value_ptr<window>> windows(clipboard_.get_allocator());
   bool ok = true;
   desktop_.for_each([&titles, &windows, &ok](view &v) noexcept {
-    if (const reloco::value_ptr<window> w = v.as_window(); w && v.visible()) {
-      ok = ok && titles.try_push_back(w->title()).has_value() && windows.try_push_back(w).has_value();
+    if (const reloco::optional<window &> w = v.as_window(); w && v.visible()) {
+      ok = ok && titles.try_push_back(w->title()).has_value() && windows.try_push_back(w.as_ptr()).has_value();
     }
   });
   if (!ok || titles.empty()) {
@@ -537,20 +537,20 @@ MICROVIEW_INLINE void application::announce() noexcept {
     return;
   }
   point origin;
-  const reloco::value_ptr<view> top = popup_ ? reloco::value_ptr<view>(popup_.get()) : desktop_.current();
-  reloco::value_ptr<view> leaf{};
+  const reloco::optional<view &> top = popup_ ? reloco::optional<view &>(popup_ref()) : desktop_.current();
+  reloco::optional<view &> leaf{};
   description now;
   if (menu_open()) {
-    leaf = menu_.get();
+    leaf = menu_ref();
     menu_->describe(now);
   } else {
-    const reloco::value_ptr<group> root =
-        popup_ ? reloco::value_ptr<group>(popup_.get()) : reloco::value_ptr<group>(&desktop_);
+    const reloco::optional<group &> root =
+        popup_ ? reloco::optional<group &>(popup_ref()) : reloco::optional<group &>(desktop_);
     leaf = root->focused_leaf(origin);
-    if (leaf && leaf.get() != top.get()) {
-      if (const reloco::value_ptr<group> o = leaf->owner()) {
+    if (leaf && leaf.as_ptr() != top.as_ptr()) {
+      if (const reloco::optional<group &> o = leaf->owner()) {
         o->for_each([&now, &leaf](view &v) noexcept {
-          if (v.names().get() == leaf.get()) {
+          if (v.names().as_ptr() == leaf.as_ptr()) {
             v.describe(now);
           }
         });
@@ -558,18 +558,18 @@ MICROVIEW_INLINE void application::announce() noexcept {
       leaf->describe(now);
     }
   }
-  const bool new_top = top.get() != announced_top_.get();
-  if (!new_top && leaf.get() == announced_leaf_.get() && now.text() == announced_.text()) {
+  const bool new_top = top.as_ptr() != announced_top_.get();
+  if (!new_top && leaf.as_ptr() == announced_leaf_.get() && now.text() == announced_.text()) {
     return;
   }
-  announced_top_ = top;
-  announced_leaf_ = leaf;
+  announced_top_ = top.as_ptr();
+  announced_leaf_ = leaf.as_ptr();
   announced_ = now;
   description line;
   if (new_top && top) {
     top->describe(line);
-    if (top.get() == modal_.get()) {
-      if (const reloco::value_ptr<group> g = top->as_group()) {
+    if (top.as_ptr() == modal_.get()) {
+      if (const reloco::optional<group &> g = top->as_group()) {
         g->for_each([&line](view &v) noexcept {
           if (!v.focusable() && !v.names()) {
             v.describe(line); // the dialog's texts: a message box's message
@@ -761,8 +761,8 @@ MICROVIEW_INLINE void application::show_focus_hints() noexcept {
   if (popup_ || menu_open()) {
     return;
   }
-  const reloco::value_ptr<view> top = modal_ ? reloco::value_ptr<view>(modal_.get()) : desktop_.current();
-  const reloco::value_ptr<group> root = top ? top->as_group() : nullptr;
+  const reloco::optional<view &> top = modal_ ? reloco::optional<view &>(modal_ref()) : desktop_.current();
+  const reloco::optional<group &> root = top ? top->as_group() : reloco::nullopt;
   if (!root) {
     return;
   }
@@ -772,7 +772,7 @@ MICROVIEW_INLINE void application::show_focus_hints() noexcept {
     return;
   }
   hide_tooltip();
-  hints_root_ = root;
+  hints_root_ = root.as_ptr();
   damage_.add(frame_.bounds());
 }
 
@@ -807,9 +807,9 @@ MICROVIEW_INLINE bool application::open_context_menu() noexcept {
     return false;
   }
   point origin;
-  const reloco::value_ptr<view> leaf = desktop_.focused_leaf(origin);
-  for (reloco::value_ptr<view> v = leaf; v && v.get() != &desktop_; v = v->owner()) {
-    const reloco::optional<point> at = v.get() == leaf.get() ? v->cursor() : reloco::optional<point>();
+  const reloco::optional<view &> leaf = desktop_.focused_leaf(origin);
+  for (reloco::optional<view &> v = leaf; v && v.as_ptr() != &desktop_; v = v->owner()) {
+    const reloco::optional<point> at = v.as_ptr() == leaf.as_ptr() ? v->cursor() : reloco::optional<point>();
     if (v->open_context_menu(at.value_or(point{0, 0}))) {
       return true;
     }
@@ -821,14 +821,14 @@ MICROVIEW_INLINE void application::track_pointer(point p) noexcept {
   pointer_ = p;
   const rect status = status_.bounds();
   status_.set_pointer(status.contains(p) ? p.x - status.x : -1);
-  reloco::value_ptr<view> target{};
+  reloco::optional<view &> target{};
   if (desktop_.bounds().contains(p)) {
     point origin;
     target = desktop_.view_at(p - desktop_.bounds().origin(), origin);
   } else if (status.contains(p)) {
-    target = &status_;
+    target = status_;
   }
-  if (target.get() == hover_.get()) {
+  if (target.as_ptr() == hover_.get()) {
     return;
   }
   hide_tooltip();
@@ -837,7 +837,7 @@ MICROVIEW_INLINE void application::track_pointer(point p) noexcept {
     old->hovered_ = false;
     old->hover_changed();
   }
-  hover_ = target;
+  hover_ = target.as_ptr();
   if (target) {
     target->hovered_ = true;
     target->hover_changed();
@@ -885,20 +885,26 @@ MICROVIEW_INLINE void application::view_leaving(view &v) noexcept {
     w->watched_view_leaving(v);
     w = next;
   }
-  const auto within = [&v](reloco::value_ptr<view> w) noexcept {
+  const auto within = [&v](reloco::optional<view &> w) noexcept {
     for (; w; w = w->owner()) {
-      if (w.get() == &v) {
+      if (w.as_ptr() == &v) {
         return true;
       }
     }
     return false;
   };
-  if (within(hover_)) {
+  bool hover_within = false;
+  bool hints_within = false;
+  RELOCO_UNSAFE("hover_ and hints_root_ are cleared when their view leaves, which is here: they are live until then") {
+    hover_within = within(hover_.as_mut());
+    hints_within = within(hints_root_.as_mut());
+  }
+  if (hover_within) {
     hover_->hovered_ = false;
     hover_ = nullptr;
     hide_tooltip();
   }
-  if (within(hints_root_)) {
+  if (hints_within) {
     end_focus_hints();
   }
 }

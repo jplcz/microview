@@ -66,7 +66,7 @@ MICROVIEW_INLINE result<void> form::validate() noexcept {
   relayout();
   if (first_bad) {
     focus(*first_bad);
-    for (reloco::value_ptr<view> v = this; v->owner(); v = v->owner()) { // and the form, up to its window
+    for (reloco::optional<view &> v = *this; v->owner(); v = v->owner()) { // and the form, up to its window
       v->owner()->focus(*v);
       if (v->as_window()) {
         break;

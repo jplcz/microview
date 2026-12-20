@@ -19,17 +19,17 @@ namespace microview {
 /** @brief @p v (any integer no wider than `std::size_t`) as a size or an index: 0 when it is negative. */
 template <typename Int> [[nodiscard]] constexpr std::size_t to_size(Int v) noexcept {
   static_assert(std::is_integral_v<Int> && sizeof(Int) <= sizeof(std::size_t), "an integer no wider than size_t");
-  // NOLINTNEXTLINE(reloco-narrowing-flow): v is positive on this branch, and no wider than size_t.
+  // v is positive on this branch, and no wider than size_t.
   return v > 0 ? static_cast<std::size_t>(v) : std::size_t{0};
 }
 
 /** @brief @p v as a number of cells: `INT_MAX` when it is larger. */
 [[nodiscard]] constexpr int to_int(std::size_t v) noexcept {
-  // NOLINTNEXTLINE(reloco-narrowing-flow): v is at most INT_MAX on this branch.
+  // v is at most INT_MAX on this branch.
   return v > static_cast<std::size_t>(INT_MAX) ? INT_MAX : static_cast<int>(v);
 }
 
-struct RELOCO_COPYABLE point {
+struct point {
   int x{0};
   int y{0};
 
@@ -40,7 +40,7 @@ struct RELOCO_COPYABLE point {
 };
 
 /** @brief A size in cells. */
-struct RELOCO_COPYABLE extent {
+struct extent {
   int width{0};
   int height{0};
 
@@ -52,7 +52,7 @@ struct RELOCO_COPYABLE extent {
 };
 
 /** @brief A rectangle of cells: `[x, x + width) x [y, y + height)`. */
-struct RELOCO_COPYABLE rect {
+struct rect {
   int x{0};
   int y{0};
   int width{0};

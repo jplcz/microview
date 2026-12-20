@@ -59,7 +59,7 @@ inline constexpr command_id replace_command = 991;
 inline constexpr command_id replace_all_command = 992;
 
 /** @brief Text kept by value, cut at its size. */
-template <std::size_t N> struct RELOCO_COPYABLE fixed_text {
+template <std::size_t N> struct fixed_text {
   reloco::array<char, N> bytes{};
   std::size_t size{0};
 
@@ -124,7 +124,7 @@ private:
 };
 
 /** @brief A day of the proleptic Gregorian calendar. */
-struct RELOCO_COPYABLE date {
+struct date {
   int year{2000};
   int month{1}; ///< 1 to 12.
   int day{1};   ///< 1 to the month's length.
@@ -143,7 +143,7 @@ struct RELOCO_COPYABLE date {
   if (month < 1 || month > 12) {
     return 0;
   }
-  // NOLINTNEXTLINE(reloco-narrowing-flow): month is 1 to 12 here; checked_cast is not usable in constexpr.
+  // month is 1 to 12 here; checked_cast is not usable in constexpr.
   return month == 2 && is_leap_year(year) ? 29 : days[static_cast<std::size_t>(month - 1)];
 }
 /** @brief Days since 1970-01-01 (negative before it). */
@@ -168,13 +168,13 @@ struct RELOCO_COPYABLE date {
   const std::int64_t m = mp < 10 ? mp + 3 : mp - 9;
   const std::int64_t y = yoe + era * 400 + (m <= 2 ? 1 : 0);
   const std::int64_t year = y < INT_MIN ? INT_MIN : (y > INT_MAX ? INT_MAX : y);
-  // NOLINTNEXTLINE(reloco-narrowing-flow): year is clamped, month is 1 to 12, day 1 to 31; constexpr: no checked_cast.
+  // year is clamped, month is 1 to 12, day 1 to 31; constexpr: no checked_cast.
   return date{static_cast<int>(year), static_cast<int>(m), static_cast<int>(d)};
 }
 /** @brief 0 for Monday to 6 for Sunday. */
 [[nodiscard]] constexpr int weekday(const date &d) noexcept {
   const std::int64_t w = (days_from_civil(d) + 3) % 7; // 1970-01-01 was a Thursday
-  // NOLINTNEXTLINE(reloco-narrowing-flow): 0 to 6; checked_cast is not usable in constexpr.
+  // 0 to 6; checked_cast is not usable in constexpr.
   return static_cast<int>(w >= 0 ? w : w + 7);
 }
 /** @brief @p d moved by @p months, its day clamped to the new month's length. */

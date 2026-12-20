@@ -62,7 +62,7 @@ public:
 class RELOCO_POINTER MICROVIEW_API model_link final : public model_listener {
 public:
   /** @brief A link for @p client, which is @p owner (the view whose timer loads rows later); both own the link. */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the client owns the link, so outlives it.
+  // the client owns the link, so outlives it.
   model_link(model_client &client, view &owner) noexcept : client_(&client), later_(owner) {
     later_.on_expiry([this]() noexcept { show_rows(shown_first_, shown_count_); });
   }
@@ -79,7 +79,7 @@ public:
   void drop() noexcept;
 
   /** @brief The model followed; none when it follows none. */
-  [[nodiscard]] reloco::value_ptr<item_model> model() const noexcept { return listened(); }
+  [[nodiscard]] reloco::optional<item_model &> model() const noexcept { return listened(); }
 
   /** @brief The model's row count at the top level; 0 without a model. */
   [[nodiscard]] std::size_t rows() const noexcept;

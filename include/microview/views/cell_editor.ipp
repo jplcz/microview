@@ -20,7 +20,7 @@ MICROVIEW_INLINE cell_editor::cell_editor() noexcept
 MICROVIEW_INLINE cell_editor::~cell_editor() { close(); }
 
 MICROVIEW_INLINE bool cell_editor::open(view &from, rect cell, string_view text, end_handler done) noexcept {
-  const reloco::value_ptr<view_host> h = from.host();
+  const reloco::optional<view_host &> h = from.host();
   if (!h || is_open()) {
     return false;
   }
@@ -30,7 +30,7 @@ MICROVIEW_INLINE bool cell_editor::open(view &from, rect cell, string_view text,
     (void)line_.set_text({}); // too long for the editor: start empty rather than cut a character in half
   }
   line_.select(0, line_.text().size());
-  host_ = h;
+  host_ = h.as_ptr();
   h->open_popup(*this, from.screen_origin() + cell.origin(), std::move(done));
   return true;
 }

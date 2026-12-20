@@ -27,7 +27,7 @@ namespace microview {
 
 namespace detail::view_json {
 
-using made = result<std::reference_wrapper<view>>;
+using made = result<view &>;
 using children = reloco::span<const reloco::value_ptr<view>>;
 
 inline constexpr reloco::array<command_name, 15> standard_commands{{{"ok", commands::ok},
@@ -51,11 +51,11 @@ inline constexpr reloco::array<string_view, 3> alignments{{"left", "right", "cen
 inline constexpr reloco::array<string_view, 4> anchor_names{{"left", "top", "right", "bottom"}};
 inline constexpr reloco::array<anchor, 4> anchor_bits{{anchor::left, anchor::top, anchor::right, anchor::bottom}};
 
-template <typename T> [[nodiscard]] made as_view(result<std::reference_wrapper<T>> r) noexcept {
+template <typename T> [[nodiscard]] made as_view(result<T &> r) noexcept {
   if (!r) {
     return reloco::unexpected(r.error());
   }
-  return std::ref(static_cast<view &>(r->get()));
+  return static_cast<view &>(*r);
 }
 
 [[nodiscard]] inline result<box_direction> direction(view_builder &b, std::size_t fallback) noexcept {
@@ -101,21 +101,21 @@ template <typename T> [[nodiscard]] made as_view(result<std::reference_wrapper<T
       }
     }
     if (!c.painter && *painter == "check") {
-      const result<std::reference_wrapper<check_painter>> made_painter = b.keep<check_painter>();
+      const result<check_painter &> made_painter = b.keep<check_painter>();
       if (!made_painter) {
         return reloco::unexpected(made_painter.error());
       }
-      c.painter = &made_painter->get();
+      c.painter = &made_painter.value();
     } else if (!c.painter && *painter == "progress") {
       const result<std::int64_t> most = b.integer("maximum", 100, 1, std::numeric_limits<std::int64_t>::max());
       if (!most) {
         return reloco::unexpected(most.error());
       }
-      const result<std::reference_wrapper<progress_painter>> made_painter = b.keep<progress_painter>(*most);
+      const result<progress_painter &> made_painter = b.keep<progress_painter>(*most);
       if (!made_painter) {
         return reloco::unexpected(made_painter.error());
       }
-      c.painter = &made_painter->get();
+      c.painter = &made_painter.value();
     } else if (!c.painter && !painter->empty()) {
       return b.fail("painter", "unknown painter");
     }
@@ -206,7 +206,7 @@ template <typename T> [[nodiscard]] made as_view(result<std::reference_wrapper<T
     return b.fail("children", "a splitter takes two views");
   }
   auto &split = static_cast<splitter &>(parent);
-  // NOLINTNEXTLINE(reloco-aliased-arguments): two views, each made once: the set's entries never repeat.
+  // two views, each made once: the set's entries never repeat.
   split.set_panes(*kids.front(), *kids.back());
   reloco::array<std::int64_t, 2> least{{1, 1}};
   const result<bool> has_least = b.integers("minimums", least, 0, 32767);
@@ -311,12 +311,12 @@ template <typename T> [[nodiscard]] made as_view(result<std::reference_wrapper<T
   if (!columns || !rows || !cells || !gap || !row_gap) {
     return reloco::unexpected(error::invalid_argument);
   }
-  const result<std::reference_wrapper<grid>> g = b.make<grid>(b.bounds(), *columns, *rows, *gap);
+  const result<grid &> g = b.make<grid>(b.bounds(), *columns, *rows, *gap);
   if (!g) {
     return reloco::unexpected(g.error());
   }
-  g->get().set_gap(*gap, *row_gap);
-  g->get().set_cells(*cells);
+  g->set_gap(*gap, *row_gap);
+  g->set_cells(*cells);
   return as_view(g);
 }
 
@@ -340,12 +340,12 @@ template <typename T> [[nodiscard]] made as_view(result<std::reference_wrapper<T
   if (!text) {
     return reloco::unexpected(text.error());
   }
-  const result<std::reference_wrapper<label>> l = b.make<label>(b.bounds(), *text);
+  const result<label &> l = b.make<label>(b.bounds(), *text);
   if (!l) {
     return reloco::unexpected(l.error());
   }
   if (const result<void> r =
-          b.link(l->get(), "link", [](view &from, view &to) noexcept { static_cast<label &>(from).set_link(to); });
+          b.link(*l, "link", [](view &from, view &to) noexcept { static_cast<label &>(from).set_link(to); });
       !r) {
     return reloco::unexpected(r.error());
   }
@@ -365,12 +365,12 @@ template <typename T> [[nodiscard]] made as_view(result<std::reference_wrapper<T
   if (!text) {
     return reloco::unexpected(text.error());
   }
-  const result<std::reference_wrapper<markdown_view>> md = b.make<markdown_view>(b.bounds(), *text);
+  const result<markdown_view &> md = b.make<markdown_view>(b.bounds(), *text);
   if (!md) {
     return reloco::unexpected(md.error());
   }
   if (const result<void> r =
-          b.link<scroll_bar>(md->get(), "scroll_bar",
+          b.link<scroll_bar>(*md, "scroll_bar",
                              [](view &from, view &to) noexcept {
                                static_cast<markdown_view &>(from).set_scroll_bar(static_cast<scroll_bar &>(to));
                              });
@@ -439,31 +439,31 @@ template <typename T> [[nodiscard]] made as_view(result<std::reference_wrapper<T
     }
     const std::int64_t least = range[0];
     const std::int64_t most = range[1];
-    const result<std::reference_wrapper<range_validator>> r = b.keep<range_validator>(least, most);
+    const result<range_validator &> r = b.keep<range_validator>(least, most);
     if (!r) {
       return reloco::unexpected(r.error());
     }
-    v = &r->get();
+    v = &r.value();
   } else if (b.has("filter")) {
     const result<string_view> allowed = b.text("filter");
     if (!allowed) {
       return reloco::unexpected(allowed.error());
     }
-    const result<std::reference_wrapper<filter_validator>> r = b.keep<filter_validator>(*allowed);
+    const result<filter_validator &> r = b.keep<filter_validator>(*allowed);
     if (!r) {
       return reloco::unexpected(r.error());
     }
-    v = &r->get();
+    v = &r.value();
   } else if (b.has("picture")) {
     const result<string_view> picture = b.text("picture");
     if (!picture) {
       return reloco::unexpected(picture.error());
     }
-    const result<std::reference_wrapper<picture_validator>> r = b.keep<picture_validator>(*picture);
+    const result<picture_validator &> r = b.keep<picture_validator>(*picture);
     if (!r) {
       return reloco::unexpected(r.error());
     }
-    v = &r->get();
+    v = &r.value();
   } else {
     return b.fail({}, "expected range, filter or picture");
   }
@@ -484,11 +484,11 @@ template <typename T> [[nodiscard]] made as_view(result<std::reference_wrapper<T
   if (!storage) {
     return reloco::unexpected(storage.error());
   }
-  const result<std::reference_wrapper<input_line>> in = b.make<input_line>(b.bounds(), *storage);
+  const result<input_line &> in = b.make<input_line>(b.bounds(), *storage);
   if (!in) {
     return reloco::unexpected(in.error());
   }
-  if (!in->get().set_text(*text)) {
+  if (!in->set_text(*text)) {
     return b.fail("text", "longer than the capacity");
   }
   const result<reloco::value_ptr<const validator>> v = make_validator(b);
@@ -496,7 +496,7 @@ template <typename T> [[nodiscard]] made as_view(result<std::reference_wrapper<T
     return reloco::unexpected(v.error());
   }
   if (*v) {
-    in->get().set_validator(**v);
+    in->set_validator(**v);
   }
   return as_view(in);
 }
@@ -512,11 +512,11 @@ template <typename T> [[nodiscard]] result<void> link_bar(view_builder &b, T &v)
   if (!items) {
     return reloco::unexpected(items.error());
   }
-  const result<std::reference_wrapper<list_box>> l = b.make<list_box>(b.bounds(), *items);
+  const result<list_box &> l = b.make<list_box>(b.bounds(), *items);
   if (!l) {
     return reloco::unexpected(l.error());
   }
-  if (const result<void> r = link_bar(b, l->get()); !r) {
+  if (const result<void> r = link_bar(b, *l); !r) {
     return reloco::unexpected(r.error());
   }
   return as_view(l);
@@ -529,11 +529,11 @@ template <typename T> [[nodiscard]] result<void> link_bar(view_builder &b, T &v)
   if (!cols) {
     return reloco::unexpected(cols.error());
   }
-  const result<std::reference_wrapper<table_view>> t = b.make<table_view>(b.bounds(), *cols);
+  const result<table_view &> t = b.make<table_view>(b.bounds(), *cols);
   if (!t) {
     return reloco::unexpected(t.error());
   }
-  if (const result<void> r = link_bar(b, t->get()); !r) {
+  if (const result<void> r = link_bar(b, *t); !r) {
     return reloco::unexpected(r.error());
   }
   return as_view(t);
@@ -623,7 +623,7 @@ template <typename T> [[nodiscard]] result<void> link_bar(view_builder &b, T &v)
 
 [[nodiscard]] inline result<void> save_label(view_writer &w, view &v) noexcept {
   const auto &l = static_cast<label &>(v);
-  const reloco::value_ptr<view> to = l.names();
+  const reloco::optional<view &> to = l.names();
   return done(w.text("text", l.text()) && (!to || w.link("link", *to)));
 }
 
@@ -656,12 +656,12 @@ template <typename T> [[nodiscard]] result<void> link_bar(view_builder &b, T &v)
     return reloco::unexpected(error::invalid_argument);
   }
   bool ok = false;
-  if (const reloco::value_ptr<const range_validator> r = object_cast<range_validator>(v)) {
+  if (const reloco::optional<const range_validator &> r = object_cast<range_validator>(v)) {
     const reloco::array<std::int64_t, 2> range{{r->minimum(), r->maximum()}};
     ok = static_cast<bool>(w.integers("range", range));
-  } else if (const reloco::value_ptr<const filter_validator> f = object_cast<filter_validator>(v)) {
+  } else if (const reloco::optional<const filter_validator &> f = object_cast<filter_validator>(v)) {
     ok = static_cast<bool>(w.text("filter", f->allowed()));
-  } else if (const reloco::value_ptr<const picture_validator> p = object_cast<picture_validator>(v)) {
+  } else if (const reloco::optional<const picture_validator &> p = object_cast<picture_validator>(v)) {
     ok = static_cast<bool>(w.text("picture", p->picture()));
   } else {
     return w.fail({}, "a validator of the caller's: documents describe microview's only");
@@ -672,13 +672,13 @@ template <typename T> [[nodiscard]] result<void> link_bar(view_builder &b, T &v)
 
 [[nodiscard]] inline result<void> save_input(view_writer &w, view &v) noexcept {
   const auto &in = static_cast<input_line &>(v);
-  const reloco::value_ptr<const validator> check = in.current_validator();
+  const reloco::optional<const validator &> check = in.current_validator();
   return done(w.integer("capacity", reloco::checked_cast<std::int64_t>(in.capacity()).unwrap_or(0)) &&
               (in.text().empty() || w.text("text", in.text())) && (!check || save_validator(w, *check)));
 }
 
 template <typename T> [[nodiscard]] result<void> save_bar(view_writer &w, const T &v) noexcept {
-  const reloco::value_ptr<scroll_bar> bar = v.attached_scroll_bar();
+  const reloco::optional<scroll_bar &> bar = v.attached_scroll_bar();
   if (!bar) {
     return {};
   }
@@ -707,7 +707,7 @@ template <typename T> [[nodiscard]] result<void> save_bar(view_writer &w, const 
   if (object_cast<check_painter>(p)) {
     return w.text("painter", "check");
   }
-  if (const reloco::value_ptr<const progress_painter> progress = object_cast<progress_painter>(p)) {
+  if (const reloco::optional<const progress_painter &> progress = object_cast<progress_painter>(p)) {
     const std::int64_t most = progress->maximum();
     return done(w.text("painter", "progress") && (most == 100 || w.integer("maximum", most)));
   }
@@ -740,9 +740,9 @@ template <typename T> [[nodiscard]] result<void> save_bar(view_writer &w, const 
   }
   const reloco::allocator_ref alloc = w.allocator();
   reloco::vector<reloco::value_ptr<reloco::json>> levels(alloc);
-  // NOLINTNEXTLINE(reloco-borrow-check): alloc refers to the set's allocator, which outlives the writer, not to it.
-  const result<std::reference_wrapper<reloco::json>> top = w.object().try_set("nodes", reloco::json::array(alloc));
-  if (!top || !levels.try_push_back(&top->get())) {
+  // alloc refers to the set's allocator, which outlives the writer, not to it.
+  const result<reloco::json &> top = w.object().try_set("nodes", reloco::json::array(alloc));
+  if (!top || !levels.try_push_back(&top.value())) {
     return w.fail("nodes", error::allocation_failed);
   }
   for (std::size_t i = 0; i < nodes.size(); ++i) {
@@ -750,14 +750,13 @@ template <typename T> [[nodiscard]] result<void> save_bar(view_writer &w, const 
     while (levels.size() > std::size_t{n.depth} + 1) {
       (void)levels.try_pop_back();
     }
-    const result<std::reference_wrapper<reloco::json>> item = levels.back()->try_push_back(reloco::json::object(alloc));
-    if (!item || !item->get().try_set("text", n.text) || (n.open && !item->get().try_set("open", true))) {
+    const result<reloco::json &> item = levels.back()->try_push_back(reloco::json::object(alloc));
+    if (!item || !item->try_set("text", n.text) || (n.open && !item->try_set("open", true))) {
       return w.fail("nodes", error::allocation_failed);
     }
     if (i + 1 < nodes.size() && nodes[i + 1].depth > n.depth) {
-      const result<std::reference_wrapper<reloco::json>> below =
-          item->get().try_set("nodes", reloco::json::array(alloc));
-      if (!below || !levels.try_push_back(&below->get())) {
+      const result<reloco::json &> below = item->try_set("nodes", reloco::json::array(alloc));
+      if (!below || !levels.try_push_back(&below.value())) {
         return w.fail("nodes", error::allocation_failed);
       }
     }
@@ -851,48 +850,48 @@ inline constexpr reloco::array<view_type, 19> built_in{{
 }
 
 // The type that makes views of the class @p type: the load's own, then the registry's, then microview's.
-[[nodiscard]] inline reloco::value_ptr<const view_type> find_type_of(const view_load_options &options,
-                                                                     reloco::type_id type) noexcept {
+[[nodiscard]] inline reloco::optional<const view_type &> find_type_of(const view_load_options &options,
+                                                                      reloco::type_id type) noexcept {
   if (!type || type == reloco::type_id::of<object>()) {
-    return nullptr; // a class that declares no type of its own
+    return reloco::nullopt; // a class that declares no type of its own
   }
   for (const view_type &t : options.types) {
     if (t.type == type) {
-      return &t;
+      return t;
     }
   }
-  const reloco::value_ptr<const view_type> registered =
+  const reloco::optional<const view_type &> registered =
       (options.registry ? *options.registry : view_types()).find(type);
   if (registered) {
     return registered;
   }
   for (const view_type &t : built_in) {
     if (t.type == type) {
-      return &t;
+      return t;
     }
   }
-  return nullptr;
+  return reloco::nullopt;
 }
 
 // The type named @p name: the load's own, then the registry's, then microview's.
-[[nodiscard]] inline reloco::value_ptr<const view_type> find_type(const view_load_options &options,
-                                                                  string_view name) noexcept {
+[[nodiscard]] inline reloco::optional<const view_type &> find_type(const view_load_options &options,
+                                                                   string_view name) noexcept {
   for (const view_type &t : options.types) {
     if (t.name == name) {
-      return &t;
+      return t;
     }
   }
-  const reloco::value_ptr<const view_type> registered =
+  const reloco::optional<const view_type &> registered =
       (options.registry ? *options.registry : view_types()).find(name);
   if (registered) {
     return registered;
   }
   for (const view_type &t : built_in) {
     if (t.name == name) {
-      return &t;
+      return t;
     }
   }
-  return nullptr;
+  return reloco::nullopt;
 }
 
 } // namespace detail::view_json
@@ -901,7 +900,7 @@ inline constexpr reloco::array<view_type, 19> built_in{{
 
 MICROVIEW_INLINE view_type_registry &view_types() noexcept {
   // Made by its first use, a registration's at start-up say, so it outlives every registration made after it.
-  // NOLINTNEXTLINE(reloco-mutable-global): the application's registry, used by the UI's thread.
+  // the application's registry, used by the UI's thread.
   static view_type_registry registry;
   return registry;
 }
@@ -925,38 +924,56 @@ MICROVIEW_INLINE void view_type_registry::state::reindex() noexcept {
   indexed = true;
 }
 
-MICROVIEW_INLINE reloco::value_ptr<const view_type> view_type_registry::find(string_view name) const & noexcept {
+MICROVIEW_INLINE reloco::optional<const view_type &> view_type_registry::find(string_view name) const & noexcept {
   const reloco::guarded_mutex<state>::guard s = state_.lock();
   if (s->stale) {
     s->reindex();
   }
   if (s->indexed) {
-    const result<std::reference_wrapper<reloco::value_ptr<const view_type>>> at = s->index.try_at(name);
-    return at ? at->get() : reloco::value_ptr<const view_type>{};
+    const result<reloco::value_ptr<const view_type> &> at = s->index.try_at(name);
+    if (!at) {
+      return reloco::nullopt;
+    }
+    RELOCO_UNSAFE(
+        "a registration unlinks itself (and marks the index stale) before it goes: the ones listed are live") {
+      return at->as_ref();
+    }
   }
   for (reloco::value_ptr<const view_type_registration> r = s->first; r; r = r->next_) {
     if (r->type_.name == name) {
-      return r->self_;
+      RELOCO_UNSAFE(
+          "a registration unlinks itself (and marks the index stale) before it goes: the ones listed are live") {
+        return r->self_.as_ref();
+      }
     }
   }
-  return nullptr;
+  return reloco::nullopt;
 }
 
-MICROVIEW_INLINE reloco::value_ptr<const view_type> view_type_registry::find(reloco::type_id type) const & noexcept {
+MICROVIEW_INLINE reloco::optional<const view_type &> view_type_registry::find(reloco::type_id type) const & noexcept {
   const reloco::guarded_mutex<state>::guard s = state_.lock();
   if (s->stale) {
     s->reindex();
   }
   if (s->indexed) {
-    const result<std::reference_wrapper<reloco::value_ptr<const view_type>>> at = s->by_class.try_at(type);
-    return at ? at->get() : reloco::value_ptr<const view_type>{};
+    const result<reloco::value_ptr<const view_type> &> at = s->by_class.try_at(type);
+    if (!at) {
+      return reloco::nullopt;
+    }
+    RELOCO_UNSAFE(
+        "a registration unlinks itself (and marks the index stale) before it goes: the ones listed are live") {
+      return at->as_ref();
+    }
   }
   for (reloco::value_ptr<const view_type_registration> r = s->first; r; r = r->next_) {
     if (r->type_.type && r->type_.type == type) {
-      return r->self_;
+      RELOCO_UNSAFE(
+          "a registration unlinks itself (and marks the index stale) before it goes: the ones listed are live") {
+        return r->self_.as_ref();
+      }
     }
   }
-  return nullptr;
+  return reloco::nullopt;
 }
 
 MICROVIEW_INLINE view_type_registration::view_type_registration(const view_type &type,
@@ -1046,11 +1063,11 @@ MICROVIEW_INLINE result<void> view_builder::enter(string_view key, std::size_t i
   if (!f || !f->is_array() || index >= f->size()) {
     return fail(key, "missing");
   }
-  const result<std::reference_wrapper<const reloco::json>> item = f->try_at(index);
+  const result<const reloco::json &> item = f->try_at(index);
   if (!item) {
     return fail_at(key, index, "missing");
   }
-  return push(item->get(), key, index, true);
+  return push(*item, key, index, true);
 }
 
 MICROVIEW_INLINE result<void> view_builder::leave() noexcept {
@@ -1261,8 +1278,8 @@ MICROVIEW_INLINE result<reloco::span<const string_view>> view_builder::texts(str
   }
   const reloco::value_ptr<const reloco::json> f = field(key);
   for (std::size_t i = 0; i < *n; ++i) {
-    const result<std::reference_wrapper<const reloco::json>> item = f->try_at(i);
-    const result<string_view> s = item ? item->get().get<string_view>() : result<string_view>(string_view{});
+    const result<const reloco::json &> item = f->try_at(i);
+    const result<string_view> s = item ? item->get<string_view>() : result<string_view>(string_view{});
     if (!item || !s) {
       return fail_at(key, i, "expected a string");
     }
@@ -1291,8 +1308,8 @@ MICROVIEW_INLINE result<bool> view_builder::integers(string_view key, reloco::sp
   }
   const reloco::value_ptr<const reloco::json> f = field(key);
   for (std::size_t i = 0; i < out.size(); ++i) {
-    const result<std::reference_wrapper<const reloco::json>> item = f->try_at(i);
-    const result<std::int64_t> v = item ? item->get().get<std::int64_t>() : result<std::int64_t>(std::int64_t{0});
+    const result<const reloco::json &> item = f->try_at(i);
+    const result<std::int64_t> v = item ? item->get<std::int64_t>() : result<std::int64_t>(std::int64_t{0});
     if (!item || !v) {
       return fail_at(key, i, "expected an integer");
     }
@@ -1321,11 +1338,12 @@ MICROVIEW_INLINE result<void> view_builder::link_to(view &from, string_view key,
   return {};
 }
 
-MICROVIEW_INLINE result<void> view_builder::own(reloco::unique_polymorphic_ptr<view> v) noexcept {
-  if (!set_.views_.try_push_back(view_set::entry{std::move(v), {}, {}})) {
+MICROVIEW_INLINE result<view &> view_builder::own(reloco::unique_polymorphic_ptr<view> v) noexcept {
+  const result<view_set::entry &> e = set_.views_.try_emplace_back(view_set::entry{std::move(v), {}, {}});
+  if (!e) {
     return fail({}, error::allocation_failed);
   }
-  return {};
+  return *e->v;
 }
 
 MICROVIEW_INLINE result<void> view_builder::set_common(view &v) noexcept {
@@ -1356,8 +1374,8 @@ MICROVIEW_INLINE result<void> view_builder::set_common(view &v) noexcept {
     const reloco::value_ptr<const reloco::json> list = field("anchors");
     anchor a = anchor::none;
     for (std::size_t i = 0; i < *anchors; ++i) {
-      const result<std::reference_wrapper<const reloco::json>> item = list->try_at(i);
-      const result<string_view> s = item ? item->get().get<string_view>() : result<string_view>(string_view{});
+      const result<const reloco::json &> item = list->try_at(i);
+      const result<string_view> s = item ? item->get<string_view>() : result<string_view>(string_view{});
       std::size_t which = detail::view_json::anchor_names.size();
       for (std::size_t k = 0; s && k < detail::view_json::anchor_names.size(); ++k) {
         which = detail::view_json::anchor_names[k] == *s ? k : which;
@@ -1413,25 +1431,25 @@ MICROVIEW_INLINE result<void> view_builder::set_theme(view &v) noexcept {
       continue;
     }
     (void)field(item.key());
-    const result<std::reference_wrapper<reloco::json>> into = styles->try_at(item.key());
+    const result<reloco::json &> into = styles->try_at(item.key());
     if (!into) {
       return fail(item.key(), "unknown property");
     }
-    if (const result<void> r = merge_style(into->get(), item.value(), item.key()); !r) {
+    if (const result<void> r = merge_style(*into, item.value(), item.key()); !r) {
       return r;
     }
   }
-  const result<std::reference_wrapper<theme>> made = keep<theme>(*base);
+  const result<theme &> made = keep<theme>(*base);
   if (!made) {
     return reloco::unexpected(made.error());
   }
-  if (!detail::view_json::theme_from_json(*styles, made->get(), set_.alloc_)) {
+  if (!detail::view_json::theme_from_json(*styles, *made, set_.alloc_)) {
     return fail({}, "an attribute no style has (bold, dim, italic, underline, blink, reverse, strike)");
   }
   if (const result<void> r = leave(); !r) {
     return r;
   }
-  v.set_theme(made->get());
+  v.set_theme(*made);
   return {};
 }
 
@@ -1465,7 +1483,7 @@ MICROVIEW_INLINE result<void> view_builder::merge_style(reloco::json &into, cons
 }
 
 MICROVIEW_INLINE result<reloco::value_ptr<view>>
-view_builder::make_node(reloco::value_ptr<const view_type> &type) noexcept {
+view_builder::make_node(reloco::optional<const view_type &> &type) noexcept {
   const result<string_view> name_of = name("type");
   if (!name_of) {
     return reloco::unexpected(name_of.error());
@@ -1502,7 +1520,7 @@ view_builder::make_node(reloco::value_ptr<const view_type> &type) noexcept {
   if (!v) {
     return reloco::unexpected(failed_ ? code_ : v.error());
   }
-  view &made_view = v->get();
+  view &made_view = *v;
   std::size_t at = set_.views_.size();
   for (std::size_t i = set_.views_.size(); i-- > before;) {
     at = at == set_.views_.size() && set_.views_[i].v.get() == &made_view ? i : at;
@@ -1578,10 +1596,10 @@ MICROVIEW_INLINE result<void> view_builder::check_links() noexcept {
   return {};
 }
 
-MICROVIEW_INLINE result<std::reference_wrapper<view>> view_builder::build(const reloco::json &doc) noexcept {
+MICROVIEW_INLINE result<view &> view_builder::build(const reloco::json &doc) noexcept {
   struct frame {
     reloco::value_ptr<view> v{};
-    reloco::value_ptr<const view_type> type{};
+    reloco::optional<const view_type &> type{};
     reloco::value_ptr<const reloco::json> kids{};
     std::size_t count{0};
     std::size_t next{0};
@@ -1645,7 +1663,7 @@ MICROVIEW_INLINE result<std::reference_wrapper<view>> view_builder::build(const 
       }
       const std::size_t i = f.next++;
       depth = scopes_.size();
-      const result<std::reference_wrapper<const reloco::json>> item = f.kids->try_at(i);
+      const result<const reloco::json &> item = f.kids->try_at(i);
       if (!item) {
         (void)fail_at("children", i, "missing");
         if (!recover(depth)) {
@@ -1654,7 +1672,7 @@ MICROVIEW_INLINE result<std::reference_wrapper<view>> view_builder::build(const 
         (void)left_out(false);
         continue;
       }
-      if (!push(item->get(), "children", i, true)) {
+      if (!push(*item, "children", i, true)) {
         if (!recover(depth)) {
           return reloco::unexpected(code_);
         }
@@ -1662,7 +1680,7 @@ MICROVIEW_INLINE result<std::reference_wrapper<view>> view_builder::build(const 
         continue;
       }
     }
-    reloco::value_ptr<const view_type> type{};
+    reloco::optional<const view_type &> type{};
     const result<reloco::value_ptr<view>> v = make_node(type);
     if (!v) {
       if (!recover(depth) || !left_out(first)) {
@@ -1705,7 +1723,7 @@ MICROVIEW_INLINE result<std::reference_wrapper<view>> view_builder::build(const 
   for (const link_request &l : links_) {
     l.join(*l.from, *set_.named(l.id, l.type, l.any));
   }
-  return std::ref(*root);
+  return *root;
 }
 
 // ---- view_set --------------------------------------------------------------------------------------------------
@@ -1730,22 +1748,22 @@ MICROVIEW_INLINE void view_set::truncate(std::size_t views, std::size_t kept) no
 }
 
 MICROVIEW_INLINE reloco::value_ptr<view> view_set::named(string_view id, reloco::type_id type, bool any) noexcept {
-  const result<std::reference_wrapper<std::size_t>> at = ids_.try_at(id);
+  const result<std::size_t &> at = ids_.try_at(id);
   if (!at) {
     return nullptr;
   }
-  const entry &e = views_[at->get()];
+  const entry &e = views_[*at];
   return any || e.v->is_a(type) ? reloco::value_ptr<view>(e.v.get()) : reloco::value_ptr<view>{};
 }
 
-MICROVIEW_INLINE result<std::reference_wrapper<view>> view_set::load(const reloco::json &doc, view_load_error &error,
-                                                                     const view_load_options &options) noexcept {
+MICROVIEW_INLINE result<view &> view_set::load(const reloco::json &doc, view_load_error &error,
+                                               const view_load_options &options) noexcept {
   error.where.clear();
   error.message.clear();
   const std::size_t views = views_.size();
   const std::size_t kept = kept_.size();
   view_builder b(*this, error, options);
-  const result<std::reference_wrapper<view>> root = b.build(doc);
+  const result<view &> root = b.build(doc);
   if (!root) {
     truncate(views, kept); // all or nothing
   }
@@ -1778,7 +1796,7 @@ MICROVIEW_INLINE result<std::size_t> view_set::check(const reloco::json &doc,
   const std::size_t kept = kept_.size();
   view_builder b(*this, error, options);
   b.report_ = std::move(each);
-  const result<std::reference_wrapper<view>> root = b.build(doc);
+  const result<view &> root = b.build(doc);
   const std::size_t mistakes = b.mistakes_;
   const reloco::error code = b.code_;
   truncate(views, kept); // a check leaves nothing behind
@@ -1800,8 +1818,8 @@ MICROVIEW_INLINE result<std::size_t> view_set::check(string_view text, function<
   return check(*doc, std::move(each), options);
 }
 
-MICROVIEW_INLINE result<std::reference_wrapper<view>> view_set::load(string_view text, view_load_error &error,
-                                                                     const view_load_options &options) noexcept {
+MICROVIEW_INLINE result<view &> view_set::load(string_view text, view_load_error &error,
+                                               const view_load_options &options) noexcept {
   const result<reloco::json> doc = reloco::json::parse(text, alloc_);
   if (!doc) {
     error.where.clear();
@@ -1925,8 +1943,8 @@ MICROVIEW_INLINE result<void> view_writer::command(string_view key, command_id i
 }
 
 MICROVIEW_INLINE string_view view_writer::id_of(const view &v) const noexcept {
-  const result<std::reference_wrapper<const std::size_t>> at = made_.try_at(&v);
-  return at ? set_.views_[at->get()].id : string_view{};
+  const result<const std::size_t &> at = made_.try_at(&v);
+  return at ? set_.views_[*at].id : string_view{};
 }
 
 MICROVIEW_INLINE result<void> view_writer::link(string_view key, const view &target) noexcept {
@@ -1946,27 +1964,26 @@ MICROVIEW_INLINE result<void> view_writer::push(reloco::json &object, string_vie
 }
 
 MICROVIEW_INLINE result<void> view_writer::enter(string_view key) noexcept {
-  const result<std::reference_wrapper<reloco::json>> o = object().try_set(key, reloco::json::object(allocator()));
+  const result<reloco::json &> o = object().try_set(key, reloco::json::object(allocator()));
   if (!o) {
     return fail(key, error::allocation_failed);
   }
-  return push(o->get(), key, 0, false);
+  return push(*o, key, 0, false);
 }
 
 MICROVIEW_INLINE result<void> view_writer::enter_item(string_view key) noexcept {
-  result<std::reference_wrapper<reloco::json>> list = object().try_at(key);
+  result<reloco::json &> list = object().try_at(key);
   if (!list) {
     list = object().try_set(key, reloco::json::array(allocator()));
   }
-  if (!list || !list->get().is_array()) {
+  if (!list || !list->is_array()) {
     return fail(key, error::allocation_failed);
   }
-  const result<std::reference_wrapper<reloco::json>> item =
-      list->get().try_push_back(reloco::json::object(allocator()));
+  const result<reloco::json &> item = list->try_push_back(reloco::json::object(allocator()));
   if (!item) {
     return fail(key, error::allocation_failed);
   }
-  return push(item->get(), key, list->get().size() - 1, true);
+  return push(*item, key, list->size() - 1, true);
 }
 
 MICROVIEW_INLINE void view_writer::leave() noexcept { (void)scopes_.try_pop_back(); }
@@ -1997,12 +2014,12 @@ MICROVIEW_INLINE result<void> view_writer::save_common(view &v) noexcept {
 }
 
 MICROVIEW_INLINE result<void> view_writer::save_theme(const view &v) noexcept {
-  const reloco::value_ptr<const theme> own = v.own_theme();
+  const reloco::optional<const theme &> own = v.own_theme();
   if (!own) {
     return {};
   }
   for (const theme_name &t : options_.themes) {
-    if (t.colors.get() == own.get()) {
+    if (t.colors.get() == own.as_ptr()) {
       return text("theme", t.name);
     }
   }
@@ -2020,8 +2037,8 @@ MICROVIEW_INLINE result<void> view_writer::save_theme(const view &v) noexcept {
   }
   reloco::json changed = reloco::json::object(allocator());
   for (const auto &item : mine->items()) {
-    const result<std::reference_wrapper<const reloco::json>> was = theirs->try_at(item.key());
-    if (was && was->get() == item.value()) {
+    const result<const reloco::json &> was = theirs->try_at(item.key());
+    if (was && *was == item.value()) {
       continue;
     }
     result<reloco::json> copy = item.value().try_clone(allocator());
@@ -2035,14 +2052,14 @@ MICROVIEW_INLINE result<void> view_writer::save_theme(const view &v) noexcept {
   return {};
 }
 
-MICROVIEW_INLINE result<reloco::value_ptr<const view_type>> view_writer::save_node(view &v) noexcept {
+MICROVIEW_INLINE result<const view_type &> view_writer::save_node(view &v) noexcept {
   // A view the set made keeps the name it was made by; another is saved by the type that makes its class.
-  const result<std::reference_wrapper<const std::size_t>> at = made_.try_at(&v);
-  reloco::value_ptr<const view_type> type{};
+  const result<const std::size_t &> at = made_.try_at(&v);
+  reloco::optional<const view_type &> type{};
   string_view name{};
   string_view id{};
   if (at) {
-    const view_set::entry &e = set_.views_[at->get()];
+    const view_set::entry &e = set_.views_[*at];
     if (e.type_name.empty()) {
       return fail({}, "a view a type made besides its own: the type makes it again");
     }
@@ -2067,7 +2084,7 @@ MICROVIEW_INLINE result<reloco::value_ptr<const view_type>> view_writer::save_no
       return reloco::unexpected(failed_ ? code_ : r.error());
     }
   }
-  return type;
+  return *type;
 }
 
 MICROVIEW_INLINE result<void> view_writer::run(view &root, reloco::json &doc) noexcept {
@@ -2085,13 +2102,13 @@ MICROVIEW_INLINE result<void> view_writer::run(view &root, reloco::json &doc) no
   // Each view: its object, then its children's (depth first, without recursion).
   reloco::value_ptr<view> v = &root;
   while (true) {
-    const result<reloco::value_ptr<const view_type>> type = save_node(*v);
+    const result<const view_type &> type = save_node(*v);
     if (!type) {
       return reloco::unexpected(type.error());
     }
     bool opened = false;
-    if ((*type)->adopt != nullptr) {
-      const reloco::value_ptr<group> g = v->as_group();
+    if (type->adopt != nullptr) {
+      const reloco::optional<group &> g = v->as_group();
       if (!g) {
         return fail({}, "a type that takes views made a view that is not a group");
       }
@@ -2102,9 +2119,8 @@ MICROVIEW_INLINE result<void> view_writer::run(view &root, reloco::json &doc) no
         return fail("children", error::allocation_failed);
       }
       if (kids.size() > base) {
-        const result<std::reference_wrapper<reloco::json>> list =
-            object().try_set("children", reloco::json::array(allocator()));
-        if (!list || !frames.try_push_back(frame{&list->get(), base, kids.size() - base, 0})) {
+        const result<reloco::json &> list = object().try_set("children", reloco::json::array(allocator()));
+        if (!list || !frames.try_push_back(frame{&list.value(), base, kids.size() - base, 0})) {
           return fail("children", error::allocation_failed);
         }
         opened = true;
@@ -2124,9 +2140,8 @@ MICROVIEW_INLINE result<void> view_writer::run(view &root, reloco::json &doc) no
         continue;
       }
       const std::size_t i = f.next++;
-      const result<std::reference_wrapper<reloco::json>> item =
-          f.list->try_push_back(reloco::json::object(f.list->get_allocator()));
-      if (!item || !push(item->get(), "children", i, true)) {
+      const result<reloco::json &> item = f.list->try_push_back(reloco::json::object(f.list->get_allocator()));
+      if (!item || !push(*item, "children", i, true)) {
         return fail("children", error::allocation_failed);
       }
       v = kids[f.base + i];

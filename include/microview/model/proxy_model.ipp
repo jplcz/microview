@@ -19,7 +19,7 @@ MICROVIEW_INLINE void proxy_model::set_source(item_model &source) noexcept {
 
 MICROVIEW_INLINE void proxy_model::clear_source() noexcept {
   begin_reset();
-  if (const reloco::value_ptr<item_model> s = source()) {
+  if (const reloco::optional<item_model &> s = source()) {
     s->unlisten(follower_);
   }
   rebuild();
@@ -40,13 +40,13 @@ MICROVIEW_INLINE void proxy_model::source_changed() noexcept {
 }
 
 MICROVIEW_INLINE result<reloco::any> proxy_model::data(const model_index &index, item_role role) const noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   return s ? s->data(map_to_source(index), role) : result<reloco::any>(reloco::any{});
 }
 
 MICROVIEW_INLINE result<void> proxy_model::set_data(const model_index &index, reloco::any value,
                                                     item_role role) noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   if (!s) {
     return reloco::unexpected(error::unsupported_operation);
   }
@@ -55,22 +55,22 @@ MICROVIEW_INLINE result<void> proxy_model::set_data(const model_index &index, re
 
 MICROVIEW_INLINE result<reloco::any> proxy_model::header_data(std::size_t section, orientation o,
                                                               item_role role) const noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   return s ? s->header_data(section, o, role) : item_model::header_data(section, o, role);
 }
 
 MICROVIEW_INLINE item_flags proxy_model::flags(const model_index &index) const noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   return s ? s->flags(map_to_source(index)) : item_flags::none();
 }
 
 MICROVIEW_INLINE item_key proxy_model::key(const model_index &index) const noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   return s ? s->key(map_to_source(index)) : item_key{};
 }
 
 MICROVIEW_INLINE model_index proxy_model::find(item_key k, const model_index &root) const noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   if (!s) {
     return {};
   }
@@ -82,12 +82,12 @@ MICROVIEW_INLINE model_index proxy_model::find(item_key k, const model_index &ro
 }
 
 MICROVIEW_INLINE bool proxy_model::can_fetch_more(const model_index &parent) const noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   return s && s->can_fetch_more(map_to_source(parent));
 }
 
 MICROVIEW_INLINE result<void> proxy_model::fetch_more(const model_index &parent) noexcept {
-  const reloco::value_ptr<item_model> s = source();
+  const reloco::optional<item_model &> s = source();
   return s ? s->fetch_more(map_to_source(parent)) : result<void>{};
 }
 

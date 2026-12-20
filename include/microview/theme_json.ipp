@@ -19,7 +19,7 @@ inline constexpr reloco::array<string_view, 16> color_names{
     {"black", "red", "green", "brown", "blue", "magenta", "cyan", "light_gray", "dark_gray", "light_red", "light_green",
      "yellow", "light_blue", "light_magenta", "light_cyan", "white"}};
 
-struct RELOCO_POINTER RELOCO_COPYABLE attr_name {
+struct RELOCO_POINTER attr_name {
   string_view name{};
   attr bit{attr::none};
 };

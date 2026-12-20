@@ -63,7 +63,7 @@
 namespace microview {
 
 /** @brief How `editor::find_next` and `editor::replace_all` match. */
-struct RELOCO_COPYABLE find_options {
+struct find_options {
   bool match_case{false};  ///< Otherwise ASCII letters match either case.
   bool whole_words{false}; ///< Only matches with no letter, digit or `_` either side.
   bool backwards{false};   ///< Look before the selection instead of after it.
@@ -81,7 +81,7 @@ find_text(string_view text, string_view needle, std::size_t from, std::size_t to
 } // namespace detail
 
 /** @brief A coloured byte range of a line, from an editor's highlighter: offsets are in the line's text. */
-struct RELOCO_COPYABLE highlight_span {
+struct highlight_span {
   std::size_t from{0};
   std::size_t to{0};
   color fg{};
@@ -227,7 +227,7 @@ public:
   [[nodiscard]] bool search_failed() const noexcept { return search_failed_; }
 
   /** @brief Follows and moves @p horizontal and @p vertical (either may be null) until any of them is destroyed. */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the editor and its bars unlink each other when either is destroyed.
+  // the editor and its bars unlink each other when either is destroyed.
   void set_scroll_bars(reloco::value_ptr<scroll_bar> horizontal, reloco::value_ptr<scroll_bar> vertical) noexcept;
 
   void scrolled(scroll_bar &bar) noexcept override;

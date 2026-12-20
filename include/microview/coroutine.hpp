@@ -130,11 +130,11 @@ protected:
   popup_wait(reloco::value_ptr<view_host> host, T none) noexcept : host_(host) { this->value_ = none; }
 
   // The popup the host showed, null when it showed none (the wait then ends at once with `none`).
-  bool shown(reloco::value_ptr<popup> p) noexcept {
+  bool shown(reloco::optional<popup &> p) noexcept {
     if (!p) {
       return false;
     }
-    shown_ = p;
+    shown_ = p.as_ptr();
     return true;
   }
   void arm(std::coroutine_handle<> h) noexcept { this->suspend(h); }
@@ -159,7 +159,7 @@ public:
     }
     arm(h);
     host_->open_popup(*popup_, at_, [this](command_id c) noexcept { finish(c); });
-    return shown(popup_);
+    return shown(*popup_);
   }
 
 private:
@@ -170,15 +170,16 @@ private:
 /** @brief Awaitable of `show_menu`. */
 class [[nodiscard]] RELOCO_POINTER menu_wait : public popup_wait<command_id> {
 public:
-  menu_wait(reloco::value_ptr<view_host> host, reloco::span<const menu_item> items, point at) noexcept
-      : popup_wait(host, 0), items_(items), at_(at) {}
+  menu_wait(reloco::optional<view_host &> host RELOCO_LIFETIMEBOUND, reloco::span<const menu_item> items,
+            point at) noexcept
+      : popup_wait(host.as_ptr(), 0), items_(items), at_(at) {}
 
   bool await_suspend(std::coroutine_handle<> h) noexcept {
     if (!host_) {
       return false;
     }
     arm(h);
-    const reloco::value_ptr<popup> p = host_->open_menu(items_, at_, [this](command_id c) noexcept { finish(c); });
+    const reloco::optional<popup &> p = host_->open_menu(items_, at_, [this](command_id c) noexcept { finish(c); });
     if (!p) {
       waiting_ = false;
     }
@@ -199,7 +200,7 @@ public:
 
   bool await_suspend(std::coroutine_handle<> h) noexcept {
     arm(h);
-    const reloco::value_ptr<popup> p =
+    const reloco::optional<popup &> p =
         host_->open_list(items_, width_, rows_, current_, at_, [this](std::size_t i) noexcept { finish(i); });
     if (!p) {
       waiting_ = false;

@@ -61,7 +61,7 @@
 namespace microview {
 
 /** @brief How `pty_process::start` sets up the program. */
-struct RELOCO_POINTER RELOCO_COPYABLE pty_options {
+struct RELOCO_POINTER pty_options {
   /** @brief `TERM` for the program; empty keeps the one this process has. */
   string_view term{"xterm-256color"};
   /** @brief The program's working directory (a NUL-terminated path); null keeps this process's. */

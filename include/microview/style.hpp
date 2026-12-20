@@ -27,7 +27,7 @@ enum class color_depth : std::uint8_t {
   true_color, ///< 24-bit RGB.
 };
 
-class RELOCO_COPYABLE color {
+class color {
 public:
   enum class kind : std::uint8_t { terminal_default, indexed, rgb };
 
@@ -96,7 +96,7 @@ enum class attr : std::uint16_t {
 }
 [[nodiscard]] constexpr bool has(attr set, attr a) noexcept { return (set & a) != attr::none; }
 
-struct RELOCO_COPYABLE style {
+struct style {
   color fg{};
   color bg{};
   attr attrs{attr::none};

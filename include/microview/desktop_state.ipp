@@ -57,14 +57,14 @@ MICROVIEW_INLINE void capture_desktop(application &app, reloco::span<const track
       s.zoomed = t.target->zoomed();
       s.z = z;
       (void)out.windows.try_push_back(s);
-      if (d.current().get() == &v) {
+      if (d.current().as_ptr() == &v) {
         (void)out.focused.try_assign(t.id);
       }
     }
     ++z;
   });
   for (const tracked_window &t : windows) { // the closed ones, with the bounds they had
-    if (!t.target || t.target->owner().get() == &d || out.windows.full()) {
+    if (!t.target || t.target->owner().as_ptr() == &d || out.windows.full()) {
       continue;
     }
     window_state s;
@@ -109,12 +109,12 @@ MICROVIEW_INLINE void apply_desktop(application &app, reloco::span<const tracked
       }
       w->set_bounds(detail::desktop_state::fit({s.x, s.y, s.width, s.height}, area));
       if (!s.open) {
-        if (w->owner().get() == &d) {
+        if (w->owner().as_ptr() == &d) {
           d.remove(*w);
         }
         continue;
       }
-      if (w->owner().get() == &d) {
+      if (w->owner().as_ptr() == &d) {
         d.bring_to_front(*w);
       } else {
         d.insert(*w);
@@ -126,7 +126,7 @@ MICROVIEW_INLINE void apply_desktop(application &app, reloco::span<const tracked
     next = lowest;
   }
   if (const reloco::value_ptr<window> w = detail::desktop_state::find(windows, state.focused.view());
-      w && w->owner().get() == &d) {
+      w && w->owner().as_ptr() == &d) {
     d.focus(*w);
   }
 }

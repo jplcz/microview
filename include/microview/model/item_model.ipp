@@ -99,7 +99,7 @@ MICROVIEW_INLINE item_key item_model::key(const model_index &index) const noexce
       named = *u;
       found = true;
     } else if (const reloco::value_ptr<const std::int64_t> s = held->downcast_ref<std::int64_t>()) {
-      // NOLINTNEXTLINE(reloco-narrowing-flow): the bits are kept as they are; a key is a name, not a number.
+      // the bits are kept as they are; a key is a name, not a number.
       named = static_cast<std::uint64_t>(*s);
       found = true;
     }
@@ -313,7 +313,7 @@ enum class kind : std::uint8_t { none, boolean, number, text, other };
 
 // An integer as a sign and a magnitude (so every integer type compares by value), or with RELOCO_ENABLE_FLOAT a
 // floating-point value.
-struct RELOCO_COPYABLE number {
+struct number {
   bool negative = false;
   std::uint64_t magnitude = 0;
 #ifdef RELOCO_ENABLE_FLOAT
@@ -338,7 +338,7 @@ template <typename T> [[nodiscard]] bool take_integer(const reloco::any &v, numb
   if constexpr (std::is_signed_v<T>) {
     const long long x = *p;
     n.negative = x < 0;
-    // NOLINTNEXTLINE(reloco-narrowing-flow): |x| of a negative x, written so it cannot overflow.
+    // |x| of a negative x, written so it cannot overflow.
     n.magnitude = x < 0 ? static_cast<std::uint64_t>(-(x + 1)) + 1U : static_cast<std::uint64_t>(x);
   } else {
     n.magnitude = std::uint64_t{*p};

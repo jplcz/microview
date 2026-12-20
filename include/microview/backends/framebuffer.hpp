@@ -35,7 +35,7 @@
 namespace microview {
 
 /** @brief One code point of a font's Unicode map and the glyph that shows it. */
-struct RELOCO_COPYABLE glyph_map_entry {
+struct glyph_map_entry {
   char32_t code_point{};
   std::uint32_t glyph{};
 };
@@ -45,7 +45,7 @@ struct RELOCO_COPYABLE glyph_map_entry {
  * bit leftmost. Without a `map`, glyph N shows code point `first + N`; with one (sorted by code point, as
  * `build_psf_unicode_map` makes it), the map decides.
  */
-struct RELOCO_POINTER RELOCO_COPYABLE bitmap_font {
+struct RELOCO_POINTER bitmap_font {
   int width{8};
   int height{16};
   char32_t first{0};
@@ -107,7 +107,7 @@ enum class pixel_format : std::uint8_t {
 }
 
 /** @brief Pixels of one format; `pitch` is the distance between rows, in bytes. */
-struct RELOCO_POINTER RELOCO_COPYABLE pixel_buffer {
+struct RELOCO_POINTER pixel_buffer {
   reloco::span<std::uint8_t> bytes{};
   int width{0};
   int height{0};
@@ -115,7 +115,7 @@ struct RELOCO_POINTER RELOCO_COPYABLE pixel_buffer {
   pixel_format format{pixel_format::xrgb8888};
 };
 
-struct RELOCO_COPYABLE framebuffer_colors {
+struct framebuffer_colors {
   std::uint32_t default_fg{0xAAAAAA};
   std::uint32_t default_bg{0x000000};
 };
@@ -158,7 +158,7 @@ public:
   [[nodiscard]] pixel_format format() const noexcept { return format_; }
   /** @brief Bytes from one row of `bytes()` to the next. */
   [[nodiscard]] int pitch() const noexcept { return pixel_size_.width * bytes_per_pixel(format_); }
-  // NOLINTNEXTLINE(reloco-lifetime-annotations, reloco-ref-qualified-member): the caller's font, not the surface's.
+  // the caller's font, not the surface's.
   [[nodiscard]] const bitmap_font &font() const noexcept { return *font_; }
   void set_colors(const framebuffer_colors &c) noexcept { colors_ = c; }
 
@@ -187,7 +187,7 @@ public:
    * @brief `backend::attach_image`: keeps @p image (its pixels are the caller's) to draw over @p cells cells, and
    * returns its id for `image_cell`s; 0 when it cannot (too many cells, no pixels).
    */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the pixels are kept until release_image, as documented.
+  // the pixels are kept until release_image, as documented.
   [[nodiscard]] std::uint32_t attach_image(const pixmap &image, extent cells) noexcept;
   /** @brief `backend::release_image`: forgets the picture; its cells still on screen are drawn blank. */
   void release_image(std::uint32_t id) noexcept;

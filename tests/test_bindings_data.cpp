@@ -141,19 +141,19 @@ TEST(DataBindings, FromDocuments) {
   application app(screen);
   view_set views;
   view_load_error error;
-  const result<std::reference_wrapper<view>> root = views.load(string_view(R"({"type": "window", "title": "T",
+  const result<view &> root = views.load(string_view(R"({"type": "window", "title": "T",
       "bounds": [0, 0, 40, 10], "children": [
         {"type": "input", "id": "name", "bounds": [1, 1, 20, 1], "bind": "/name"},
         {"type": "check", "id": "ok", "bounds": [1, 3, 20, 1], "text": "OK", "bind": "/ok"}]})"),
-                                                               error);
+                                         error);
   ASSERT_TRUE(root);
-  app.desktop().insert(root->get());
+  app.desktop().insert(*root);
   data_bindings data(app);
   ASSERT_TRUE(data.set("/name", text("Lin")));
   ASSERT_TRUE(data.bind_all(views));
   EXPECT_EQ(views.find<input_line>("name")->text(), "Lin");
   EXPECT_EQ(data.pointer_of(*views.find<view>("ok")), "/ok");
-  const result<reloco::json> doc = views.save(root->get(), error);
+  const result<reloco::json> doc = views.save(*root, error);
   ASSERT_TRUE(doc);
   const result<reloco::string> dumped = doc->dump();
   ASSERT_TRUE(dumped);
@@ -163,5 +163,5 @@ TEST(DataBindings, FromDocuments) {
   view_set bad;
   EXPECT_FALSE(bad.load(string_view(R"({"type": "check", "text": "x", "bind": "name"})"), error));
   EXPECT_EQ(std::string(error.message.data(), error.message.size()), "expected a JSON Pointer, such as /user/name");
-  app.desktop().remove(root->get());
+  app.desktop().remove(*root);
 }

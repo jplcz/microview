@@ -175,7 +175,7 @@ TEST(AnsiBackend, WritesHyperlinks) {
   link_table links;
   screen_buffer frame;
   ASSERT_TRUE(frame.resize({8, 1}));
-  frame.set_links(&links);
+  frame.set_links(links);
   const canvas c(frame);
   (void)c.linked("https://a.example/x y\x1b").text({1, 0}, "ab", {});
   (void)c.text({3, 0}, "c", {});

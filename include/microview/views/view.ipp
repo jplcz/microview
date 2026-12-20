@@ -29,7 +29,7 @@ MICROVIEW_INLINE void description::add_number(std::int64_t v) noexcept {
   if (v < 0) {
     append("-");
   }
-  // NOLINTNEXTLINE(reloco-narrowing-flow): the magnitude, in modular arithmetic: exact for every int64_t value.
+  // the magnitude, in modular arithmetic: exact for every int64_t value.
   append_number(v < 0 ? std::uint64_t{0} - static_cast<std::uint64_t>(v) : static_cast<std::uint64_t>(v));
 }
 
@@ -150,16 +150,16 @@ MICROVIEW_INLINE void group::send_to_back(view &v) noexcept {
   v.damage_in_owner(v.footprint());
 }
 
-MICROVIEW_INLINE reloco::value_ptr<view> group::focused_leaf(point &origin) const noexcept {
+MICROVIEW_INLINE reloco::optional<view &> group::focused_leaf(point &origin) const noexcept {
   origin = {};
-  reloco::value_ptr<view> v = current_;
+  reloco::optional<view &> v = current();
   while (v) {
     origin = origin + v->bounds_.origin();
-    const reloco::value_ptr<group> g = v->as_group();
-    if (!g || !g->current_) {
+    const reloco::optional<group &> g = v->as_group();
+    if (!g || !g->current()) {
       return v;
     }
-    v = g->current_;
+    v = g->current();
   }
   return v;
 }
@@ -337,7 +337,7 @@ MICROVIEW_INLINE void view::damage_in_owner(rect r) noexcept {
 }
 
 MICROVIEW_INLINE void view::value_changed() noexcept {
-  if (const reloco::value_ptr<view_host> h = host()) {
+  if (const reloco::optional<view_host &> h = host()) {
     h->view_value_changed(*this);
   }
 }
@@ -352,7 +352,7 @@ MICROVIEW_INLINE point view::screen_origin() const noexcept {
 
 MICROVIEW_INLINE bool view_timer::start(int interval_ms, bool repeat) noexcept {
   stop();
-  const reloco::value_ptr<view_host> h = owner_->host();
+  const reloco::optional<view_host &> h = owner_->host();
   if (!h) {
     return false;
   }
@@ -362,7 +362,7 @@ MICROVIEW_INLINE bool view_timer::start(int interval_ms, bool repeat) noexcept {
   return h->add_timer(*this);
 }
 
-MICROVIEW_INLINE reloco::value_ptr<view_host> view::host() noexcept {
+MICROVIEW_INLINE reloco::optional<view_host &> view::host() noexcept {
   reloco::value_ptr<view> v = this;
   while (v->owner_) {
     v = v->owner_;
@@ -391,16 +391,16 @@ MICROVIEW_INLINE void view::take_focus() noexcept {
   }
 }
 
-MICROVIEW_INLINE reloco::value_ptr<view> group::view_at(point p, point &origin) noexcept {
+MICROVIEW_INLINE reloco::optional<view &> group::view_at(point p, point &origin) noexcept {
   if (!rect::at({}, size()).contains(p)) {
-    return nullptr;
+    return reloco::nullopt;
   }
-  reloco::value_ptr<view> found{}; // the innermost child hit; none: this group itself
-  reloco::value_ptr<group> g = this;
+  reloco::optional<view &> found{}; // the innermost child hit; none: this group itself
+  reloco::optional<group &> g = *this;
   origin = {};
   while (g) {
-    reloco::value_ptr<view> hit{};
-    for (reloco::value_ptr<view> v = g->top_; v; v = v->below_) {
+    reloco::optional<view &> hit{};
+    for (reloco::optional<view &> v = g->last_child(); v; v = v->previous_sibling()) {
       if (v->visible_ && v->bounds_.contains(p)) {
         hit = v;
         break;
@@ -417,7 +417,7 @@ MICROVIEW_INLINE reloco::value_ptr<view> group::view_at(point p, point &origin) 
   if (found) {
     return found;
   }
-  return this;
+  return *this;
 }
 
 MICROVIEW_INLINE MICROVIEW_IMPL(group)

@@ -26,7 +26,7 @@ struct collected {
   std::string text;
   [[nodiscard]] reloco::sink as_sink() noexcept {
     return reloco::sink{this, [](void *ctx, reloco::string_view sv) noexcept {
-                          // NOLINTNEXTLINE(reloco-banned-construct): the sink's context is this struct.
+                          // the sink's context is this struct.
                           static_cast<collected *>(ctx)->text.append(sv.data(), sv.size());
                         }};
   }
@@ -275,7 +275,7 @@ TEST(Model, ListenersHearEachChangeInTwoSteps) {
   string_list_model list;
   recorder r;
   list.listen(r);
-  EXPECT_EQ(r.listened().get(), &list);
+  EXPECT_EQ(r.listened().as_ptr(), &list);
   ASSERT_TRUE(list.assign(fruit));
   ASSERT_TRUE(list.insert(1, "fig"));
   ASSERT_TRUE(list.set_text(0, "apricot"));
@@ -325,7 +325,7 @@ TEST(Model, ListenersAndModelsMayGoInEitherOrder) {
   ASSERT_TRUE(second.append("y"));
   EXPECT_EQ(moving.log, "inserting - 0..0;inserted - 0..0;");
   first.unlisten(moving); // not its model: nothing
-  EXPECT_EQ(moving.listened().get(), &second);
+  EXPECT_EQ(moving.listened().as_ptr(), &second);
 }
 
 TEST(Model, KeysAndFindWalkATreeWithoutRecursion) {

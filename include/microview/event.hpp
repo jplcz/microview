@@ -99,7 +99,7 @@ inline constexpr command_id focus_hints = 22;     ///< Marks every control of th
 inline constexpr command_id user_commands = 1000;
 } // namespace commands
 
-struct RELOCO_COPYABLE event {
+struct event {
   event_kind kind{event_kind::none};
   key code{key::none};
   modifiers mods{modifiers::none};

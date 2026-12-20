@@ -79,7 +79,7 @@ MICROVIEW_INLINE void table_view::draw_cell(const canvas &c, std::size_t row, st
   if ((!cell_ && !link_.model()) || inner <= 0) {
     return;
   }
-  if (const reloco::value_ptr<item_model> m = link_.model()) {
+  if (const reloco::optional<item_model &> m = link_.model()) {
     const canvas area = c.sub({x + pad, 0, inner, 1});
     const int indent = model_cell_indent(row, col);
     if (indent > 0) {
@@ -123,7 +123,7 @@ MICROVIEW_INLINE void table_view::draw_header(const canvas &c) noexcept {
     const int room = column.width - 2 * pad - (marked ? 2 : 0);
     if (room > 0) {
       const canvas title = head.sub({x + pad, 0, room, 1});
-      if (const reloco::value_ptr<item_model> m = link_.model(); m && column.title.empty()) {
+      if (const reloco::optional<item_model &> m = link_.model(); m && column.title.empty()) {
         detail::cell_text text;
         const result<reloco::any> h = m->header_data(i, orientation::horizontal, item_role::display);
         if (h && write_value(*h, text.as_sink())) {
@@ -199,7 +199,7 @@ MICROVIEW_INLINE void table_view::sort_by(std::size_t column) noexcept {
   invalidate();
   if (sort_) {
     sort_(column, ascending_);
-  } else if (const reloco::value_ptr<item_model> m = link_.model()) {
+  } else if (const reloco::optional<item_model &> m = link_.model()) {
     (void)m->sort(column, ascending_); // a model that keeps its order says so; the indicator still shows the request
   }
 }
@@ -367,7 +367,7 @@ MICROVIEW_INLINE void table_view::describe(description &d) noexcept {
 }
 
 MICROVIEW_INLINE bool table_view::edit_current() noexcept {
-  const reloco::value_ptr<item_model> m = link_.model();
+  const reloco::optional<item_model &> m = link_.model();
   if (!m || row_ >= rows_ || col_ >= columns_.size() || row_ < top_) {
     return false;
   }
@@ -386,12 +386,12 @@ MICROVIEW_INLINE bool table_view::edit_current() noexcept {
   const rect cell{column_x(col_) + skip, 1 + to_int(row_ - top_), width - skip > 1 ? width - skip : 1, 1};
   edit_key_ = m->key(at);
   edit_column_ = col_;
-  // NOLINTNEXTLINE(reloco-aliased-arguments): the editor reads only where the table is, and its host.
+  // the editor reads only where the table is, and its host.
   return editor_.open(*this, cell, text.view(), [this](command_id c) noexcept { finish_edit(c); });
 }
 
 MICROVIEW_INLINE void table_view::finish_edit(command_id c) noexcept {
-  const reloco::value_ptr<item_model> m = link_.model();
+  const reloco::optional<item_model &> m = link_.model();
   if (c != commands::ok || !m) {
     return;
   }
@@ -414,26 +414,26 @@ MICROVIEW_INLINE void table_view::finish_edit(command_id c) noexcept {
 }
 
 MICROVIEW_INLINE bool table_view::marked(std::size_t row) const noexcept {
-  const reloco::value_ptr<item_model> m = link_.model();
+  const reloco::optional<item_model &> m = link_.model();
   return m && selection_ && selection_->contains_row(*m, row);
 }
 
 MICROVIEW_INLINE void table_view::set_marked(std::size_t row, bool m) noexcept {
-  if (const reloco::value_ptr<item_model> model = link_.model(); model && selection_) {
+  if (const reloco::optional<item_model &> model = link_.model(); model && selection_) {
     (void)selection_->set_row(*model, row, m); // no room for the key: the row stays as it was, which shows
     invalidate();
   }
 }
 
 MICROVIEW_INLINE void table_view::mark_range(std::size_t from, std::size_t to, bool only) noexcept {
-  if (const reloco::value_ptr<item_model> m = link_.model(); m && selection_) {
+  if (const reloco::optional<item_model &> m = link_.model(); m && selection_) {
     (void)selection_->set_rows(*m, from, to, only); // no room: as many as fitted, which shows
     invalidate();
   }
 }
 
 MICROVIEW_INLINE bool table_view::activate_current() noexcept {
-  const reloco::value_ptr<item_model> m = link_.model();
+  const reloco::optional<item_model &> m = link_.model();
   if (!m || row_ >= rows_ || col_ >= columns_.size()) {
     return false;
   }

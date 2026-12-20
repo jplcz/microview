@@ -67,9 +67,10 @@ public:
     if (!append(path_, path)) {
       return reloco::unexpected(error::allocation_failed);
     }
-    RELOCO_BEGIN_UNSAFE_CODE
-    const result<void> r = unsafe_read(suffix);
-    RELOCO_END_UNSAFE_CODE
+    result<void> r{};
+    RELOCO_UNSAFE("unsafe_read lists path_, a NUL-terminated copy this object owns, through the C directory API") {
+      r = unsafe_read(suffix);
+    }
     if (!r) {
       names_.clear();
       entries_.clear();

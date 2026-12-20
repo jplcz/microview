@@ -208,14 +208,14 @@ MICROVIEW_INLINE reloco::value_ptr<const reloco::json> find_pointer(const reloco
       return nullptr;
     }
     std::size_t i = 0;
-    const result<std::reference_wrapper<const reloco::json>> next =
-        node->is_object()                                       ? node->try_at(key)
-        : node->is_array() && detail::binding::index_of(key, i) ? node->try_at(i)
-                                                                : reloco::unexpected(error::not_found);
+    const result<const reloco::json &> next = node->is_object() ? node->try_at(key)
+                                              : node->is_array() && detail::binding::index_of(key, i)
+                                                  ? node->try_at(i)
+                                                  : reloco::unexpected(error::not_found);
     if (!next) {
       return nullptr;
     }
-    node = &next->get();
+    node = &next.value();
   }
   return node;
 }
@@ -262,24 +262,23 @@ MICROVIEW_INLINE result<void> data_bindings::set(string_view pointer, const relo
       }
       std::size_t i = 0;
       if (node->is_object()) {
-        result<std::reference_wrapper<reloco::json>> next =
-            last ? node->try_set(key, std::move(*copy)) : node->try_at(key);
+        result<reloco::json &> next = last ? node->try_set(key, std::move(*copy)) : node->try_at(key);
         if (!next && !last) {
           next = node->try_set(key, reloco::json(nullptr));
         }
         if (!next) {
           return reloco::unexpected(next.error());
         }
-        node = &next->get();
+        node = &next.value();
       } else if (node->is_array() && detail::binding::index_of(key, i)) {
-        const result<std::reference_wrapper<reloco::json>> next = node->try_at(i);
+        const result<reloco::json &> next = node->try_at(i);
         if (!next) {
           return reloco::unexpected(error::out_of_bounds);
         }
         if (last) {
-          next->get() = std::move(*copy);
+          *next = std::move(*copy);
         }
-        node = &next->get();
+        node = &next.value();
       } else {
         return reloco::unexpected(error::invalid_argument);
       }
@@ -408,8 +407,8 @@ MICROVIEW_INLINE void data_bindings::watched_value_changed(view &v) noexcept {
 
 MICROVIEW_INLINE void data_bindings::watched_view_leaving(view &v) noexcept {
   bound_.retain([&v](const binding &b) noexcept {
-    for (reloco::value_ptr<view> w = b.v; w; w = w->owner()) {
-      if (w.get() == &v) {
+    for (reloco::optional<view &> w = *b.v; w; w = w->owner()) {
+      if (w.as_ptr() == &v) {
         return false;
       }
     }

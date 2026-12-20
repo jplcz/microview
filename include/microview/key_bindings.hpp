@@ -45,7 +45,7 @@ namespace microview {
 enum class binding_scope : std::uint8_t { unhandled, global };
 
 /** @brief One key and the command it stands for. */
-struct RELOCO_COPYABLE key_binding {
+struct key_binding {
   key code{key::none}; ///< `key::character` for a character, with `ch`.
   char32_t ch{0};
   modifiers mods{modifiers::none};

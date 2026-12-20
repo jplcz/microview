@@ -77,8 +77,8 @@ MICROVIEW_INLINE bool window::focus_toward(key direction) noexcept {
     return false;
   }
   point at;
-  const reloco::value_ptr<view> from = focused_leaf(at);
-  if (!from || from.get() == this) {
+  const reloco::optional<view &> from = focused_leaf(at);
+  if (!from || from.as_ptr() == this) {
     return false;
   }
   const point base = screen_origin();
@@ -90,7 +90,7 @@ MICROVIEW_INLINE bool window::focus_toward(key direction) noexcept {
   reloco::value_ptr<view> best{};
   int best_score = 0;
   for_each_focus_stop([&from, base, vertical, forward, here, &gap, &best, &best_score](view &v) noexcept {
-    if (&v == from.get()) {
+    if (&v == from.as_ptr()) {
       return;
     }
     const rect r = rect::at(v.screen_origin() - base, v.size());

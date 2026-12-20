@@ -139,7 +139,7 @@ template <typename F> void for_each_wrapped_line(string_view text, int width, F 
 }
 
 /** @brief The characters a frame is drawn with. */
-struct RELOCO_COPYABLE frame_chars {
+struct frame_chars {
   char32_t horizontal{};
   char32_t vertical{};
   char32_t top_left{};
@@ -164,7 +164,7 @@ struct RELOCO_COPYABLE frame_chars {
  * @brief A canvas is a handle: copying one is cheap, and drawing through it changes the buffer it points to, not the
  * canvas, so the drawing functions are `const`.
  */
-class RELOCO_POINTER RELOCO_COPYABLE canvas {
+class RELOCO_POINTER canvas {
 public:
   /** @brief A canvas over the whole of @p buffer, drawing with @p colors (which must outlive the canvas). */
   explicit canvas(screen_buffer &buffer RELOCO_LIFETIMEBOUND,
@@ -172,7 +172,7 @@ public:
       : buffer_(&buffer), theme_(&colors), clip_(buffer.bounds()), size_(buffer.size()) {}
 
   /** @brief The theme views take their styles from. */
-  // NOLINTNEXTLINE(reloco-lifetime-annotations): the theme is the caller's (see the constructor), not the canvas'.
+  // the theme is the caller's (see the constructor), not the canvas'.
   [[nodiscard]] const theme &colors() const noexcept { return *theme_; }
 
   /**
@@ -182,7 +182,7 @@ public:
    */
   [[nodiscard]] canvas linked(string_view uri) const noexcept {
     canvas c(*this);
-    const reloco::value_ptr<link_table> links = buffer_->links();
+    const reloco::optional<link_table &> links = buffer_->links();
     c.link_ = links ? links->intern(uri) : std::uint16_t{0};
     return c;
   }
@@ -349,7 +349,7 @@ private:
     reloco::array<char, 4> pending{};
     std::size_t pending_len{0};
 
-    // NOLINTNEXTLINE(reloco-lifetime-annotations): the sink is used only inside print(), while this state lives.
+    // the sink is used only inside print(), while this state lives.
     [[nodiscard]] reloco::sink as_sink() & noexcept {
       reloco::sink s;
       s.ctx = this;
@@ -357,7 +357,7 @@ private:
       return s;
     }
 
-    // NOLINTNEXTLINE(reloco-no-raw-pointer): reloco::sink's callback signature.
+    // reloco::sink's callback signature.
     static void write(void *ctx, string_view sv) noexcept {
       auto &s = *static_cast<print_state *>(ctx);
       for (std::size_t i = 0; i < sv.size(); ++i) {

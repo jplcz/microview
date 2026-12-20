@@ -131,14 +131,14 @@ public:
    * gets the command picked, or 0. Returns that popup (for `close_popup`), or null, and no call, when the host's
    * menu is already open or @p items is empty.
    */
-  virtual reloco::value_ptr<popup> open_menu(reloco::span<const menu_item> items, point screen_pos,
+  virtual reloco::optional<popup &> open_menu(reloco::span<const menu_item> items, point screen_pos,
                                              end_handler done) noexcept = 0;
   /**
    * @brief Pops up a list of @p items (they must outlive it) @p width wide and at most @p rows tall at
    * @p screen_pos, with @p current highlighted, in a popup the host owns; @p done gets the index picked, or
    * `no_pick`. Returns that popup, or null, and no call, when the host's list is already open or @p items is empty.
    */
-  virtual reloco::value_ptr<popup> open_list(reloco::span<const string_view> items, int width, int rows,
+  virtual reloco::optional<popup &> open_list(reloco::span<const string_view> items, int width, int rows,
                                              std::size_t current, point screen_pos, pick_handler done) noexcept = 0;
   /** @brief Replaces the clipboard's text. */
   virtual void copy_to_clipboard(string_view text) noexcept = 0;
@@ -294,7 +294,11 @@ public:
     invalidate();
   }
   /** @brief The theme set with `set_theme`; null when the view draws with the theme around it. */
-  [[nodiscard]] reloco::value_ptr<const theme> own_theme() const noexcept { return theme_; }
+  [[nodiscard]] reloco::optional<const theme &> own_theme() const noexcept {
+    RELOCO_UNSAFE("set_theme captures the theme by this: its caller keeps it alive while the view uses it") {
+      return theme_.as_ref();
+    }
+  }
   /** @brief What the view covers in its owner's coordinates: its bounds, and its shadow if it has one. */
   [[nodiscard]] rect footprint() const noexcept {
     return shadow_ ? rect{bounds_.x, bounds_.y, bounds_.width + 2, bounds_.height + 1} : bounds_;
@@ -304,7 +308,7 @@ public:
   [[nodiscard]] point screen_origin() const noexcept;
 
   /** @brief The application's services, or null outside an application. */
-  [[nodiscard]] reloco::value_ptr<view_host> host() noexcept;
+  [[nodiscard]] reloco::optional<view_host &> host() noexcept;
 
   /** @brief Marks the whole view for drawing again. */
   void invalidate() noexcept { invalidate({0, 0, bounds_.width, bounds_.height}); }
@@ -330,10 +334,24 @@ public:
   /** @brief Whether the mouse pointer is over this view, and over no view inside it. */
   [[nodiscard]] bool hovered() const noexcept { return hovered_; }
 
-  [[nodiscard]] reloco::value_ptr<group> owner() const noexcept { return owner_; }
+  [[nodiscard]] reloco::optional<group &> owner() const noexcept {
+    RELOCO_UNSAFE("a group unlinks its children before it is destroyed: owner_ is null or the live group") {
+      return owner_.as_mut();
+    }
+  }
   /** @brief The child of the owner above this one (bottom to top, the order `group::for_each` goes in); null at the
    * top. */
-  [[nodiscard]] reloco::value_ptr<view> next_sibling() const noexcept { return above_; }
+  [[nodiscard]] reloco::optional<view &> next_sibling() const noexcept {
+    RELOCO_UNSAFE("siblings are linked only while in the same group, which unlinks them on removal") {
+      return above_.as_mut();
+    }
+  }
+  /** @brief The sibling below in Z order (towards the bottom), if any. */
+  [[nodiscard]] reloco::optional<view &> previous_sibling() const noexcept {
+    RELOCO_UNSAFE("siblings are linked only while in the same group, which unlinks them on removal") {
+      return below_.as_mut();
+    }
+  }
 
   /** @brief Draws the whole view; @p c is clipped to the view and to everything above it on screen. */
   virtual void draw(canvas &c) noexcept = 0;
@@ -351,7 +369,7 @@ public:
    */
   virtual void describe(description &d) noexcept { (void)d; }
   /** @brief The view this one names (a label's link), or null. */
-  [[nodiscard]] virtual reloco::value_ptr<view> names() const noexcept { return nullptr; }
+  [[nodiscard]] virtual reloco::optional<view &> names() const noexcept { return reloco::nullopt; }
 
   /**
    * @brief Opens the view's context menu at @p local (its own coordinates), as a right click would: for Shift+F10 and
@@ -369,9 +387,9 @@ public:
   [[nodiscard]] virtual const style &body_style(const theme &t) const noexcept;
 
   /** @brief This view as a group, or null (instead of RTTI). */
-  [[nodiscard]] virtual reloco::value_ptr<group> as_group() noexcept { return nullptr; }
+  [[nodiscard]] virtual reloco::optional<group &> as_group() noexcept { return reloco::nullopt; }
   /** @brief This view as a window, or null (instead of RTTI). */
-  [[nodiscard]] virtual reloco::value_ptr<window> as_window() noexcept { return nullptr; }
+  [[nodiscard]] virtual reloco::optional<window &> as_window() noexcept { return reloco::nullopt; }
 
   /**
    * @brief Tab: takes the focus from outside, at its first tab stop (its last, for Shift+Tab). A control is a stop
@@ -407,7 +425,7 @@ protected:
   virtual void damaged(rect r) noexcept { (void)r; }
 
   /** @brief Called on the view at the top of a tree by `host()`; the application's screen answers. */
-  [[nodiscard]] virtual reloco::value_ptr<view_host> provide_host() noexcept { return nullptr; }
+  [[nodiscard]] virtual reloco::optional<view_host &> provide_host() noexcept { return reloco::nullopt; }
 
   /** @brief The mouse pointer came over the view or left it (`hovered()`); nothing by default. */
   virtual void hover_changed() noexcept {}
@@ -468,7 +486,7 @@ public:
     if (mouse_target_.get() == &v) {
       mouse_target_ = nullptr;
     }
-    if (const reloco::value_ptr<view_host> h = host()) {
+    if (const reloco::optional<view_host &> h = host()) {
       h->view_leaving(v); // the application forgets the view under the mouse, if it is v or inside it
       v.leaving_host(*h);
     }
@@ -517,8 +535,7 @@ public:
    * group itself where no child is; null outside the group. @p origin gets that view's origin in the same coordinates.
    */
   // A view the group is linked to, not its storage.
-  // NOLINTNEXTLINE(reloco-lifetime-annotations, reloco-ref-qualified-member): see above.
-  [[nodiscard]] reloco::value_ptr<view> view_at(point p, point &origin) noexcept;
+  [[nodiscard]] reloco::optional<view &> view_at(point p, point &origin) noexcept;
 
   /**
    * @brief Calls `f(view &)` for every Tab stop inside this group, in Tab order: visible focusable views, inside
@@ -533,7 +550,7 @@ public:
           f(*pending);
         }
         pending = nullptr;
-        const reloco::value_ptr<group> g = v->as_group();
+        const reloco::optional<group &> g = v->as_group();
         if (g && g->bottom_) {
           pending = v;
           v = g->bottom_;
@@ -555,17 +572,25 @@ public:
 
   /** @brief The focused view at the end of the focus chain from here, and its origin in this group's coordinates. */
   // A view the group is linked to, not its storage.
-  // NOLINTNEXTLINE(reloco-lifetime-annotations, reloco-ref-qualified-member): see above.
-  [[nodiscard]] reloco::value_ptr<view> focused_leaf(point &origin) const noexcept;
+  [[nodiscard]] reloco::optional<view &> focused_leaf(point &origin) const noexcept;
 
   // A view the group is linked to, not its storage.
-  // NOLINTNEXTLINE(reloco-lifetime-annotations, reloco-ref-qualified-member): see above.
-  [[nodiscard]] reloco::value_ptr<view> current() const noexcept { return current_; }
+  [[nodiscard]] reloco::optional<view &> current() const noexcept {
+    RELOCO_UNSAFE("current_ is null or a child, which the group unlinks (and clears current_) on removal") {
+      return current_.as_mut();
+    }
+  }
 
   /** @brief Calls `f(view &)` for every child, bottom to top. */
   /** @brief The bottom child, the first `for_each` visits; null when there is none. */
-  // NOLINTNEXTLINE(reloco-ref-qualified-member,reloco-lifetime-annotations): children are linked, not owned.
-  [[nodiscard]] reloco::value_ptr<view> first_child() const noexcept { return bottom_; }
+  // children are linked, not owned.
+  [[nodiscard]] reloco::optional<view &> first_child() const noexcept {
+    RELOCO_UNSAFE("bottom_ is null or a child, which the group unlinks on removal") { return bottom_.as_mut(); }
+  }
+  /** @brief The topmost child, if any. */
+  [[nodiscard]] reloco::optional<view &> last_child() const noexcept {
+    RELOCO_UNSAFE("top_ is null or a child, which the group unlinks on removal") { return top_.as_mut(); }
+  }
   template <typename F> void for_each(F &&f) noexcept {
     for (reloco::value_ptr<view> v = bottom_; v;) {
       const reloco::value_ptr<view> next = v->above_; // f may remove v
@@ -590,7 +615,7 @@ public:
 
   void handle_hotkey(event &e) noexcept override;
 
-  [[nodiscard]] reloco::value_ptr<group> as_group() noexcept override { return this; }
+  [[nodiscard]] reloco::optional<group &> as_group() noexcept override { return *this; }
 
 protected:
   friend class view; // view::focused reads current_

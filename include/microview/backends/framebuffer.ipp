@@ -150,12 +150,12 @@ inline void store_pixel(pixel_buffer &out, int x, int y, std::uint32_t v) noexce
   const reloco::span<std::uint8_t> at = out.bytes.subspan(i);
   switch (out.format) {
   case pixel_format::xrgb8888:
-    // NOLINTNEXTLINE(reloco-banned-construct): one 4-byte store in the CPU's order; pixel_offset checked the room.
+    // one 4-byte store in the CPU's order; pixel_offset checked the room.
     std::memcpy(at.data(), &v, 4);
     break;
   case pixel_format::rgb565: {
     const auto h = static_cast<std::uint16_t>(v & 0xFFFFU);
-    // NOLINTNEXTLINE(reloco-banned-construct): one 2-byte store in the CPU's order; pixel_offset checked the room.
+    // one 2-byte store in the CPU's order; pixel_offset checked the room.
     std::memcpy(at.data(), &h, 2);
     break;
   }
@@ -177,13 +177,13 @@ inline std::uint32_t load_pixel(reloco::span<const std::uint8_t> bytes, extent s
   switch (format) {
   case pixel_format::xrgb8888: {
     std::uint32_t v = 0;
-    // NOLINTNEXTLINE(reloco-banned-construct): one 4-byte load in the CPU's order; pixel_offset checked the room.
+    // one 4-byte load in the CPU's order; pixel_offset checked the room.
     std::memcpy(&v, at.data(), 4);
     return v;
   }
   case pixel_format::rgb565: {
     std::uint16_t h = 0;
-    // NOLINTNEXTLINE(reloco-banned-construct): one 2-byte load in the CPU's order; pixel_offset checked the room.
+    // one 2-byte load in the CPU's order; pixel_offset checked the room.
     std::memcpy(&h, at.data(), 2);
     return h;
   }
