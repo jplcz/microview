@@ -500,10 +500,12 @@ the screen's root.
 and columns a parent has, makes `model_index` handles for cells, and gives each cell's value per `item_role`. The
 choices, and why:
 
-- Values are `reloco::any`: no RTTI (`type_id`), no exceptions, and the common values (a `string_view` into the
-  model, a number) fit its inline space, so reading a cell allocates nothing. Bigger ones come from the model's
-  allocator. Text is written by `write_value`; floating point only with `RELOCO_ENABLE_FLOAT`, like reloco.
-- Listeners sit in an intrusive list (`reloco::c_list`): following a model allocates nothing, a listener unlinks
+- Values are `item_value`s, Rust's `enum Value<'a>`: text borrowed from the model or owned (`Cow<'a, str>`), whole
+  numbers, flags, characters, and other types in a `reloco::any` (which, as `dyn Any`, borrows nothing). A value
+  borrows the model (`data` is lifetimebound), so reading a cell's text copies and allocates nothing, and the
+  borrow checker keeps the model unchanged while the value is read. Text is written by `write_value`; floating point
+  only with `RELOCO_ENABLE_FLOAT`, like reloco.
+- Listeners sit in an intrusive list (`reloco::pin_list`): following a model allocates nothing, a listener unlinks
   itself when destroyed, and one that outlives its model is told (`model_gone`). Changes to the shape come in two
   steps (`rows_inserting`, then `rows_inserted`), and both carry the range. Models announce a change only once it
   cannot fail: `string_list_model::insert` reserves room before `begin_insert_rows`.

@@ -81,13 +81,13 @@ MICROVIEW_INLINE void json_tree_model::clear() noexcept {
 
 MICROVIEW_INLINE result<void> json_tree_model::build(const reloco::json &document) noexcept {
   entries_.clear();
-  if (const result<void> r = entries_.try_push_back(entry{&document, {}, none, 0, 0, 0, detail::json_tree::fnv_basis});
+  if (const result<void> r = entries_.try_push_back(entry{document, {}, none, 0, 0, 0, detail::json_tree::fnv_basis});
       !r) {
     return r;
   }
   // Breadth first: each entry's values go at the end, together, so the table is its own queue.
   for (std::size_t at = 0; at < entries_.size(); ++at) {
-    const reloco::json &v = *entries_[at].value;
+    const reloco::json &v = entries_[at].node.value();
     if (!v.is_structured()) {
       continue;
     }
@@ -98,7 +98,7 @@ MICROVIEW_INLINE result<void> json_tree_model::build(const reloco::json &documen
     for (auto it = v.begin(); it != v.end(); ++it, ++row) {
       const std::uint64_t k =
           members ? detail::json_tree::member_key(key, it.key()) : detail::json_tree::element_key(key, row);
-      if (const result<void> r = entries_.try_push_back(entry{&*it, it.key(), at, row, 0, 0, k}); !r) {
+      if (const result<void> r = entries_.try_push_back(entry{*it, it.key(), at, row, 0, 0, k}); !r) {
         return r;
       }
     }
@@ -108,16 +108,16 @@ MICROVIEW_INLINE result<void> json_tree_model::build(const reloco::json &documen
 }
 
 MICROVIEW_INLINE std::size_t json_tree_model::entry_of(const model_index &at) const noexcept {
-  if (!at.valid() || at.model().get() != this || at.column() >= column_total) {
+  if (!at.valid() || at.model().as_ptr() != this || at.column() >= column_total) {
     return none;
   }
   const std::size_t e = at.internal_id();
   return e > 0 && e < entries_.size() ? e : none;
 }
 
-MICROVIEW_INLINE reloco::value_ptr<const reloco::json> json_tree_model::value(const model_index &at) const noexcept {
+MICROVIEW_INLINE reloco::optional<const reloco::json &> json_tree_model::value(const model_index &at) const noexcept {
   const std::size_t e = entry_of(at);
-  return e == none ? nullptr : entries_[e].value;
+  return e == none ? reloco::optional<const reloco::json &>{} : entries_[e].node;
 }
 
 MICROVIEW_INLINE model_index json_tree_model::index(std::size_t row, std::size_t column,
@@ -154,22 +154,22 @@ MICROVIEW_INLINE bool json_tree_model::has_children(const model_index &parent) c
   return row_count(parent) > 0;
 }
 
-MICROVIEW_INLINE result<reloco::any> json_tree_model::data(const model_index &at, item_role role) const noexcept {
+MICROVIEW_INLINE result<item_value> json_tree_model::data(const model_index &at, item_role role) const noexcept {
   const std::size_t e = entry_of(at);
   if (e == none) {
-    return reloco::any{};
+    return item_value{};
   }
   const entry &n = entries_[e];
   if (role == item_role::key) {
     return make_value(n.key);
   }
   if (role != item_role::display) {
-    return reloco::any{};
+    return item_value{};
   }
-  const reloco::json &v = *n.value;
+  const reloco::json &v = n.node.value();
   switch (at.column()) {
   case name_column:
-    return entries_[n.parent].value->is_object() ? make_value(n.name) : make_value(n.row);
+    return entries_[n.parent].node->is_object() ? make_value(n.name) : make_value(n.row);
   case type_column:
     return make_value(detail::json_tree::type_name(v.type()));
   default:
@@ -199,11 +199,11 @@ MICROVIEW_INLINE result<reloco::any> json_tree_model::data(const model_index &at
   case reloco::json_type::object:
     return make_value(string_view("{…}"));
   }
-  return reloco::any{};
+  return item_value{};
 }
 
-MICROVIEW_INLINE result<reloco::any> json_tree_model::header_data(std::size_t section, orientation o,
-                                                                  item_role role) const noexcept {
+MICROVIEW_INLINE result<item_value> json_tree_model::header_data(std::size_t section, orientation o,
+                                                                 item_role role) const noexcept {
   if (o == orientation::horizontal && role == item_role::display && section < column_total) {
     return make_value(string_view(section == name_column ? "Name" : section == value_column ? "Value" : "Type"));
   }

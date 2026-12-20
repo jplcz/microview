@@ -98,6 +98,7 @@ private:
       set_focusable(false); // the input line keeps the focus; keys reach the list through the palette
     }
     [[nodiscard]] std::size_t count() const noexcept override { return owner().shown_.size(); }
+    RELOCO_LT_RETURN(owner)
     [[nodiscard]] string_view item_text(std::size_t index) noexcept override;
     void draw_item(canvas &row, std::size_t index, const style &st) noexcept override;
 
@@ -107,7 +108,7 @@ private:
       RELOCO_UNSAFE("owner_ is the palette this list is a member of: it lives as long as the list") { return *owner_; }
     }
 
-    reloco::value_ptr<command_palette> owner_;
+    reloco::value_ptr<command_palette> owner_ RELOCO_LT(owner);
   };
 
   [[nodiscard]] bool add(const palette_entry &e) noexcept;

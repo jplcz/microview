@@ -19,12 +19,13 @@ MICROVIEW_INLINE string_view string_list_model::text(std::size_t row) const & no
   return row < entries_.size() ? entries_[row].text.view() : string_view();
 }
 
-MICROVIEW_INLINE result<string_list_model::entry> string_list_model::make_entry(string_view text) noexcept {
-  result<reloco::string> owned = reloco::string::try_allocate(allocator(), text);
+MICROVIEW_INLINE result<string_list_model::entry>
+string_list_model::make_entry(reloco::allocator_ref alloc, string_view text, std::uint64_t key) noexcept {
+  result<reloco::string> owned = reloco::string::try_allocate(alloc, text);
   if (!owned) {
     return reloco::unexpected(owned.error());
   }
-  return entry{std::move(*owned), next_key_++};
+  return entry{std::move(*owned), key};
 }
 
 MICROVIEW_INLINE result<void> string_list_model::assign(reloco::span<const string_view> texts) noexcept {
@@ -32,8 +33,9 @@ MICROVIEW_INLINE result<void> string_list_model::assign(reloco::span<const strin
   entries_.clear();
   result<void> done = entries_.try_reserve(texts.size());
   for (std::size_t i = 0; done && i < texts.size(); ++i) {
-    result<entry> e = make_entry(texts[i]);
+    result<entry> e = make_entry(allocator(), texts[i], next_key_);
     done = e ? entries_.try_push_back(std::move(*e)) : result<void>(reloco::unexpected(e.error()));
+    next_key_ += done ? 1U : 0U;
   }
   if (!done) {
     entries_.clear();
@@ -46,10 +48,11 @@ MICROVIEW_INLINE result<void> string_list_model::insert(std::size_t row, string_
   if (row > entries_.size()) {
     return reloco::unexpected(error::out_of_bounds);
   }
-  result<entry> e = make_entry(text);
+  result<entry> e = make_entry(allocator(), text, next_key_);
   if (!e) {
     return reloco::unexpected(e.error());
   }
+  ++next_key_;
   if (const result<void> room = entries_.try_reserve(entries_.size() + 1); !room) {
     return room; // before begin_insert_rows: listeners never see a change that did not happen
   }
@@ -88,9 +91,9 @@ MICROVIEW_INLINE result<void> string_list_model::set_text(std::size_t row, strin
   return {};
 }
 
-MICROVIEW_INLINE result<reloco::any> string_list_model::data(const model_index &index, item_role role) const noexcept {
-  if (!index.valid() || index.model().get() != this || index.row() >= entries_.size()) {
-    return reloco::any{};
+MICROVIEW_INLINE result<item_value> string_list_model::data(const model_index &index, item_role role) const noexcept {
+  if (!index.valid() || index.model().as_ptr() != this || index.row() >= entries_.size()) {
+    return item_value{};
   }
   if (role == item_role::display || role == item_role::edit) {
     return make_value(entries_[index.row()].text.view());
@@ -98,19 +101,16 @@ MICROVIEW_INLINE result<reloco::any> string_list_model::data(const model_index &
   if (role == item_role::key) {
     return make_value(entries_[index.row()].key);
   }
-  return reloco::any{};
+  return item_value{};
 }
 
-MICROVIEW_INLINE result<void> string_list_model::set_data(const model_index &index, reloco::any value,
+MICROVIEW_INLINE result<void> string_list_model::set_data(const model_index &index, item_value value,
                                                           item_role role) noexcept {
-  if (!index.valid() || index.model().get() != this || (role != item_role::edit && role != item_role::display)) {
+  if (!index.valid() || index.model().as_ptr() != this || (role != item_role::edit && role != item_role::display)) {
     return reloco::unexpected(error::unsupported_operation);
   }
-  if (const reloco::optional<const string_view &> s = value.downcast_ref<string_view>()) {
+  if (const reloco::optional<string_view> s = value.text()) {
     return set_text(index.row(), *s);
-  }
-  if (const reloco::optional<const reloco::string &> s = value.downcast_ref<reloco::string>()) {
-    return set_text(index.row(), s->view());
   }
   return reloco::unexpected(error::invalid_argument);
 }
@@ -124,7 +124,7 @@ MICROVIEW_INLINE item_flags string_list_model::flags(const model_index &index) c
 }
 
 MICROVIEW_INLINE item_key string_list_model::key(const model_index &index) const noexcept {
-  if (!index.valid() || index.model().get() != this || index.row() >= entries_.size()) {
+  if (!index.valid() || index.model().as_ptr() != this || index.row() >= entries_.size()) {
     return {};
   }
   return {entries_[index.row()].key};

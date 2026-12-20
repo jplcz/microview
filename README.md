@@ -83,7 +83,7 @@ A small Turbo Vision-style text UI framework for C++17, built on [reloco](https:
 - **Data bindings** (`bindings.hpp`): views kept in step with values in a JSON document, both ways; documents bind
   views with `"bind": "/user/name"`.
 - **Item models** (`model/`): data described apart from the views that show it. An `item_model` has rows and
-  columns under each parent, values per role (`reloco::any`), stable keys for rows, and listeners told of each change
+  columns under each parent, values per role (`item_value`: borrowed or owned text, numbers, flags, or a `'static` `reloco::any`), stable keys for rows, and listeners told of each change
   in two steps. Ready-made: an editable `string_list_model`, a typed `vector_table_model<T>` and
   `node_tree_model<T>`, a read-only `json_tree_model` over `reloco::json`, and a `sort_filter_proxy` that sorts
   and filters any flat model. `table_view` and `list_box` show a model (`set_model`): a click on a title sorts it,

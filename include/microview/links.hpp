@@ -20,6 +20,7 @@
 #include <reloco/default_allocator.hpp>
 #include <reloco/int_ops.hpp>
 #include <reloco/lifetime.hpp>
+#include <reloco/span.hpp>
 #include <reloco/vector.hpp>
 
 #include <cstdint>
@@ -139,7 +140,8 @@ private:
   };
 
   [[nodiscard]] string_view text_of(const entry &e) const noexcept RELOCO_LIFETIMEBOUND {
-    return string_view(text_.data() + e.offset, e.size);
+    const reloco::span<const char> text = reloco::span<const char>(text_).subspan(e.offset, e.size);
+    return string_view(text.data(), text.size());
   }
   [[nodiscard]] static std::uint16_t number_of(std::size_t index) noexcept {
     return reloco::checked_cast<std::uint16_t>(index + 1).unwrap_or(std::uint16_t{0}); // below capacity: fits

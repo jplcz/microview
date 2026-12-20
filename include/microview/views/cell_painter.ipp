@@ -40,9 +40,9 @@ MICROVIEW_INLINE void paint_cell_text(const canvas &area, const painted_cell &ce
 }
 
 MICROVIEW_INLINE void check_painter::paint(const canvas &area, const painted_cell &cell) noexcept {
-  const result<reloco::any> v = cell.model.data(cell.at, item_role::checked);
-  const reloco::optional<const bool &> on = v ? v->downcast_ref<bool>() : reloco::nullopt;
-  (void)area.text({0, 0}, on && *on ? "[x]" : "[ ]", cell.st);
+  const result<item_value> v = cell.model.data(cell.at, item_role::checked);
+  const bool on = v && v->boolean().value_or(false);
+  (void)area.text({0, 0}, on ? "[x]" : "[ ]", cell.st);
   if (area.size().width > 4) {
     paint_cell_text(area.sub({4, 0, area.size().width - 4, 1}), cell, cell.st);
   }
@@ -53,8 +53,8 @@ MICROVIEW_INLINE bool check_painter::activate(item_model &model, const model_ind
 }
 
 MICROVIEW_INLINE void progress_painter::paint(const canvas &area, const painted_cell &cell) noexcept {
-  const result<reloco::any> v = cell.model.data(cell.at, item_role::display);
-  const reloco::optional<std::int64_t> n = v ? value_as_integer(*v) : reloco::nullopt;
+  const result<item_value> v = cell.model.data(cell.at, item_role::display);
+  const reloco::optional<std::int64_t> n = v ? v->integer() : reloco::nullopt;
   if (!n.has_value()) {
     paint_cell_text(area, cell, cell.st); // not a number: as text
     return;

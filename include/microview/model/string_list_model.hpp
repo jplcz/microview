@@ -67,8 +67,8 @@ public:
   /** @brief Sets the text of row @p row, announcing the change. */
   [[nodiscard]] result<void> set_text(std::size_t row, string_view text) noexcept;
 
-  [[nodiscard]] result<reloco::any> data(const model_index &index, item_role role) const noexcept override;
-  [[nodiscard]] result<void> set_data(const model_index &index, reloco::any value, item_role role) noexcept override;
+  [[nodiscard]] result<item_value> data(const model_index &index, item_role role) const noexcept override;
+  [[nodiscard]] result<void> set_data(const model_index &index, item_value value, item_role role) noexcept override;
   [[nodiscard]] item_flags flags(const model_index &index) const noexcept override;
   [[nodiscard]] item_key key(const model_index &index) const noexcept override;
   [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept RELOCO_LIFETIMEBOUND override;
@@ -79,7 +79,9 @@ private:
     std::uint64_t key = 0;
   };
 
-  [[nodiscard]] result<entry> make_entry(string_view text) noexcept;
+  // A row of @p text with key @p key, its text allocated from @p alloc.
+  [[nodiscard]] static result<entry> make_entry(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND, string_view text,
+                                                std::uint64_t key) noexcept;
 
   reloco::vector<entry> entries_;
   std::uint64_t next_key_ = 1;

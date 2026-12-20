@@ -39,12 +39,12 @@ MICROVIEW_INLINE void proxy_model::source_changed() noexcept {
   end_reset();
 }
 
-MICROVIEW_INLINE result<reloco::any> proxy_model::data(const model_index &index, item_role role) const noexcept {
+MICROVIEW_INLINE result<item_value> proxy_model::data(const model_index &index, item_role role) const noexcept {
   const reloco::optional<item_model &> s = source();
-  return s ? s->data(map_to_source(index), role) : result<reloco::any>(reloco::any{});
+  return s ? s->data(map_to_source(index), role) : result<item_value>(item_value{});
 }
 
-MICROVIEW_INLINE result<void> proxy_model::set_data(const model_index &index, reloco::any value,
+MICROVIEW_INLINE result<void> proxy_model::set_data(const model_index &index, item_value value,
                                                     item_role role) noexcept {
   const reloco::optional<item_model &> s = source();
   if (!s) {
@@ -53,8 +53,8 @@ MICROVIEW_INLINE result<void> proxy_model::set_data(const model_index &index, re
   return s->set_data(map_to_source(index), std::move(value), role); // the source announces it; the proxy follows
 }
 
-MICROVIEW_INLINE result<reloco::any> proxy_model::header_data(std::size_t section, orientation o,
-                                                              item_role role) const noexcept {
+MICROVIEW_INLINE result<item_value> proxy_model::header_data(std::size_t section, orientation o,
+                                                             item_role role) const noexcept {
   const reloco::optional<item_model &> s = source();
   return s ? s->header_data(section, o, role) : item_model::header_data(section, o, role);
 }

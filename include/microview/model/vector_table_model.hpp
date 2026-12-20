@@ -22,10 +22,10 @@
  * const reloco::array<microview::vector_column<task>, 2> columns{{
  *     {"Task", [](const task &t, microview::item_role role, const microview::item_model &m) noexcept {
  *        return role == microview::item_role::display ? m.make_value(t.title.view())
- *                                                     : result<reloco::any>(reloco::any{}); }},
+ *                                                     : result<item_value>(item_value{}); }},
  *     {"%", [](const task &t, microview::item_role role, const microview::item_model &m) noexcept {
  *        return role == microview::item_role::display ? m.make_value(t.done)
- *                                                     : result<reloco::any>(reloco::any{}); }},
+ *                                                     : result<item_value>(item_value{}); }},
  * }};
  * microview::vector_table_model<task> tasks(columns);
  * ```
@@ -45,8 +45,8 @@ namespace microview {
 /** @brief A column of a `vector_table_model<T>`: its title, how to read a row's value, and how to set one. */
 template <typename T> struct RELOCO_POINTER vector_column {
   // Plain functions, like reloco::sink's: a column describes, it holds no state (captureless lambdas convert).
-  using getter = result<reloco::any> (*)(const T &row, item_role role, const item_model &model) noexcept;
-  using setter = result<void> (*)(T &row, const reloco::any &value, item_role role) noexcept;
+  using getter = result<item_value> (*)(const T &row, item_role role, const item_model &model) noexcept;
+  using setter = result<void> (*)(T &row, const item_value &value, item_role role) noexcept;
 
   string_view title{};
   getter get = nullptr;
@@ -60,8 +60,11 @@ template <typename T> struct RELOCO_POINTER vector_column {
 template <typename T> class RELOCO_OWNER vector_table_model final : public table_model {
 public:
   MICROVIEW_OBJECT(vector_table_model, table_model);
-  /** @brief A row's own key, for models whose rows carry one. */
-  using key_fn = function<std::uint64_t(const T &row)>;
+  /**
+   * @brief A row's own key, for models whose rows carry one. A plain function (captureless lambdas convert), as the
+   * columns': it reads the row and keeps no state (Rust's `fn(&T) -> u64`), so const lookups can call it.
+   */
+  using key_fn = std::uint64_t (*)(const T &row) noexcept;
 
   explicit vector_table_model(reloco::span<const vector_column<T>> columns RELOCO_LIFETIMEBOUND
                                   RELOCO_LIFETIME_CAPTURE_BY_THIS,
@@ -74,9 +77,9 @@ public:
   ~vector_table_model() override = default;
 
   /** @brief Takes each row's key from the row itself (a reset: keys change). */
-  template <typename F> void set_key_of(F &&key_of) noexcept {
+  void set_key_of(key_fn key_of) noexcept {
     begin_reset();
-    key_of_ = std::forward<F>(key_of);
+    key_of_ = key_of;
     end_reset();
   }
 
@@ -133,19 +136,18 @@ public:
     return {};
   }
 
-  [[nodiscard]] result<reloco::any> data(const model_index &index, item_role role) const noexcept override {
+  [[nodiscard]] result<item_value> data(const model_index &index, item_role role) const noexcept override {
     if (!mine(index)) {
-      return reloco::any{};
+      return item_value{};
     }
     const vector_column<T> &column = columns_[index.column()];
     if (role == item_role::key) {
       return make_value(key(index).value);
     }
-    return column.get != nullptr ? column.get(rows_[index.row()].value, role, *this)
-                                 : result<reloco::any>(reloco::any{});
+    return column.get != nullptr ? column.get(rows_[index.row()].value, role, *this) : result<item_value>(item_value{});
   }
 
-  [[nodiscard]] result<void> set_data(const model_index &index, reloco::any value, item_role role) noexcept override {
+  [[nodiscard]] result<void> set_data(const model_index &index, item_value value, item_role role) noexcept override {
     if (!mine(index) || columns_[index.column()].set == nullptr) {
       return reloco::unexpected(error::unsupported_operation);
     }
@@ -156,10 +158,10 @@ public:
     return {};
   }
 
-  [[nodiscard]] result<reloco::any> header_data(std::size_t section, orientation o,
-                                                item_role role) const noexcept override {
+  [[nodiscard]] result<item_value> header_data(std::size_t section, orientation o,
+                                               item_role role) const noexcept override {
     if (o == orientation::horizontal && role == item_role::display) {
-      return section < columns_.size() ? make_value(columns_[section].title) : result<reloco::any>(reloco::any{});
+      return section < columns_.size() ? make_value(columns_[section].title) : result<item_value>(item_value{});
     }
     return table_model::header_data(section, o, role);
   }
@@ -178,7 +180,7 @@ public:
   }
 
   [[nodiscard]] item_key key(const model_index &index) const noexcept override {
-    if (!index.valid() || index.model().get() != this || index.row() >= rows_.size()) {
+    if (!index.valid() || index.model().as_ptr() != this || index.row() >= rows_.size()) {
       return {};
     }
     const entry &e = rows_[index.row()];
@@ -204,7 +206,7 @@ private:
   };
 
   [[nodiscard]] bool mine(const model_index &index) const noexcept {
-    return index.valid() && index.model().get() == this && index.row() < rows_.size() &&
+    return index.valid() && index.model().as_ptr() == this && index.row() < rows_.size() &&
            index.column() < columns_.size();
   }
 
@@ -217,8 +219,7 @@ private:
 
   reloco::span<const vector_column<T>> columns_;
   reloco::vector<entry> rows_;
-  // key_of_ is called from const lookups; calling it changes nothing.
-  mutable key_fn key_of_{};
+  key_fn key_of_ = nullptr;
   std::uint64_t next_key_ = 1;
 };
 

@@ -97,11 +97,11 @@ MICROVIEW_INLINE bool sort_filter_proxy::keeps(const item_model &source, std::si
   if (text_.empty()) {
     return true;
   }
-  const result<reloco::any> value = source.data(source.index(row, text_column_, {}), role_);
+  const result<item_value> value = source.data(source.index(row, text_column_, {}), role_);
   if (!value) {
     return false;
   }
-  if (const reloco::optional<const string_view &> s = value->downcast_ref<string_view>()) {
+  if (const reloco::optional<string_view> s = value->text()) {
     return detail::proxy::contains_folded(*s, text_.view());
   }
   detail::proxy::value_text written;
@@ -114,8 +114,8 @@ MICROVIEW_INLINE bool sort_filter_proxy::goes_before(const item_model &source, s
   if (less_) {
     return less_(x, y);
   }
-  const result<reloco::any> u = source.data(x, role_);
-  const result<reloco::any> v = source.data(y, role_);
+  const result<item_value> u = source.data(x, role_);
+  const result<item_value> v = source.data(y, role_);
   if (!u || !v) {
     return false; // unreadable values keep their order
   }
@@ -164,7 +164,7 @@ MICROVIEW_INLINE void sort_filter_proxy::rebuild() noexcept {
 
 MICROVIEW_INLINE model_index sort_filter_proxy::map_to_source(const model_index &proxy) const noexcept {
   const reloco::optional<item_model &> s = source();
-  if (!s || !proxy.valid() || proxy.model().get() != this || proxy.row() >= to_source_.size()) {
+  if (!s || !proxy.valid() || proxy.model().as_ptr() != this || proxy.row() >= to_source_.size()) {
     return {};
   }
   return s->index(to_source_[proxy.row()], proxy.column(), {});
@@ -172,7 +172,7 @@ MICROVIEW_INLINE model_index sort_filter_proxy::map_to_source(const model_index 
 
 MICROVIEW_INLINE model_index sort_filter_proxy::map_from_source(const model_index &src) const noexcept {
   const reloco::optional<item_model &> s = source();
-  if (!s || !src.valid() || src.model().get() != s.as_ptr() || s->parent(src).valid() ||
+  if (!s || !src.valid() || src.model().as_ptr() != s.as_ptr() || s->parent(src).valid() ||
       src.row() >= to_proxy_.size()) {
     return {};
   }

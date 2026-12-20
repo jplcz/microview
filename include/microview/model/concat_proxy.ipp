@@ -179,7 +179,7 @@ MICROVIEW_INLINE reloco::optional<concat_proxy::part &> concat_proxy::part_of(st
 }
 
 MICROVIEW_INLINE model_index concat_proxy::map_to_source(const model_index &proxy) const noexcept {
-  if (!proxy.valid() || proxy.model().get() != this) {
+  if (!proxy.valid() || proxy.model().as_ptr() != this) {
     return {};
   }
   std::size_t row = 0;
@@ -226,20 +226,19 @@ MICROVIEW_INLINE std::size_t concat_proxy::column_count(const model_index &paren
 
 MICROVIEW_INLINE bool concat_proxy::has_children(const model_index & /*parent*/) const noexcept { return false; }
 
-MICROVIEW_INLINE result<reloco::any> concat_proxy::data(const model_index &at, item_role role) const noexcept {
+MICROVIEW_INLINE result<item_value> concat_proxy::data(const model_index &at, item_role role) const noexcept {
   if (role == item_role::key) {
     const item_key k = key(at);
-    return k.value != 0 ? make_value(k.value) : result<reloco::any>(reloco::any{});
+    return k.value != 0 ? make_value(k.value) : result<item_value>(item_value{});
   }
   const model_index s = map_to_source(at);
-  return s.valid() ? s.model()->data(s, role) : result<reloco::any>(reloco::any{});
+  return s.model() ? s.model()->data(s, role) : result<item_value>(item_value{});
 }
 
-MICROVIEW_INLINE result<void> concat_proxy::set_data(const model_index &at, reloco::any value,
-                                                     item_role role) noexcept {
+MICROVIEW_INLINE result<void> concat_proxy::set_data(const model_index &at, item_value value, item_role role) noexcept {
   std::size_t row = 0;
   const reloco::optional<part &> p =
-      at.valid() && at.model().get() == this ? part_of(at.row(), row) : reloco::optional<part &>{};
+      at.valid() && at.model().as_ptr() == this ? part_of(at.row(), row) : reloco::optional<part &>{};
   if (!p) {
     return reloco::unexpected(error::out_of_bounds);
   }
@@ -247,8 +246,8 @@ MICROVIEW_INLINE result<void> concat_proxy::set_data(const model_index &at, relo
   return s->set_data(s->index(row, at.column(), {}), std::move(value), role);
 }
 
-MICROVIEW_INLINE result<reloco::any> concat_proxy::header_data(std::size_t section, orientation o,
-                                                               item_role role) const noexcept {
+MICROVIEW_INLINE result<item_value> concat_proxy::header_data(std::size_t section, orientation o,
+                                                              item_role role) const noexcept {
   if (o == orientation::horizontal && parts_.front() && parts_.front()->source()) {
     return parts_.front()->source()->header_data(section, o, role);
   }
@@ -257,13 +256,13 @@ MICROVIEW_INLINE result<reloco::any> concat_proxy::header_data(std::size_t secti
 
 MICROVIEW_INLINE item_flags concat_proxy::flags(const model_index &at) const noexcept {
   const model_index s = map_to_source(at);
-  return s.valid() ? s.model()->flags(s) : item_flags{};
+  return s.model() ? s.model()->flags(s) : item_flags{};
 }
 
 MICROVIEW_INLINE item_key concat_proxy::key(const model_index &at) const noexcept {
   std::size_t row = 0;
   const reloco::optional<part &> p =
-      at.valid() && at.model().get() == this ? part_of(at.row(), row) : reloco::optional<part &>{};
+      at.valid() && at.model().as_ptr() == this ? part_of(at.row(), row) : reloco::optional<part &>{};
   if (!p) {
     return {};
   }

@@ -125,7 +125,7 @@ MICROVIEW_INLINE void table_view::draw_header(const canvas &c) noexcept {
       const canvas title = head.sub({x + pad, 0, room, 1});
       if (const reloco::optional<item_model &> m = link_.model(); m && column.title.empty()) {
         detail::cell_text text;
-        const result<reloco::any> h = m->header_data(i, orientation::horizontal, item_role::display);
+        const result<item_value> h = m->header_data(i, orientation::horizontal, item_role::display);
         if (h && write_value(*h, text.as_sink())) {
           (void)title.text({0, 0}, text.view(), st);
         }
@@ -401,10 +401,10 @@ MICROVIEW_INLINE void table_view::finish_edit(command_id c) noexcept {
     last_edit_ = reloco::unexpected(error::not_found); // the row went while it was edited
     return;
   }
-  const result<reloco::any> like = m->data(at, item_role::edit);
-  const reloco::any none{};
-  // A string_view of the editor's text: the model copies what it keeps.
-  result<reloco::any> value = value_from_text(like ? *like : none, editor_.text(), m->allocator());
+  const result<item_value> like = m->data(at, item_role::edit);
+  const item_value none{};
+  // The editor's text, lent: the model copies what it keeps.
+  result<item_value> value = value_from_text(like ? *like : none, editor_.text());
   if (!value) {
     last_edit_ = reloco::unexpected(value.error());
     return;

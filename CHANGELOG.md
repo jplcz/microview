@@ -384,6 +384,9 @@
   - `text_buffer` and `edit_history` no longer keep a span into their own vector: the storage is picked on access.
   - Breaking: `byte_source` is built with `byte_source::from<&read>(obj)`, its fields private; the backends read and
     write through typed member functions.
+  - Breaking: model values are `item_value`s (Rust's `enum Value<'a>`: borrowed or owned text, numbers, flags,
+    characters, or a `'static` `reloco::any`); `data`/`header_data` borrow the model; `value_from_text` lends the
+    text it reads and takes no allocator; `value_as_integer` is `item_value::integer()`; `key_of` is a plain function.
   - Breaking: `layout_item::item` and the structo backends' `clock` option are `reloco::optional<T &>`;
     `object_class::base_class()` reads the base record.
 - Linked lists (view children, timers, overlays, watchers, popup and dialog stacks, form rows, concat_proxy parts,

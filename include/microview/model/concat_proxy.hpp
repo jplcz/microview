@@ -101,10 +101,10 @@ public:
   [[nodiscard]] std::size_t row_count(const model_index &parent) const noexcept override;
   [[nodiscard]] std::size_t column_count(const model_index &parent) const noexcept override;
   [[nodiscard]] bool has_children(const model_index &parent) const noexcept override;
-  [[nodiscard]] result<reloco::any> data(const model_index &at, item_role role) const noexcept override;
-  [[nodiscard]] result<void> set_data(const model_index &at, reloco::any value, item_role role) noexcept override;
-  [[nodiscard]] result<reloco::any> header_data(std::size_t section, orientation o,
-                                                item_role role) const noexcept override;
+  [[nodiscard]] result<item_value> data(const model_index &at, item_role role) const noexcept override;
+  [[nodiscard]] result<void> set_data(const model_index &at, item_value value, item_role role) noexcept override;
+  [[nodiscard]] result<item_value> header_data(std::size_t section, orientation o,
+                                               item_role role) const noexcept override;
   [[nodiscard]] item_flags flags(const model_index &at) const noexcept override;
   [[nodiscard]] item_key key(const model_index &at) const noexcept override;
   [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept RELOCO_LIFETIMEBOUND override;

@@ -97,7 +97,10 @@ private:
   using group::insert; // pages go in through add_page only
 
   // Pages are tab_pages: add_page is the only way in.
-  [[nodiscard]] static string_view title_of(const view &v) noexcept { return static_cast<const tab_page &>(v).title(); }
+  [[nodiscard]] static string_view title_of(const view &v RELOCO_LIFETIMEBOUND) noexcept {
+    const reloco::optional<const tab_page &> page = object_cast<tab_page>(v);
+    return page ? page->title() : string_view{};
+  }
 
   [[nodiscard]] reloco::optional<view &> page(std::size_t index) noexcept;
 

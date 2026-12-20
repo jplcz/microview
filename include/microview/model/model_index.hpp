@@ -22,7 +22,7 @@
 
 #include <reloco/detail/assert.hpp>
 #include <reloco/flag_set.hpp>
-#include <reloco/value_ptr.hpp>
+#include <reloco/optional.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -98,8 +98,7 @@ public:
   [[nodiscard]] constexpr std::uintptr_t internal_id() const noexcept { return id_; }
 
   /** @brief The model the index came from; none for an invalid index. */
-  // the model is not part of the index.
-  [[nodiscard]] constexpr reloco::value_ptr<const item_model> model() const noexcept { return model_; }
+  [[nodiscard]] constexpr reloco::optional<const item_model &> model() const noexcept { return model_; }
 
   [[nodiscard]] constexpr bool valid() const noexcept { return static_cast<bool>(model_); }
 
@@ -111,7 +110,7 @@ public:
   }
 
   [[nodiscard]] friend constexpr bool operator==(const model_index &a, const model_index &b) noexcept {
-    return a.row_ == b.row_ && a.column_ == b.column_ && a.id_ == b.id_ && a.model_.get() == b.model_.get();
+    return a.row_ == b.row_ && a.column_ == b.column_ && a.id_ == b.id_ && a.model_.as_ptr() == b.model_.as_ptr();
   }
   [[nodiscard]] friend constexpr bool operator!=(const model_index &a, const model_index &b) noexcept {
     return !(a == b);
@@ -121,13 +120,13 @@ private:
   friend class item_model; // the only maker of valid indexes
 
   constexpr model_index(std::size_t row, std::size_t column, std::uintptr_t id,
-                        reloco::value_ptr<const item_model> model RELOCO_LIFETIMEBOUND) noexcept
+                        const item_model &model RELOCO_LIFETIMEBOUND) noexcept
       : row_(row), column_(column), id_(id), model_(model) {}
 
   std::size_t row_ = 0;
   std::size_t column_ = 0;
   std::uintptr_t id_ = 0;
-  reloco::value_ptr<const item_model> model_{};
+  reloco::optional<const item_model &> model_{}; // what the index borrows
 };
 
 } // namespace microview

@@ -11,13 +11,12 @@
  * A model describes data without saying how it is stored or drawn: how many rows and columns there are under a
  * parent (`row_count`, `column_count`), how to name a cell (`index`, `parent`), and what each cell holds for each
  * role (`data`). A flat list or table answers only for the top level; a tree answers again for each node. Values come
- * back as a `reloco::any`, so a cell may hold text, a number, a flag or any type the application's views know; the
- * common ones (`string_view`, `reloco::string`, integers, `bool`, `char32_t`, and with `RELOCO_ENABLE_FLOAT`
- * floating point) are turned into text by `write_value`. A value
- * that fits the `any`'s inline space (a `string_view`, a number) costs no allocation; anything bigger is allocated
- * from the model's allocator (`make_value`).
+ * back as an `item_value` (Rust's `enum Value<'a>`): text, borrowed from the model or owned, a whole number, a flag,
+ * a character, with `RELOCO_ENABLE_FLOAT` a floating-point number, or a value of another type in a `reloco::any`
+ * the application's views know. `write_value` turns the common kinds into text. `make_value` builds a value from a
+ * C++ one; text the model keeps is lent, not copied.
  *
- * Text a model hands out as a `string_view` points into the model: it stays valid until the model changes.
+ * A value borrows the model it came from: read it before the model changes.
  *
  * Models announce changes to their `model_listener`s, views and proxies alike, which they keep in an intrusive list
  * (no allocation; a listener leaves the list when it is destroyed, and is told when the model goes first). Changes
@@ -29,8 +28,8 @@
  * struct planets final : microview::table_model {
  *   std::size_t rows() const noexcept override { return 8; }
  *   std::size_t columns() const noexcept override { return 2; }
- *   result<reloco::any> data(const model_index &i, item_role role) const noexcept override {
- *     if (role != item_role::display) return reloco::any{};
+ *   result<item_value> data(const model_index &i, item_role role) const noexcept override {
+ *     if (role != item_role::display) return item_value{};
  *     return i.column() == 0 ? make_value(names[i.row()]) : make_value(moons[i.row()]);
  *   }
  * };
@@ -38,6 +37,7 @@
  */
 
 #include "../object.hpp"
+#include "item_value.hpp"
 #include "model_index.hpp"
 
 #include <reloco/allocator.hpp>
@@ -50,6 +50,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <type_traits>
 #include <utility>
 
 namespace microview {
@@ -152,21 +153,23 @@ public:
 
   // ---- content ---------------------------------------------------------------------------------------------------
 
-  /** @brief The value of cell @p index for @p role; an empty `any` when it has none. */
-  [[nodiscard]] virtual result<reloco::any> data(const model_index &index, item_role role) const noexcept = 0;
+  /** @brief The value of cell @p index for @p role; none when it has none. It borrows the model. */
+  [[nodiscard]] virtual result<item_value> data(const model_index &index,
+                                                item_role role) const noexcept RELOCO_LIFETIMEBOUND = 0;
 
   /**
-   * @brief Sets the value of cell @p index for @p role, and announces it (`emit_data_changed`). By default nothing
-   * can be set: `error::unsupported_operation`.
+   * @brief Sets the value of cell @p index for @p role, and announces it (`emit_data_changed`). @p value may borrow
+   * (the text being edited): a model keeps a copy. By default nothing can be set: `error::unsupported_operation`.
    */
-  [[nodiscard]] virtual result<void> set_data(const model_index &index, reloco::any value, item_role role) noexcept;
+  [[nodiscard]] virtual result<void> set_data(const model_index &index, item_value value, item_role role) noexcept;
 
   /**
    * @brief The title of header section @p section of orientation @p o for @p role. By default, for
-   * `item_role::display`, the section's number counted from 1 (a `std::uint64_t`); nothing for other roles.
+   * `item_role::display`, the section's number counted from 1 (a `std::uint64_t`); nothing for other roles. It
+   * borrows the model.
    */
-  [[nodiscard]] virtual result<reloco::any> header_data(std::size_t section, orientation o,
-                                                        item_role role) const noexcept;
+  [[nodiscard]] virtual result<item_value> header_data(std::size_t section, orientation o,
+                                                       item_role role) const noexcept RELOCO_LIFETIMEBOUND;
 
   /** @brief What cell @p index allows; by default enabled and selectable (nothing for an invalid index). */
   [[nodiscard]] virtual item_flags flags(const model_index &index) const noexcept;
@@ -218,9 +221,33 @@ public:
    */
   [[nodiscard]] bool write_text(const model_index &index, const reloco::sink &out, item_role role) const noexcept;
 
-  /** @brief @p value in an `any`, allocated from the model's allocator if it does not fit inline. */
-  template <typename T> [[nodiscard]] result<reloco::any> make_value(T &&value) const noexcept {
-    return reloco::any::try_allocate(alloc_, std::forward<T>(value));
+  /**
+   * @brief @p value as an `item_value`: text lent (a `string_view`, or a `reloco::string` the model keeps) or owned
+   * (a `reloco::string` moved in), numbers, flags and characters as such, and any other type in a `reloco::any`
+   * allocated from the model's allocator (it must borrow nothing, as Rust's `dyn Any`).
+   */
+  [[nodiscard]] result<item_value> make_value(string_view text RELOCO_LIFETIMEBOUND) const noexcept {
+    return item_value(text);
+  }
+  [[nodiscard]] result<item_value> make_value(const reloco::string &text RELOCO_LIFETIMEBOUND) const noexcept {
+    return item_value(text.view()); // the model keeps it: lent
+  }
+  [[nodiscard]] result<item_value> make_value(reloco::string &&text) const noexcept {
+    return item_value(std::move(text));
+  }
+  template <typename T,
+            std::enable_if_t<
+                !std::is_convertible_v<T &&, string_view> && !std::is_same_v<std::decay_t<T>, reloco::string>, int> = 0>
+  [[nodiscard]] result<item_value> make_value(T &&value RELOCO_REQUIRE_STATIC) const noexcept {
+    if constexpr (std::is_constructible_v<item_value, T &&>) {
+      return item_value(std::forward<T>(value));
+    } else {
+      result<reloco::any> other = reloco::any::try_allocate(alloc_, std::forward<T>(value));
+      if (!other) {
+        return reloco::unexpected(other.error());
+      }
+      return item_value(std::move(*other));
+    }
   }
 
   /** @brief Makes @p l follow this model (leaving the model it followed). */
@@ -233,7 +260,7 @@ protected:
   /** @brief A valid index of this model: @p row, @p column, and the model's own @p id for the node. */
   [[nodiscard]] model_index make_index(std::size_t row, std::size_t column,
                                        std::uintptr_t id = 0) const noexcept RELOCO_LIFETIMEBOUND {
-    return model_index(row, column, id, this);
+    return model_index(row, column, id, *this);
   }
 
   void begin_insert_rows(const model_index &parent, std::size_t first, std::size_t last) noexcept;
@@ -267,36 +294,28 @@ private:
 };
 
 /**
- * @brief Writes @p value as text when it holds one of the types models commonly hand out: `string_view`,
- * `reloco::string`, `bool` (`true`/`false`), the integer types and `char32_t`; with `RELOCO_ENABLE_FLOAT` (reloco's
- * opt-in, see `reloco_config.hpp`) `double` and `float` too. False for an empty `any` or any other type: the views
- * draw those themselves, or not at all. With the shared library, the library's build decides `RELOCO_ENABLE_FLOAT`.
+ * @brief Writes @p value as text: its text, `true`/`false`, a number, a character; with `RELOCO_ENABLE_FLOAT`
+ * (reloco's opt-in, see `reloco_config.hpp`) a floating-point number too. False for none or a value of another type:
+ * the views draw those themselves, or not at all. With the shared library, the library's build decides
+ * `RELOCO_ENABLE_FLOAT`.
  */
-[[nodiscard]] MICROVIEW_API bool write_value(const reloco::any &value, const reloco::sink &out) noexcept;
+[[nodiscard]] MICROVIEW_API bool write_value(const item_value &value, const reloco::sink &out) noexcept;
 
 /**
- * @brief Orders two values the way a sorted column should: nothing first, then `bool`s (false first), then numbers
- * (every integer type, and with `RELOCO_ENABLE_FLOAT` floating point, by value), then text (`string_view` or
- * `reloco::string`, ignoring ASCII case first and then not), then values of any other type, which are all equal.
- * `char32_t` counts as a number, its code point.
+ * @brief Orders two values the way a sorted column should: nothing first, then flags (false first), then numbers
+ * (whole numbers and characters, their code points, and with `RELOCO_ENABLE_FLOAT` floating point, by value), then
+ * text (ignoring ASCII case first and then not), then values of other types, which are all equal.
  */
-[[nodiscard]] MICROVIEW_API reloco::ordering compare_values(const reloco::any &a, const reloco::any &b) noexcept;
+[[nodiscard]] MICROVIEW_API reloco::ordering compare_values(const item_value &a, const item_value &b) noexcept;
 
 /**
- * @brief @p value as a whole number, when it holds one of the integer types (or `char32_t`) and it fits
- * `std::int64_t`; none otherwise.
+ * @brief A value of the kind @p like holds, read from @p text, for a cell edited as text: a whole number held the
+ * same way (`error::invalid_argument` when @p text is not one, `error::out_of_range` when it does not fit), a flag
+ * (`true`/`false`, `1`/`0`, `yes`/`no`), and for anything else @p text itself, lent: the result borrows @p text, and a
+ * model keeping it copies it.
  */
-[[nodiscard]] MICROVIEW_API reloco::optional<std::int64_t> value_as_integer(const reloco::any &value) noexcept;
-
-/**
- * @brief A value of the kind @p like holds, read from @p text, for a cell edited as text: an integer of the same type
- * (`error::invalid_argument` when @p text is not a whole number, `error::out_of_range` when it does not fit), `bool`
- * (`true`/`false`, `1`/`0`, `yes`/`no`), a `reloco::string` (allocated from @p alloc), and for anything else
- * (`string_view`, no value) @p text itself as a `string_view`, which is only valid while the caller's text is: a model
- * keeping it must copy it.
- */
-[[nodiscard]] MICROVIEW_API result<reloco::any>
-value_from_text(const reloco::any &like, string_view text, reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept;
+[[nodiscard]] MICROVIEW_API result<item_value> value_from_text(const item_value &like,
+                                                               string_view text RELOCO_LIFETIMEBOUND) noexcept;
 
 /**
  * @brief Flips @p index's `item_role::checked` value (a `bool`; none counts as false) through `set_data`;

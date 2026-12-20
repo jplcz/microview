@@ -27,13 +27,16 @@ using namespace microview;
 
 namespace {
 
-template <typename T> reloco::any any_of(T &&v) {
-  result<reloco::any> r = reloco::any::try_create(std::forward<T>(v));
-  EXPECT_TRUE(r.has_value());
-  return r ? std::move(*r) : reloco::any{};
+template <typename T> item_value value_of(T &&v) {
+  if constexpr (std::is_constructible_v<item_value, T &&>) {
+    return item_value(std::forward<T>(v));
+  } else {
+    result<reloco::any> r = reloco::any::try_create(std::forward<T>(v));
+    return r ? item_value(std::move(*r)) : item_value{};
+  }
 }
 
-reloco::ordering cmp(reloco::any a, reloco::any b) { return compare_values(a, b); }
+reloco::ordering cmp(const item_value &a, const item_value &b) { return compare_values(a, b); }
 
 constexpr reloco::ordering less = reloco::ordering::less;
 constexpr reloco::ordering equal = reloco::ordering::equal;
@@ -45,8 +48,8 @@ const reloco::array<string_view, 6> names{{"pear", "Apple", "fig", "apple", "Ban
 std::string rows_of(const item_model &m) {
   std::string out;
   for (std::size_t r = 0; r < m.row_count({}); ++r) {
-    const result<reloco::any> v = m.data(m.index(r, 0, {}), item_role::display);
-    const reloco::optional<const string_view &> s = v ? v->downcast_ref<string_view>() : reloco::nullopt;
+    const result<item_value> v = m.data(m.index(r, 0, {}), item_role::display);
+    const reloco::optional<string_view> s = v ? v->text() : reloco::nullopt;
     out += (out.empty() ? "" : " ") + (s ? std::string(s->data(), s->size()) : std::string("?"));
   }
   return out;
@@ -57,9 +60,9 @@ struct files final : table_model {
   std::array<std::pair<string_view, int>, 4> rows_{{{"b.txt", 30}, {"a.c", 1200}, {"c", 5}, {"d.md", 30}}};
   std::size_t rows() const noexcept override { return rows_.size(); }
   std::size_t columns() const noexcept override { return 2; }
-  result<reloco::any> data(const model_index &i, item_role role) const noexcept override {
+  result<item_value> data(const model_index &i, item_role role) const noexcept override {
     if (role != item_role::display || !i.valid()) {
-      return reloco::any{};
+      return item_value{};
     }
     const auto &r = rows_[i.row()];
     return i.column() == 0 ? make_value(r.first) : make_value(r.second);
@@ -69,20 +72,20 @@ struct files final : table_model {
 } // namespace
 
 TEST(Proxy, ValuesCompareByKindThenByValue) {
-  EXPECT_EQ(cmp(reloco::any{}, any_of(false)), less);       // nothing first
-  EXPECT_EQ(cmp(any_of(true), any_of(-5)), less);           // then flags
-  EXPECT_EQ(cmp(any_of(9), any_of(string_view(""))), less); // then numbers, then text
-  EXPECT_EQ(cmp(any_of(-3), any_of(2U)), less);             // numbers by value, whatever their type
-  EXPECT_EQ(cmp(any_of(std::int64_t{-10}), any_of(-3)), less);
-  EXPECT_EQ(cmp(any_of(7L), any_of(7ULL)), equal);
-  EXPECT_EQ(cmp(any_of(~std::uint64_t{0}), any_of(std::int64_t{-1})), greater);
-  EXPECT_EQ(cmp(any_of(string_view("apple")), any_of(string_view("Banana"))), less); // case aside first
-  EXPECT_EQ(cmp(any_of(string_view("Apple")), any_of(string_view("apple"))), less);  // then with it
-  EXPECT_EQ(cmp(any_of(string_view("ab")), any_of(string_view("abc"))), less);
+  EXPECT_EQ(cmp(item_value{}, value_of(false)), less);          // nothing first
+  EXPECT_EQ(cmp(value_of(true), value_of(-5)), less);           // then flags
+  EXPECT_EQ(cmp(value_of(9), value_of(string_view(""))), less); // then numbers, then text
+  EXPECT_EQ(cmp(value_of(-3), value_of(2U)), less);             // numbers by value, whatever their type
+  EXPECT_EQ(cmp(value_of(std::int64_t{-10}), value_of(-3)), less);
+  EXPECT_EQ(cmp(value_of(7L), value_of(7ULL)), equal);
+  EXPECT_EQ(cmp(value_of(~std::uint64_t{0}), value_of(std::int64_t{-1})), greater);
+  EXPECT_EQ(cmp(value_of(string_view("apple")), value_of(string_view("Banana"))), less); // case aside first
+  EXPECT_EQ(cmp(value_of(string_view("Apple")), value_of(string_view("apple"))), less);  // then with it
+  EXPECT_EQ(cmp(value_of(string_view("ab")), value_of(string_view("abc"))), less);
   reloco::string owned;
   ASSERT_TRUE(owned.try_assign("fig"));
-  EXPECT_EQ(cmp(any_of(std::move(owned)), any_of(string_view("fig"))), equal);
-  EXPECT_EQ(cmp(any_of(U'a'), any_of(98)), less); // a code point is a number
+  EXPECT_EQ(cmp(value_of(std::move(owned)), value_of(string_view("fig"))), equal);
+  EXPECT_EQ(cmp(value_of(U'a'), value_of(98)), less); // a code point is a number
 }
 
 TEST(Proxy, WithNothingSetItShowsTheSourceAsItIs) {
@@ -117,8 +120,9 @@ TEST(Proxy, ItSortsStablyInEitherDirection) {
   ASSERT_TRUE(proxy.sort(1, true)); // by size; 30 and 30 keep their order
   std::string order;
   for (std::size_t r = 0; r < proxy.row_count({}); ++r) {
-    const result<reloco::any> v = proxy.data(proxy.index(r, 0, {}), item_role::display);
-    order += std::string(v->downcast_ref<string_view>()->data(), v->downcast_ref<string_view>()->size()) + " ";
+    const result<item_value> v = proxy.data(proxy.index(r, 0, {}), item_role::display);
+    const string_view t = v->text().value();
+    order += std::string(t.data(), t.size()) + " ";
   }
   EXPECT_EQ(order, "c b.txt d.md a.c ");
   // A custom order: the source's, backwards.
@@ -164,7 +168,7 @@ TEST(Proxy, ChangesToTheSourceShowThroughAndKeepTheOrder) {
   list.remove(0); // pear
   EXPECT_EQ(rows_of(proxy), "Apple apple grape plum");
   // Editing through the proxy edits the source, and the row moves to its new place.
-  ASSERT_TRUE(proxy.set_data(proxy.index(0, 0, {}), any_of(string_view("zap")), item_role::edit));
+  ASSERT_TRUE(proxy.set_data(proxy.index(0, 0, {}), value_of(string_view("zap")), item_role::edit));
   EXPECT_EQ(list.text(0), "zap");
   EXPECT_EQ(rows_of(proxy), "apple grape plum zap");
   list.clear();
@@ -210,9 +214,9 @@ TEST(Proxy, SourceAndProxyMayGoInEitherOrder) {
   }
   EXPECT_FALSE(proxy.source());
   EXPECT_EQ(proxy.row_count({}), 0U);
-  const result<reloco::any> nothing = proxy.data(proxy.index(0, 0, {}), item_role::display);
+  const result<item_value> nothing = proxy.data(proxy.index(0, 0, {}), item_role::display);
   ASSERT_TRUE(nothing.has_value());
-  EXPECT_FALSE(nothing->has_value());
+  EXPECT_TRUE(nothing->is_none());
 
   string_list_model lasting;
   ASSERT_TRUE(lasting.assign(names));

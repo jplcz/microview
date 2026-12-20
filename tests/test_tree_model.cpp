@@ -35,17 +35,17 @@ struct file {
 const reloco::array<vector_column<file>, 2> file_columns{{
     {"Name",
      [](const file &f, item_role role, const item_model &m) noexcept {
-       return role == item_role::display ? m.make_value(f.name) : result<reloco::any>(reloco::any{});
+       return role == item_role::display ? m.make_value(f.name) : result<item_value>(item_value{});
      }},
     {"Size",
      [](const file &f, item_role role, const item_model &m) noexcept {
-       return role == item_role::display ? m.make_value(f.size) : result<reloco::any>(reloco::any{});
+       return role == item_role::display ? m.make_value(f.size) : result<item_value>(item_value{});
      }},
 }};
 
 std::string text_of(const item_model &m, const model_index &i) {
-  const result<reloco::any> v = m.data(i, item_role::display);
-  const reloco::optional<const string_view &> s = v ? v->downcast_ref<string_view>() : reloco::nullopt;
+  const result<item_value> v = m.data(i, item_role::display);
+  const reloco::optional<string_view> s = v ? v->text() : reloco::nullopt;
   return s ? std::string(s->data(), s->size()) : std::string("?");
 }
 
@@ -122,9 +122,9 @@ struct lazy final : item_model {
     return parent.internal_id() == 1 && loaded ? 2 : 0;
   }
   std::size_t column_count(const model_index & /*parent*/) const noexcept override { return 1; }
-  result<reloco::any> data(const model_index &i, item_role role) const noexcept override {
+  result<item_value> data(const model_index &i, item_role role) const noexcept override {
     if (role != item_role::display || !i.valid()) {
-      return reloco::any{};
+      return item_value{};
     }
     return make_value(string_view(i.internal_id() == 1 ? "remote" : i.internal_id() == 2 ? "x" : "y"));
   }
@@ -469,10 +469,10 @@ TEST(JsonTree, ShowsADocumentAsNamesValuesAndTypes) {
                               "addrs=[…]:array (0=10.0.0.1:string 1=10.0.0.2:string) "
                               "opts={…}:object (vlan=-7:number tags=[…]:array)");
   EXPECT_EQ(model.column_count({}), 3U);
-  const result<reloco::any> h = model.header_data(1, orientation::horizontal, item_role::display);
+  const result<item_value> h = model.header_data(1, orientation::horizontal, item_role::display);
   ASSERT_TRUE(h.has_value());
-  ASSERT_TRUE(h->downcast_ref<string_view>());
-  EXPECT_EQ(*h->downcast_ref<string_view>(), "Value");
+  ASSERT_TRUE(h->text());
+  EXPECT_EQ(*h->text(), "Value");
   const model_index addrs = model.index(4, 0, {});
   const model_index second = model.index(1, 0, addrs);
   EXPECT_EQ(model.parent(second), addrs);

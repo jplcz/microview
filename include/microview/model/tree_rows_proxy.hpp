@@ -76,6 +76,7 @@ public:
   /** @brief Whether the last rows could be made; when not, the proxy shows none. */
   [[nodiscard]] result<void> status() const noexcept { return status_; }
 
+  RELOCO_LT_RETURN(source)
   [[nodiscard]] model_index map_to_source(const model_index &proxy) const noexcept override;
   [[nodiscard]] model_index map_from_source(const model_index &source) const noexcept RELOCO_LIFETIMEBOUND override;
   [[nodiscard]] model_index index(std::size_t row, std::size_t column,
@@ -100,7 +101,7 @@ private:
   [[nodiscard]] model_index next_node(const item_model &source, model_index node, std::size_t &depth,
                                       Into &&into) const noexcept;
 
-  reloco::vector<shown> rows_;
+  reloco::vector<shown> rows_ RELOCO_LT(source);
   reloco::flat_set<std::uint64_t> open_;
   result<void> status_{};
 };

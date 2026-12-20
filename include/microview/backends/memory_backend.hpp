@@ -12,6 +12,7 @@
 #include "../backend.hpp"
 #include "../pixmap.hpp"
 
+#include <reloco/span.hpp>
 #include <reloco/utf.hpp>
 
 namespace microview {
@@ -93,7 +94,7 @@ public:
   [[nodiscard]] point cursor() const noexcept { return cursor_; }
 
   /** @brief The characters of row @p y as UTF-8 into @p out (wide characters once); returns the bytes written. */
-  template <typename Span> std::size_t row_text(int y, Span &&out) const noexcept {
+  std::size_t row_text(int y, reloco::span<char> out) const noexcept {
     std::size_t n = 0;
     for (int x = 0; x < frame_.size().width; ++x) {
       const cell &c = frame_.at({x, y});
@@ -103,7 +104,6 @@ public:
       const reloco::utf8_encoded e = reloco::encode_utf8(c.ch);
       const string_view units = e.view();
       for (std::size_t i = 0; i < units.size() && n < out.size(); ++i) {
-        // Span is the caller's buffer type; n < out.size() is checked above.
         out[n++] = units[i];
       }
     }

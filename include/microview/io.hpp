@@ -46,7 +46,6 @@
 #include <reloco/io/signals.hpp>
 #include <reloco/lifetime.hpp>
 #include <reloco/optional.hpp>
-#include <reloco/value_ptr.hpp>
 
 #include <type_traits>
 #include <utility>
@@ -59,7 +58,8 @@ public:
   using source_type = typename Reactor::platform_type::source_type;
   using quit_handler = function<void()>;
 
-  io_driver(application &app RELOCO_LIFETIMEBOUND, Reactor &reactor RELOCO_LIFETIMEBOUND) noexcept
+  // The reactor is shared, as its handles take it: run() goes on beside the driver.
+  io_driver(application &app RELOCO_LIFETIMEBOUND, const Reactor &reactor RELOCO_LIFETIMEBOUND) noexcept
       : app_(app), reactor_(reactor), redraw_(reactor) {
     input_.on_ready([this](reloco::io::io_events) noexcept { pump(); });
     timers_.on_expiry([this]() noexcept { pump(); });
@@ -121,7 +121,7 @@ public:
    * driver's run; its wait is cancelled when the application quits. POSIX only (reloco has signals there).
    */
   void watch_resize(reloco::io::signal_set<Reactor> &signals RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    signals_ = &signals;
+    signals_ = signals;
     wait_for_signal();
   }
 #endif
@@ -179,10 +179,11 @@ private:
 
 #if RELOCO_IO_HAS_POSIX
   void wait_for_signal() noexcept {
-    if (!signals_) {
+    const reloco::optional<reloco::io::signal_set<Reactor> &> signals = signals_;
+    if (!signals) {
       return;
     }
-    signals_->async_wait([this](result<int> signo) noexcept {
+    signals->async_wait([this](result<int> signo) noexcept {
       if (!signo || !app_.running()) {
         return; // cancelled
       }
@@ -213,16 +214,16 @@ private:
     (void)ticker_.cancel();
     (void)redraw_.cancel();
 #if RELOCO_IO_HAS_POSIX
-    if (signals_ && signals_->busy()) {
-      signals_->cancel();
+    if (const reloco::optional<reloco::io::signal_set<Reactor> &> signals = signals_; signals && signals->busy()) {
+      signals->cancel();
     }
 #endif
   }
 
   application &app_;
-  Reactor &reactor_;
+  const Reactor &reactor_;
 #if RELOCO_IO_HAS_POSIX
-  reloco::value_ptr<reloco::io::signal_set<Reactor>> signals_{};
+  reloco::optional<reloco::io::signal_set<Reactor> &> signals_{};
 #endif
   typename Reactor::watch input_{};
   typename Reactor::timer escape_{};

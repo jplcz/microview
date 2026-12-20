@@ -181,12 +181,12 @@ MICROVIEW_INLINE string_view list_box::item_text(std::size_t index) noexcept {
   if (!m) {
     return index < items_.size() ? items_[index] : string_view{};
   }
-  const result<reloco::any> value = m->data(m->index(index, 0, {}), item_role::display);
+  const result<item_value> value = m->data(m->index(index, 0, {}), item_role::display);
   if (!value) {
     return {};
   }
-  if (const reloco::optional<const string_view &> s = value->downcast_ref<string_view>()) {
-    return *s; // points into the model, not into the any
+  if (const reloco::optional<string_view> s = value->lent_text()) {
+    return *s; // points into the model, not into the value
   }
   text_length_ = 0;
   if (!write_value(*value, reloco::sink::to<&list_box::append_text>(*this))) {

@@ -55,9 +55,9 @@ public:
   ~node_tree_model() override = default;
 
   /** @brief Takes each node's key from the node itself (a reset: keys change). */
-  template <typename F> void set_key_of(F &&key_of) noexcept {
+  void set_key_of(key_fn key_of) noexcept {
     begin_reset();
-    key_of_ = std::forward<F>(key_of);
+    key_of_ = key_of;
     end_reset();
   }
 
@@ -195,19 +195,19 @@ public:
 
   [[nodiscard]] bool has_children(const model_index &parent) const noexcept override { return row_count(parent) > 0; }
 
-  [[nodiscard]] result<reloco::any> data(const model_index &at, item_role role) const noexcept override {
+  [[nodiscard]] result<item_value> data(const model_index &at, item_role role) const noexcept override {
     const std::size_t slot = slot_of(at);
     if (slot == none) {
-      return reloco::any{};
+      return item_value{};
     }
     if (role == item_role::key) {
       return make_value(key(at).value);
     }
     const vector_column<T> &column = columns_[at.column()];
-    return column.get != nullptr ? column.get(*slots_[slot].value, role, *this) : result<reloco::any>(reloco::any{});
+    return column.get != nullptr ? column.get(*slots_[slot].value, role, *this) : result<item_value>(item_value{});
   }
 
-  [[nodiscard]] result<void> set_data(const model_index &at, reloco::any value, item_role role) noexcept override {
+  [[nodiscard]] result<void> set_data(const model_index &at, item_value value, item_role role) noexcept override {
     const std::size_t slot = slot_of(at);
     if (slot == none || columns_[at.column()].set == nullptr) {
       return reloco::unexpected(error::unsupported_operation);
@@ -219,10 +219,10 @@ public:
     return {};
   }
 
-  [[nodiscard]] result<reloco::any> header_data(std::size_t section, orientation o,
-                                                item_role role) const noexcept override {
+  [[nodiscard]] result<item_value> header_data(std::size_t section, orientation o,
+                                               item_role role) const noexcept override {
     if (o == orientation::horizontal && role == item_role::display) {
-      return section < columns_.size() ? make_value(columns_[section].title) : result<reloco::any>(reloco::any{});
+      return section < columns_.size() ? make_value(columns_[section].title) : result<item_value>(item_value{});
     }
     return item_model::header_data(section, o, role);
   }
@@ -287,7 +287,7 @@ private:
 
   // The slot @p at names; `none` when it names no live node of this model.
   [[nodiscard]] std::size_t slot_of(const model_index &at) const noexcept {
-    if (!at.valid() || at.model().get() != this || at.internal_id() == 0) {
+    if (!at.valid() || at.model().as_ptr() != this || at.internal_id() == 0) {
       return none;
     }
     const std::size_t slot = at.internal_id() - 1;
@@ -333,8 +333,7 @@ private:
   reloco::span<const vector_column<T>> columns_;
   reloco::vector<node> slots_;
   reloco::vector<std::size_t> top_; // the top-level slots, in row order
-  // key_of_ is called from const lookups; calling it changes nothing.
-  mutable key_fn key_of_{};
+  key_fn key_of_ = nullptr;
   std::size_t free_ = none; // the first free slot
   std::size_t live_ = 0;
   std::uint64_t next_key_ = 1;

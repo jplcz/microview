@@ -215,7 +215,7 @@ private:
  */
 class RELOCO_OWNER MICROVIEW_API view_type_registry {
 public:
-  explicit view_type_registry(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+  explicit view_type_registry(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : state_(std::in_place, alloc) {}
   view_type_registry(const view_type_registry &) = delete;
   view_type_registry &operator=(const view_type_registry &) = delete;
@@ -233,7 +233,7 @@ public:
 private:
   friend class view_type_registration;
   struct RELOCO_OWNER state {
-    explicit state(reloco::allocator_ref alloc) noexcept : index(alloc), by_class(alloc) {}
+    explicit state(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept : index(alloc), by_class(alloc) {}
     reloco::pin_list<view_type_registration, &view_type_registration::hook_> registrations; // newest first
     reloco::flat_hash_map<string_view, reloco::value_ptr<const view_type>> index; // of registrations, if not stale
     reloco::flat_hash_map<reloco::type_id, reloco::value_ptr<const view_type>> by_class; // by `view_type::type`
@@ -311,6 +311,7 @@ public:
   /** @brief Whether the object has @p key (reading nothing). */
   [[nodiscard]] bool has(string_view key) const noexcept;
   /** @brief The string @p key, as it is in the document: for names used while loading (it is not copied). */
+  RELOCO_LT_RETURN(document)
   [[nodiscard]] result<string_view> name(string_view key, string_view fallback RELOCO_LIFETIMEBOUND = {}) noexcept;
   /** @brief The string @p key, copied into the set; @p fallback (not copied) when absent. */
   RELOCO_LT_RETURN(set)
@@ -425,7 +426,7 @@ private:
   reloco::allocator_ref alloc_;
   view_load_error error_{}; // the mistake told last; the set takes it when the builder is done
   const view_load_options &options_;
-  reloco::vector<scope> scopes_;
+  reloco::vector<scope> scopes_ RELOCO_LT(document);
   reloco::vector<link_request> links_;
   rect bounds_{};
   string_view type_{};

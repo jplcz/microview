@@ -216,6 +216,7 @@ public:
   void set_edit_key_bindings(reloco::span<const key_binding> table RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     edit_key_bindings_ = table;
   }
+  RELOCO_LT_RETURN(bindings)
   [[nodiscard]] reloco::span<const key_binding> edit_key_bindings() const noexcept override;
 
   /**
@@ -540,7 +541,7 @@ private:
   std::uint64_t double_click_ms_{500};
   reloco::span<const key_binding> key_bindings_{default_key_bindings};
   reloco::optional<help_provider &> help_{};
-  reloco::span<const key_binding> edit_key_bindings_{default_edit_key_bindings};
+  reloco::span<const key_binding> edit_key_bindings_ RELOCO_LT(bindings){default_edit_key_bindings};
   std::uint64_t last_press_ms_{0};
   point last_press_{-1, -1};
   mouse_button last_button_{mouse_button::none};

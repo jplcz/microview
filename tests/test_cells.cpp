@@ -29,10 +29,13 @@ using namespace microview;
 
 namespace {
 
-template <typename T> reloco::any any_of(T &&v) {
-  result<reloco::any> r = reloco::any::try_create(std::forward<T>(v));
-  EXPECT_TRUE(r.has_value());
-  return r ? std::move(*r) : reloco::any{};
+template <typename T> item_value value_of(T &&v) {
+  if constexpr (std::is_constructible_v<item_value, T &&>) {
+    return item_value(std::forward<T>(v));
+  } else {
+    result<reloco::any> r = reloco::any::try_create(std::forward<T>(v));
+    return r ? item_value(std::move(*r)) : item_value{};
+  }
 }
 
 std::string screen_row(const memory_backend &m, int y) {
@@ -73,10 +76,10 @@ styled_text_painter loud([](const item_model &, const model_index &, const style
 const reloco::array<vector_column<task>, 3> task_columns{{
     {"",
      [](const task &t, item_role role, const item_model &m) noexcept {
-       return role == item_role::checked ? m.make_value(t.finished) : result<reloco::any>(reloco::any{});
+       return role == item_role::checked ? m.make_value(t.finished) : result<item_value>(item_value{});
      },
-     [](task &t, const reloco::any &value, item_role role) noexcept -> result<void> {
-       const reloco::optional<const bool &> on = value.downcast_ref<bool>();
+     [](task &t, const item_value &value, item_role role) noexcept -> result<void> {
+       const reloco::optional<bool> on = value.boolean();
        if (role != item_role::checked || !on) {
          return reloco::unexpected(error::invalid_argument);
        }
@@ -87,10 +90,10 @@ const reloco::array<vector_column<task>, 3> task_columns{{
     {"Task",
      [](const task &t, item_role role, const item_model &m) noexcept {
        return role == item_role::display || role == item_role::edit ? m.make_value(t.title.view())
-                                                                    : result<reloco::any>(reloco::any{});
+                                                                    : result<item_value>(item_value{});
      },
-     [](task &t, const reloco::any &value, item_role /*role*/) noexcept -> result<void> {
-       const reloco::optional<const string_view &> text = value.downcast_ref<string_view>();
+     [](task &t, const item_value &value, item_role /*role*/) noexcept -> result<void> {
+       const reloco::optional<string_view> text = value.text();
        if (!text) {
          return reloco::unexpected(error::invalid_argument);
        }
@@ -104,14 +107,14 @@ const reloco::array<vector_column<task>, 3> task_columns{{
     {"Done",
      [](const task &t, item_role role, const item_model &m) noexcept {
        return role == item_role::display || role == item_role::edit ? m.make_value(t.done)
-                                                                    : result<reloco::any>(reloco::any{});
+                                                                    : result<item_value>(item_value{});
      },
-     [](task &t, const reloco::any &value, item_role /*role*/) noexcept -> result<void> {
-       const reloco::optional<const int &> n = value.downcast_ref<int>();
+     [](task &t, const item_value &value, item_role /*role*/) noexcept -> result<void> {
+       const reloco::optional<std::int64_t> n = value.integer();
        if (!n || *n < 0 || *n > 100) {
          return reloco::unexpected(error::out_of_range);
        }
-       t.done = *n;
+       t.done = reloco::checked_cast<int>(*n).unwrap_or(0); // 0 to 100: fits
        return {};
      }},
 }};
@@ -146,29 +149,29 @@ struct task_table {
 } // namespace
 
 TEST(Cells, ValuesFromText) {
-  const reloco::allocator_ref a = reloco::default_allocator();
-  result<reloco::any> n = value_from_text(any_of(5), " -42 ", a);
+  result<item_value> n = value_from_text(value_of(5), " -42 ");
   ASSERT_TRUE(n.has_value());
-  ASSERT_TRUE(n->downcast_ref<int>());
-  EXPECT_EQ(*n->downcast_ref<int>(), -42);
-  EXPECT_EQ(value_from_text(any_of(5), "4x", a).error(), error::invalid_argument);
-  EXPECT_EQ(value_from_text(any_of(5), "", a).error(), error::invalid_argument);
-  EXPECT_EQ(value_from_text(any_of(5), "3000000000", a).error(), error::out_of_range);
-  EXPECT_EQ(value_from_text(any_of(5U), "-1", a).error(), error::out_of_range);
-  EXPECT_EQ(value_from_text(any_of(std::int64_t{0}), "99999999999999999999", a).error(), error::out_of_range);
-  result<reloco::any> least = value_from_text(any_of(std::int64_t{0}), "-9223372036854775808", a);
+  ASSERT_TRUE(n->integer());
+  EXPECT_EQ(*n->integer(), -42);
+  EXPECT_EQ(value_from_text(value_of(5), "4x").error(), error::invalid_argument);
+  EXPECT_EQ(value_from_text(value_of(5), "").error(), error::invalid_argument);
+  // A whole number held as std::int64_t, as Rust parses into an i64: the column that keeps an int range-checks it.
+  EXPECT_EQ(value_from_text(value_of(5), "3000000000").value().integer(), 3000000000);
+  EXPECT_EQ(value_from_text(value_of(5U), "-1").error(), error::out_of_range);
+  EXPECT_EQ(value_from_text(value_of(std::int64_t{0}), "99999999999999999999").error(), error::out_of_range);
+  result<item_value> least = value_from_text(value_of(std::int64_t{0}), "-9223372036854775808");
   ASSERT_TRUE(least.has_value());
-  EXPECT_EQ(value_as_integer(*least), INT64_MIN);
-  result<reloco::any> yes = value_from_text(any_of(false), "yes", a);
+  EXPECT_EQ(least->integer(), INT64_MIN);
+  result<item_value> yes = value_from_text(value_of(false), "yes");
   ASSERT_TRUE(yes.has_value());
-  EXPECT_TRUE(*yes->downcast_ref<bool>());
-  EXPECT_EQ(value_from_text(any_of(false), "maybe", a).error(), error::invalid_argument);
-  result<reloco::any> text = value_from_text(reloco::any{}, "free", a);
+  EXPECT_TRUE(*yes->boolean());
+  EXPECT_EQ(value_from_text(value_of(false), "maybe").error(), error::invalid_argument);
+  result<item_value> text = value_from_text(item_value{}, "free");
   ASSERT_TRUE(text.has_value());
-  EXPECT_EQ(*text->downcast_ref<string_view>(), "free");
-  EXPECT_EQ(value_as_integer(any_of(7U)), 7);
-  EXPECT_EQ(value_as_integer(any_of(UINT64_MAX)), reloco::nullopt);
-  EXPECT_EQ(value_as_integer(any_of(string_view("7"))), reloco::nullopt);
+  EXPECT_EQ(*text->text(), "free");
+  EXPECT_EQ(value_of(7U).integer(), 7);
+  EXPECT_EQ(value_of(UINT64_MAX).integer(), reloco::nullopt);
+  EXPECT_EQ(value_of(string_view("7")).integer(), reloco::nullopt);
 }
 
 TEST(Cells, PaintersDrawChecksBarsAndStyledText) {

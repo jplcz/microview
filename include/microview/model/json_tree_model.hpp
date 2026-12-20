@@ -32,6 +32,7 @@
 
 #include <reloco/json.hpp>
 #include <reloco/lifetime.hpp>
+#include <reloco/optional.hpp>
 #include <reloco/vector.hpp>
 
 #include <cstddef>
@@ -63,7 +64,8 @@ public:
   void clear() noexcept;
 
   /** @brief The value row @p at names (column ignored); none for an invalid index. */
-  [[nodiscard]] reloco::value_ptr<const reloco::json> value(const model_index &at) const noexcept;
+  RELOCO_LT_RETURN(document)
+  [[nodiscard]] reloco::optional<const reloco::json &> value(const model_index &at) const noexcept;
 
   [[nodiscard]] model_index index(std::size_t row, std::size_t column,
                                   const model_index &parent) const noexcept RELOCO_LIFETIMEBOUND override;
@@ -71,9 +73,9 @@ public:
   [[nodiscard]] std::size_t row_count(const model_index &parent) const noexcept override;
   [[nodiscard]] std::size_t column_count(const model_index &parent) const noexcept override;
   [[nodiscard]] bool has_children(const model_index &parent) const noexcept override;
-  [[nodiscard]] result<reloco::any> data(const model_index &at, item_role role) const noexcept override;
-  [[nodiscard]] result<reloco::any> header_data(std::size_t section, orientation o,
-                                                item_role role) const noexcept override;
+  [[nodiscard]] result<item_value> data(const model_index &at, item_role role) const noexcept override;
+  [[nodiscard]] result<item_value> header_data(std::size_t section, orientation o,
+                                               item_role role) const noexcept override;
   [[nodiscard]] item_key key(const model_index &at) const noexcept override;
   [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept RELOCO_LIFETIMEBOUND override;
 
@@ -83,8 +85,8 @@ private:
   // One value of the document. Entry 0 is the document itself, which shows as no row; an entry's rows are the
   // `count` entries from `first`, so the table is the document breadth first.
   struct RELOCO_POINTER entry {
-    reloco::value_ptr<const reloco::json> value;
-    string_view name; // the member's key; empty for an element
+    reloco::optional<const reloco::json &> node; // set for every entry
+    string_view name;                            // the member's key; empty for an element
     std::size_t parent = none;
     std::size_t row = 0;
     std::size_t first = 0;
@@ -96,7 +98,7 @@ private:
   // The entry @p at names; `none` when it names none of this model's rows.
   [[nodiscard]] std::size_t entry_of(const model_index &at) const noexcept;
 
-  reloco::vector<entry> entries_;
+  reloco::vector<entry> entries_ RELOCO_LT(document);
 };
 
 } // namespace microview

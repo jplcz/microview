@@ -11,6 +11,7 @@
 #include <reloco/arena_allocator.hpp>
 #include <reloco/array.hpp>
 #include <reloco/fmt.hpp>
+#include <reloco/int_ops.hpp>
 #include <reloco/string.hpp>
 
 #include <cstdint>
@@ -41,10 +42,13 @@ std::string text_of(const item_model &m, const model_index &i, item_role role = 
 }
 
 // @p v in an any (asserting that it could be made).
-template <typename T> reloco::any any_of(T &&v) {
-  result<reloco::any> r = reloco::any::try_create(std::forward<T>(v));
-  EXPECT_TRUE(r.has_value());
-  return r ? std::move(*r) : reloco::any{};
+template <typename T> item_value value_of(T &&v) {
+  if constexpr (std::is_constructible_v<item_value, T &&>) {
+    return item_value(std::forward<T>(v));
+  } else {
+    result<reloco::any> r = reloco::any::try_create(std::forward<T>(v));
+    return r ? item_value(std::move(*r)) : item_value{};
+  }
 }
 
 reloco::string owned(string_view text) {
@@ -53,7 +57,7 @@ reloco::string owned(string_view text) {
   return r ? std::move(*r) : reloco::string{};
 }
 
-std::string value_text(const reloco::any &v) {
+std::string value_text(const item_value &v) {
   collected c;
   return write_value(v, c.as_sink()) ? c.text : "<none>";
 }
@@ -156,9 +160,9 @@ struct small_tree final : item_model {
     return n;
   }
   std::size_t column_count(const model_index & /*parent*/) const noexcept override { return 1; }
-  result<reloco::any> data(const model_index &i, item_role role) const noexcept override {
+  result<item_value> data(const model_index &i, item_role role) const noexcept override {
     if (role != item_role::display || !i.valid()) {
-      return reloco::any{};
+      return item_value{};
     }
     return make_value(static_cast<int>(node_of(i)));
   }
@@ -167,9 +171,9 @@ struct small_tree final : item_model {
 struct grid final : table_model {
   std::size_t rows() const noexcept override { return 3; }
   std::size_t columns() const noexcept override { return 2; }
-  result<reloco::any> data(const model_index &i, item_role role) const noexcept override {
+  result<item_value> data(const model_index &i, item_role role) const noexcept override {
     if (role != item_role::display) {
-      return reloco::any{};
+      return item_value{};
     }
     return make_value(static_cast<int>(i.row() * 10 + i.column()));
   }
@@ -182,19 +186,19 @@ struct opaque {
 } // namespace
 
 TEST(Model, ValuesAreWrittenAsText) {
-  EXPECT_EQ(value_text(reloco::any{}), "<none>");
-  EXPECT_EQ(value_text(any_of(string_view("abc"))), "abc");
-  EXPECT_EQ(value_text(any_of(owned("owned"))), "owned");
-  EXPECT_EQ(value_text(any_of(true)), "true");
-  EXPECT_EQ(value_text(any_of(-42)), "-42");
-  EXPECT_EQ(value_text(any_of(std::uint64_t{7})), "7");
+  EXPECT_EQ(value_text(item_value{}), "<none>");
+  EXPECT_EQ(value_text(value_of(string_view("abc"))), "abc");
+  EXPECT_EQ(value_text(value_of(owned("owned"))), "owned");
+  EXPECT_EQ(value_text(value_of(true)), "true");
+  EXPECT_EQ(value_text(value_of(-42)), "-42");
+  EXPECT_EQ(value_text(value_of(std::uint64_t{7})), "7");
 #ifdef RELOCO_ENABLE_FLOAT
-  EXPECT_EQ(value_text(any_of(1.5)), "1.5");
+  EXPECT_EQ(value_text(value_of(1.5)), "1.5");
 #else
-  EXPECT_EQ(value_text(any_of(1.5)), "<none>"); // floating point is opt-in (RELOCO_ENABLE_FLOAT)
+  EXPECT_EQ(value_text(value_of(1.5)), "<none>"); // floating point is opt-in (RELOCO_ENABLE_FLOAT)
 #endif
-  EXPECT_EQ(value_text(any_of(U'ł')), "ł");
-  EXPECT_EQ(value_text(any_of(opaque{})), "<none>");
+  EXPECT_EQ(value_text(value_of(U'ł')), "ł");
+  EXPECT_EQ(value_text(value_of(opaque{})), "<none>");
 }
 
 TEST(Model, ATableHasCellsOnlyAtTheTopLevel) {
@@ -215,11 +219,11 @@ TEST(Model, ATableHasCellsOnlyAtTheTopLevel) {
   EXPECT_TRUE(g.flags(cell).contains(item_flag::enabled | item_flag::selectable));
   EXPECT_TRUE(g.flags({}).is_empty());
   collected header;
-  const result<reloco::any> title = g.header_data(0, orientation::horizontal, item_role::display);
+  const result<item_value> title = g.header_data(0, orientation::horizontal, item_role::display);
   ASSERT_TRUE(title.has_value());
   ASSERT_TRUE(write_value(*title, header.as_sink()));
   EXPECT_EQ(header.text, "1"); // counted from 1 by default
-  EXPECT_FALSE(g.set_data(cell, reloco::any{}, item_role::edit).has_value());
+  EXPECT_FALSE(g.set_data(cell, item_value{}, item_role::edit).has_value());
 }
 
 TEST(Model, AStringListHoldsAndEditsItsRows) {
@@ -237,12 +241,12 @@ TEST(Model, AStringListHoldsAndEditsItsRows) {
   EXPECT_EQ(list.text(4), "kiwi");
   EXPECT_EQ(list.text(9), "");
   EXPECT_EQ(list.insert(9, "x").error(), error::out_of_bounds);
-  ASSERT_TRUE(list.set_data(list.index(0, 0, {}), any_of(string_view("apricot")), item_role::edit));
+  ASSERT_TRUE(list.set_data(list.index(0, 0, {}), value_of(string_view("apricot")), item_role::edit));
   EXPECT_EQ(list.text(0), "apricot");
-  ASSERT_TRUE(list.set_data(list.index(0, 0, {}), any_of(owned("avocado")), item_role::edit));
+  ASSERT_TRUE(list.set_data(list.index(0, 0, {}), value_of(owned("avocado")), item_role::edit));
   EXPECT_EQ(list.text(0), "avocado");
-  EXPECT_EQ(list.set_data(list.index(0, 0, {}), any_of(5), item_role::edit).error(), error::invalid_argument);
-  EXPECT_EQ(list.set_data(list.index(0, 0, {}), reloco::any{}, item_role::tooltip).error(),
+  EXPECT_EQ(list.set_data(list.index(0, 0, {}), value_of(5), item_role::edit).error(), error::invalid_argument);
+  EXPECT_EQ(list.set_data(list.index(0, 0, {}), item_value{}, item_role::tooltip).error(),
             error::unsupported_operation);
   list.remove(1, 2); // fig, pear
   EXPECT_EQ(list.rows(), 3U);
@@ -378,9 +382,9 @@ TEST(Model, TheModelAllocatesFromItsAllocator) {
     struct big {
       reloco::array<char, 128> bytes{};
     };
-    const result<reloco::any> small = list.make_value(1);
+    const result<item_value> small = list.make_value(1);
     EXPECT_EQ(values.context()->bytes_reserved(), 0U);
-    const result<reloco::any> large = list.make_value(big{});
+    const result<item_value> large = list.make_value(big{});
     ASSERT_TRUE(small && large);
     EXPECT_GT(values.context()->bytes_reserved(), 0U);
   }
@@ -397,19 +401,23 @@ struct planet {
 const reloco::array<vector_column<planet>, 2> planet_columns{{
     {"Name",
      [](const planet &p, item_role role, const item_model &m) noexcept {
-       return role == item_role::display ? m.make_value(p.name) : result<reloco::any>(reloco::any{});
+       return role == item_role::display ? m.make_value(p.name) : result<item_value>(item_value{});
      }},
     {"Moons",
      [](const planet &p, item_role role, const item_model &m) noexcept {
        return role == item_role::display || role == item_role::edit ? m.make_value(p.moons)
-                                                                    : result<reloco::any>(reloco::any{});
+                                                                    : result<item_value>(item_value{});
      },
-     [](planet &p, const reloco::any &value, item_role /*role*/) noexcept -> result<void> {
-       const reloco::optional<const int &> n = value.downcast_ref<int>();
+     [](planet &p, const item_value &value, item_role /*role*/) noexcept -> result<void> {
+       const reloco::optional<std::int64_t> n = value.integer();
        if (!n) {
          return reloco::unexpected(error::invalid_argument);
        }
-       p.moons = *n;
+       const result<int> moons = reloco::checked_cast<int>(*n);
+       if (!moons) {
+         return reloco::unexpected(error::out_of_range);
+       }
+       p.moons = *moons;
        return {};
      }},
 }};
@@ -428,18 +436,18 @@ TEST(Model, AVectorTableReadsAndWritesItsRowsThroughItsColumns) {
   EXPECT_EQ(text_of(planets, planets.index(1, 0, {})), "Earth");
   EXPECT_EQ(text_of(planets, planets.index(2, 1, {})), "2");
   collected title;
-  const result<reloco::any> h = planets.header_data(1, orientation::horizontal, item_role::display);
+  const result<item_value> h = planets.header_data(1, orientation::horizontal, item_role::display);
   ASSERT_TRUE(h.has_value());
   ASSERT_TRUE(write_value(*h, title.as_sink()));
   EXPECT_EQ(title.text, "Moons");
   EXPECT_FALSE(planets.flags(planets.index(0, 0, {})).contains(item_flag::editable));
   EXPECT_TRUE(planets.flags(planets.index(0, 1, {})).contains(item_flag::editable));
   r.log.clear();
-  ASSERT_TRUE(planets.set_data(planets.index(1, 1, {}), any_of(5), item_role::edit));
+  ASSERT_TRUE(planets.set_data(planets.index(1, 1, {}), value_of(5), item_role::edit));
   EXPECT_EQ(planets.row(1).moons, 5);
-  EXPECT_EQ(planets.set_data(planets.index(1, 1, {}), any_of(string_view("x")), item_role::edit).error(),
+  EXPECT_EQ(planets.set_data(planets.index(1, 1, {}), value_of(string_view("x")), item_role::edit).error(),
             error::invalid_argument);
-  EXPECT_EQ(planets.set_data(planets.index(1, 0, {}), any_of(string_view("x")), item_role::edit).error(),
+  EXPECT_EQ(planets.set_data(planets.index(1, 0, {}), value_of(string_view("x")), item_role::edit).error(),
             error::unsupported_operation);
   ASSERT_TRUE(planets.update(2, [](planet &p) noexcept { p.name = "Ares"; }));
   EXPECT_EQ(r.log, "changed 1:1 1:1;changed 2:0 2:1;");

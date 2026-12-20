@@ -64,17 +64,17 @@ MICROVIEW_INLINE bool item_model::has_children(const model_index &parent) const 
   return row_count(parent) > 0;
 }
 
-MICROVIEW_INLINE result<void> item_model::set_data(const model_index & /*index*/, reloco::any /*value*/,
+MICROVIEW_INLINE result<void> item_model::set_data(const model_index & /*index*/, item_value /*value*/,
                                                    item_role /*role*/) noexcept {
   return reloco::unexpected(error::unsupported_operation);
 }
 
-MICROVIEW_INLINE result<reloco::any> item_model::header_data(std::size_t section, orientation /*o*/,
-                                                             item_role role) const noexcept {
+MICROVIEW_INLINE result<item_value> item_model::header_data(std::size_t section, orientation /*o*/,
+                                                            item_role role) const noexcept {
   if (role != item_role::display) {
-    return reloco::any{};
+    return item_value{};
   }
-  return make_value(std::uint64_t{section} + 1U);
+  return item_value(std::uint64_t{section} + 1U);
 }
 
 MICROVIEW_INLINE item_flags item_model::flags(const model_index &index) const noexcept {
@@ -88,19 +88,13 @@ MICROVIEW_INLINE item_key item_model::key(const model_index &index) const noexce
   if (!index.valid()) {
     return {};
   }
-  if (const result<reloco::any> held = data(index, item_role::key); held) {
-    std::uint64_t named = 0;
-    bool found = false;
-    if (const reloco::optional<const std::uint64_t &> u = held->downcast_ref<std::uint64_t>()) {
-      named = *u;
-      found = true;
-    } else if (const reloco::optional<const std::int64_t &> s = held->downcast_ref<std::int64_t>()) {
-      // the bits are kept as they are; a key is a name, not a number.
-      named = static_cast<std::uint64_t>(*s);
-      found = true;
+  if (const result<item_value> held = data(index, item_role::key); held) {
+    if (held->is_unsigned()) {
+      return item_key{held->unsigned_integer().value()};
     }
-    if (found) {
-      return item_key{named};
+    if (held->is_signed()) {
+      // the bits are kept as they are; a key is a name, not a number.
+      return item_key{static_cast<std::uint64_t>(held->integer().value())};
     }
   }
   if (index.internal_id() != 0) {
@@ -155,7 +149,7 @@ MICROVIEW_INLINE void item_model::rows_shown(std::size_t /*first*/, std::size_t 
 
 MICROVIEW_INLINE bool item_model::write_text(const model_index &index, const reloco::sink &out,
                                              item_role role) const noexcept {
-  const result<reloco::any> value = data(index, role);
+  const result<item_value> value = data(index, role);
   return value && write_value(*value, out);
 }
 
@@ -256,48 +250,35 @@ MICROVIEW_INLINE void item_model::emit_header_changed(orientation o, std::size_t
 
 // ---- write_value ------------------------------------------------------------------------------------------------
 
-namespace detail::model_text {
-
-// Writes @p value with microfmt when @p held holds a T.
-template <typename T> [[nodiscard]] bool write_as(const reloco::any &held, const reloco::sink &out) noexcept {
-  if (const reloco::optional<const T &> v = held.downcast_ref<T>()) {
-    microfmt::format_to(out, "{}", *v);
+MICROVIEW_INLINE bool write_value(const item_value &value, const reloco::sink &out) noexcept {
+  if (const reloco::optional<string_view> t = value.text()) {
+    out.write(*t);
     return true;
   }
-  return false;
-}
-
-} // namespace detail::model_text
-
-MICROVIEW_INLINE bool write_value(const reloco::any &value, const reloco::sink &out) noexcept {
-  using detail::model_text::write_as;
-  if (!value.has_value()) {
-    return false;
-  }
-  if (const reloco::optional<const string_view &> s = value.downcast_ref<string_view>()) {
-    out.write(*s);
-    return true;
-  }
-  if (const reloco::optional<const reloco::string &> s = value.downcast_ref<reloco::string>()) {
-    out.write(s->view());
-    return true;
-  }
-  if (const reloco::optional<const bool &> b = value.downcast_ref<bool>()) {
+  if (const reloco::optional<bool> b = value.boolean()) {
     out.write(*b ? string_view("true") : string_view("false"));
     return true;
   }
-  if (const reloco::optional<const char32_t &> c = value.downcast_ref<char32_t>()) {
+  if (const reloco::optional<char32_t> c = value.character()) {
     const reloco::utf8_encoded enc = reloco::encode_utf8(*c);
     out.write(enc.view());
     return true;
   }
-  return write_as<int>(value, out) || write_as<unsigned>(value, out) || write_as<long>(value, out) ||
-         write_as<unsigned long>(value, out) || write_as<long long>(value, out) ||
-         write_as<unsigned long long>(value, out) || write_as<short>(value, out) || write_as<unsigned short>(value, out)
+  if (value.is_signed()) {
+    microfmt::format_to(out, "{}", value.integer().value());
+    return true;
+  }
+  if (value.is_unsigned()) {
+    microfmt::format_to(out, "{}", value.unsigned_integer().value());
+    return true;
+  }
 #ifdef RELOCO_ENABLE_FLOAT
-         || write_as<double>(value, out) || write_as<float>(value, out)
+  if (const reloco::optional<double> d = value.real()) {
+    microfmt::format_to(out, "{}", *d);
+    return true;
+  }
 #endif
-      ;
+  return false;
 }
 
 // ---- compare_values ---------------------------------------------------------------------------------------------
@@ -306,7 +287,7 @@ namespace detail::model_values {
 
 enum class kind : std::uint8_t { none, boolean, number, text, other };
 
-// An integer as a sign and a magnitude (so every integer type compares by value), or with RELOCO_ENABLE_FLOAT a
+// A whole number as a sign and a magnitude (so signed and unsigned compare by value), or with RELOCO_ENABLE_FLOAT a
 // floating-point value.
 struct number {
   bool negative = false;
@@ -325,65 +306,44 @@ struct RELOCO_POINTER classified {
   string_view text{};
 };
 
-template <typename T> [[nodiscard]] bool take_integer(const reloco::any &v, number &n) noexcept {
-  const reloco::optional<const T &> p = v.downcast_ref<T>();
-  if (!p) {
-    return false;
-  }
-  if constexpr (std::is_signed_v<T>) {
-    const long long x = *p;
-    n.negative = x < 0;
-    // |x| of a negative x, written so it cannot overflow.
-    n.magnitude = x < 0 ? static_cast<std::uint64_t>(-(x + 1)) + 1U : static_cast<std::uint64_t>(x);
-  } else {
-    n.magnitude = std::uint64_t{*p};
-  }
-  return true;
-}
-
-[[nodiscard]] inline classified classify(const reloco::any &v) noexcept {
+[[nodiscard]] inline classified classify(const item_value &v RELOCO_LIFETIMEBOUND) noexcept {
   classified c;
-  if (!v.has_value()) {
+  if (v.is_none()) {
     return c;
   }
-  if (const reloco::optional<const bool &> b = v.downcast_ref<bool>()) {
+  if (const reloco::optional<bool> b = v.boolean()) {
     c.what = kind::boolean;
     c.flag = *b;
     return c;
   }
-  if (const reloco::optional<const string_view &> s = v.downcast_ref<string_view>()) {
+  if (const reloco::optional<string_view> t = v.text()) {
     c.what = kind::text;
-    c.text = *s;
+    c.text = *t;
     return c;
   }
-  if (const reloco::optional<const reloco::string &> s = v.downcast_ref<reloco::string>()) {
-    c.what = kind::text;
-    c.text = s->view();
-    return c;
-  }
-  if (const reloco::optional<const char32_t &> ch = v.downcast_ref<char32_t>()) {
+  if (const reloco::optional<char32_t> ch = v.character()) {
     c.what = kind::number;
     c.num.magnitude = std::uint64_t{*ch};
     return c;
   }
-  if (take_integer<int>(v, c.num) || take_integer<unsigned>(v, c.num) || take_integer<long>(v, c.num) ||
-      take_integer<unsigned long>(v, c.num) || take_integer<long long>(v, c.num) ||
-      take_integer<unsigned long long>(v, c.num) || take_integer<short>(v, c.num) ||
-      take_integer<unsigned short>(v, c.num)) {
+  if (v.is_unsigned()) {
     c.what = kind::number;
+    c.num.magnitude = v.unsigned_integer().value();
+    return c;
+  }
+  if (v.is_signed()) {
+    const std::int64_t x = v.integer().value();
+    c.what = kind::number;
+    c.num.negative = x < 0;
+    // |x| of a negative x, written so it cannot overflow.
+    c.num.magnitude = x < 0 ? static_cast<std::uint64_t>(-(x + 1)) + 1U : static_cast<std::uint64_t>(x);
     return c;
   }
 #ifdef RELOCO_ENABLE_FLOAT
-  if (const reloco::optional<const double &> d = v.downcast_ref<double>()) {
+  if (const reloco::optional<double> d = v.real()) {
     c.what = kind::number;
     c.num.floating = true;
     c.num.real = *d;
-    return c;
-  }
-  if (const reloco::optional<const float &> f = v.downcast_ref<float>()) {
-    c.what = kind::number;
-    c.num.floating = true;
-    c.num.real = static_cast<double>(*f);
     return c;
   }
 #endif
@@ -434,7 +394,7 @@ template <typename T> [[nodiscard]] constexpr reloco::ordering order(const T &a,
 
 } // namespace detail::model_values
 
-MICROVIEW_INLINE reloco::ordering compare_values(const reloco::any &a, const reloco::any &b) noexcept {
+MICROVIEW_INLINE reloco::ordering compare_values(const item_value &a, const item_value &b) noexcept {
   using namespace detail::model_values;
   const classified x = classify(a);
   const classified y = classify(b);
@@ -454,27 +414,6 @@ MICROVIEW_INLINE reloco::ordering compare_values(const reloco::any &a, const rel
 }
 
 // ---- values from text -------------------------------------------------------------------------------------------
-
-MICROVIEW_INLINE reloco::optional<std::int64_t> value_as_integer(const reloco::any &value) noexcept {
-  const detail::model_values::classified c = detail::model_values::classify(value);
-#ifdef RELOCO_ENABLE_FLOAT
-  if (c.num.floating) {
-    return reloco::nullopt;
-  }
-#endif
-  if (c.what != detail::model_values::kind::number) {
-    return reloco::nullopt;
-  }
-  if (c.num.magnitude == 0) {
-    return reloco::optional<std::int64_t>(0);
-  }
-  // Negative: -(magnitude - 1) - 1, so the most negative one does not overflow on the way.
-  const result<std::int64_t> m = reloco::checked_cast<std::int64_t>(c.num.magnitude - (c.num.negative ? 1U : 0U));
-  if (!m) {
-    return reloco::nullopt;
-  }
-  return reloco::optional<std::int64_t>(c.num.negative ? -*m - 1 : *m);
-}
 
 namespace detail::model_values {
 
@@ -514,88 +453,47 @@ namespace detail::model_values {
   return n;
 }
 
-// @p text as a T.
-template <typename T>
-[[nodiscard]] result<reloco::any> integer_as(string_view text,
-                                             reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept {
-  const result<number> n = parse_integer(text);
-  if (!n) {
-    return reloco::unexpected(n.error());
-  }
-  constexpr auto most = static_cast<std::uint64_t>(std::numeric_limits<T>::max());
-  if constexpr (std::is_signed_v<T>) {
+} // namespace detail::model_values
+
+MICROVIEW_INLINE result<item_value> value_from_text(const item_value &like, string_view text) noexcept {
+  using namespace detail::model_values;
+  if (like.is_signed() || like.is_unsigned()) {
+    const result<number> n = parse_integer(text);
+    if (!n) {
+      return reloco::unexpected(n.error());
+    }
+    if (like.is_unsigned()) {
+      if (n->negative) {
+        return reloco::unexpected(error::out_of_range);
+      }
+      return item_value(n->magnitude);
+    }
+    constexpr auto most = static_cast<std::uint64_t>(INT64_MAX);
     if (n->negative ? n->magnitude > most + 1U : n->magnitude > most) {
       return reloco::unexpected(error::out_of_range);
     }
-    // Negative: -(magnitude - 1) - 1, so the most negative T does not overflow on the way.
-    return reloco::any::try_allocate(alloc, n->negative ? static_cast<T>(-static_cast<T>(n->magnitude - 1U) - 1)
-                                                        : static_cast<T>(n->magnitude));
-  } else {
-    if (n->negative || n->magnitude > most) {
-      return reloco::unexpected(error::out_of_range);
-    }
-    return reloco::any::try_allocate(alloc, static_cast<T>(n->magnitude));
+    // Negative: -(magnitude - 1) - 1, so the most negative one does not overflow on the way.
+    return item_value(n->negative ? -static_cast<std::int64_t>(n->magnitude - 1U) - 1
+                                  : static_cast<std::int64_t>(n->magnitude));
   }
-}
-
-} // namespace detail::model_values
-
-MICROVIEW_INLINE result<reloco::any> value_from_text(const reloco::any &like, string_view text,
-                                                     reloco::allocator_ref alloc) noexcept {
-  using namespace detail::model_values;
-  if (like.downcast_ref<int>().has_value()) {
-    return integer_as<int>(text, alloc);
-  }
-  if (like.downcast_ref<unsigned>().has_value()) {
-    return integer_as<unsigned>(text, alloc);
-  }
-  if (like.downcast_ref<long>().has_value()) {
-    return integer_as<long>(text, alloc);
-  }
-  if (like.downcast_ref<unsigned long>().has_value()) {
-    return integer_as<unsigned long>(text, alloc);
-  }
-  if (like.downcast_ref<long long>().has_value()) {
-    return integer_as<long long>(text, alloc);
-  }
-  if (like.downcast_ref<unsigned long long>().has_value()) {
-    return integer_as<unsigned long long>(text, alloc);
-  }
-  if (like.downcast_ref<short>().has_value()) {
-    return integer_as<short>(text, alloc);
-  }
-  if (like.downcast_ref<unsigned short>().has_value()) {
-    return integer_as<unsigned short>(text, alloc);
-  }
-  if (like.downcast_ref<bool>().has_value()) {
+  if (like.boolean()) {
     const string_view t = trimmed(text);
     const bool yes = t == "true" || t == "1" || t == "yes";
     if (!yes && t != "false" && t != "0" && t != "no") {
       return reloco::unexpected(error::invalid_argument);
     }
-    return reloco::any::try_allocate(alloc, yes);
+    return item_value(yes);
   }
-  if (like.downcast_ref<reloco::string>().has_value()) {
-    result<reloco::string> s = reloco::string::try_allocate(alloc, text);
-    if (!s) {
-      return reloco::unexpected(s.error());
-    }
-    return reloco::any::try_allocate(alloc, std::move(*s));
-  }
-  return reloco::any::try_allocate(alloc, text);
+  return item_value(text);
 }
 
 MICROVIEW_INLINE result<void> toggle_checked(item_model &model, const model_index &index) noexcept {
   if (!model.flags(index).contains(item_flag::checkable)) {
     return reloco::unexpected(error::unsupported_operation);
   }
-  const result<reloco::any> now = model.data(index, item_role::checked);
-  const reloco::optional<const bool &> on = now ? now->downcast_ref<bool>() : reloco::nullopt;
-  result<reloco::any> flipped = model.make_value(!(on && *on));
-  if (!flipped) {
-    return reloco::unexpected(flipped.error());
-  }
-  return model.set_data(index, std::move(*flipped), item_role::checked);
+  const result<item_value> now = model.data(index, item_role::checked);
+  const bool on = now && now->boolean().value_or(false);
+  return model.set_data(index, item_value(!on), item_role::checked);
 }
 
 } // namespace microview

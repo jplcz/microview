@@ -38,8 +38,8 @@ void script(application &app, memory_backend &screen, const char *lines) {
 }
 
 std::string text_of(const item_model &m, const model_index &i) {
-  const result<reloco::any> v = m.data(i, item_role::display);
-  const reloco::optional<const string_view &> s = v ? v->downcast_ref<string_view>() : reloco::nullopt;
+  const result<item_value> v = m.data(i, item_role::display);
+  const reloco::optional<string_view> s = v ? v->text() : reloco::nullopt;
   return s ? std::string(s->data(), s->size()) : std::string("?");
 }
 
@@ -88,9 +88,9 @@ struct paged final : table_model {
   }
   std::size_t rows() const noexcept override { return loaded; }
   std::size_t columns() const noexcept override { return 1; }
-  result<reloco::any> data(const model_index &i, item_role role) const noexcept override {
+  result<item_value> data(const model_index &i, item_role role) const noexcept override {
     if (role != item_role::display || !i.valid() || i.row() >= loaded) {
-      return reloco::any{};
+      return item_value{};
     }
     return make_value(string_view(names[i.row()].data(), names[i.row()].size()));
   }
@@ -145,9 +145,9 @@ struct paged_tree final : item_model {
     return parent.internal_id() == 1 ? loaded : 0;
   }
   std::size_t column_count(const model_index & /*parent*/) const noexcept override { return 1; }
-  result<reloco::any> data(const model_index &i, item_role role) const noexcept override {
+  result<item_value> data(const model_index &i, item_role role) const noexcept override {
     if (role != item_role::display || !i.valid()) {
-      return reloco::any{};
+      return item_value{};
     }
     if (i.internal_id() == 1) {
       return make_value(string_view("log"));
@@ -287,8 +287,7 @@ TEST(Concat, ShowsModelsOneAfterAnother) {
     void model_reset() noexcept override { text += "reset;"; }
   } l;
   all.listen(l);
-  ASSERT_TRUE(
-      all.set_data(all.index(6, 0, {}), reloco::any::try_create(string_view("scissors")).value(), item_role::edit));
+  ASSERT_TRUE(all.set_data(all.index(6, 0, {}), item_value(string_view("scissors")), item_role::edit));
   EXPECT_EQ(b.text(1), "scissors");
   EXPECT_EQ(l.text, "changed 6..6;");
   // Rows coming in the first list move the second's along, and its keys with them.

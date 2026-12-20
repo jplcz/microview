@@ -172,8 +172,8 @@ public:
   string_view text() const && = delete;
   /** @brief Moves the text into @p into (to keep it without copying); the decoder starts empty again. */
   void move_text_to(reloco::vector<char> &into) noexcept {
-    into = std::move(text_);
-    text_ = reloco::vector<char>(into.get_allocator());
+    reloco::vector<char> fresh(text_.get_allocator());
+    into = std::exchange(text_, std::move(fresh));
   }
 
   /** @brief The most text a paste or a clipboard reply keeps; the rest is dropped. */

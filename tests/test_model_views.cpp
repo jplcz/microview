@@ -38,9 +38,9 @@ struct numbers final : table_model {
   bool reversed = false;
   std::size_t rows() const noexcept override { return 3; }
   std::size_t columns() const noexcept override { return 2; }
-  result<reloco::any> data(const model_index &i, item_role role) const noexcept override {
+  result<item_value> data(const model_index &i, item_role role) const noexcept override {
     if (role != item_role::display) {
-      return reloco::any{};
+      return item_value{};
     }
     const std::size_t r = reversed ? 2 - i.row() : i.row();
     return make_value(static_cast<int>(r * 10 + i.column()));

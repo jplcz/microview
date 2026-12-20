@@ -153,7 +153,7 @@ MICROVIEW_INLINE void tree_rows_proxy::rebuild() noexcept {
 
 MICROVIEW_INLINE model_index tree_rows_proxy::map_to_source(const model_index &proxy) const noexcept {
   const reloco::optional<item_model &> s = source();
-  if (!s || !proxy.valid() || proxy.model().get() != this || proxy.row() >= rows_.size()) {
+  if (!s || !proxy.valid() || proxy.model().as_ptr() != this || proxy.row() >= rows_.size()) {
     return {};
   }
   const model_index &node = rows_[proxy.row()].source;
@@ -162,7 +162,7 @@ MICROVIEW_INLINE model_index tree_rows_proxy::map_to_source(const model_index &p
 
 MICROVIEW_INLINE model_index tree_rows_proxy::map_from_source(const model_index &src) const noexcept {
   const reloco::optional<item_model &> s = source();
-  if (!s || !src.valid() || src.model().get() != s.as_ptr()) {
+  if (!s || !src.valid() || src.model().as_ptr() != s.as_ptr()) {
     return {};
   }
   const model_index first = src.column() == 0 ? src : s->index(src.row(), 0, s->parent(src));
