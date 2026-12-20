@@ -145,7 +145,7 @@ struct RELOCO_POINTER block {
   return e;
 }
 
-[[nodiscard]] inline block read_block(string_view t, std::size_t pos) noexcept {
+[[nodiscard]] inline block read_block(string_view t RELOCO_LIFETIMEBOUND, std::size_t pos) noexcept {
   block out;
   const std::size_t e = line_end(t, pos);
   if (is_blank(t, pos, e)) {
