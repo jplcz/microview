@@ -133,7 +133,8 @@ template <typename F> int lay_out(string_view text, int width, F &&f) noexcept {
 class RELOCO_POINTER MICROVIEW_API help_viewer : public view {
 public:
   MICROVIEW_OBJECT(help_viewer, view);
-  help_viewer(rect bounds, reloco::span<const help_topic> topics RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
+  help_viewer(rect bounds,
+              reloco::span<const help_topic> topics RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
       : view(bounds), topics_(topics) {
     set_focusable(true);
   }
@@ -226,7 +227,8 @@ private:
 class RELOCO_POINTER MICROVIEW_API help_system final : public help_provider {
 public:
   help_system(application &app RELOCO_LIFETIMEBOUND,
-              reloco::span<const help_topic> topics RELOCO_LIFETIME_CAPTURE_BY_THIS, extent size = {60, 18}) noexcept
+              reloco::span<const help_topic> topics RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS,
+              extent size = {60, 18}) noexcept
       : app_(app), window_({0, 0, size.width, size.height}, "Help"),
         viewer_({1, 1, size.width - 2, size.height - 2}, topics), topics_(topics) {
     viewer_.set_anchors(anchor::all);

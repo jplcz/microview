@@ -136,7 +136,7 @@ struct framebuffer_colors {
  * passes `attach_image` and `release_image` on; the image cells of a frame are then drawn from the picture, scaled
  * to the cells it covers, its alpha over the default background.
  */
-class RELOCO_POINTER MICROVIEW_API framebuffer_surface {
+class RELOCO_OWNER MICROVIEW_API framebuffer_surface {
 public:
   /** @brief The dirty rectangles kept; past this many, they merge. */
   static constexpr std::size_t max_dirty = 4;
@@ -145,7 +145,7 @@ public:
 
   explicit framebuffer_surface(const bitmap_font &font RELOCO_LIFETIMEBOUND,
                                pixel_format format = pixel_format::xrgb8888,
-                               reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+                               reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : font_(font), format_(format), bytes_(alloc), previous_(alloc) {}
 
   /** @brief Resizes to @p width x @p height pixels (whole cells only); everything is drawn again next time. */
@@ -159,7 +159,7 @@ public:
   /** @brief Bytes from one row of `bytes()` to the next. */
   [[nodiscard]] int pitch() const noexcept { return pixel_size_.width * bytes_per_pixel(format_); }
   // the caller's font, not the surface's.
-  [[nodiscard]] const bitmap_font &font() const noexcept { return font_; }
+  [[nodiscard]] const bitmap_font &font() const noexcept RELOCO_LIFETIMEBOUND { return font_; }
   void set_colors(const framebuffer_colors &c) noexcept { colors_ = c; }
 
   /** @brief Draws what changed in @p frame; returns false when nothing did. `dirty()` then says where. */

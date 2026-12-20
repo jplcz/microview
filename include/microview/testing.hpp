@@ -109,10 +109,10 @@ MICROVIEW_API bool record_event(const event &e, const reloco::sink &out) noexcep
  * @brief A backend that passes everything to another one and records the events it reads as a script.
  * Consecutive characters are joined into one `type` line.
  */
-class RELOCO_POINTER MICROVIEW_API recording_backend final : public backend {
+class RELOCO_OWNER MICROVIEW_API recording_backend final : public backend {
 public:
   explicit recording_backend(backend &inner RELOCO_LIFETIMEBOUND,
-                             reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+                             reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : inner_(inner), script_(alloc) {}
 
   /** @brief The script so far. */
@@ -132,7 +132,10 @@ public:
   void close() noexcept override { inner_.close(); }
   [[nodiscard]] extent size() const noexcept override { return inner_.size(); }
   [[nodiscard]] capabilities caps() const noexcept override { return inner_.caps(); }
-  [[nodiscard]] result<void> present(const screen_buffer &frame) noexcept override { return inner_.present(frame); }
+  [[nodiscard]] result<void> present(const screen_buffer &frame,
+                                     reloco::optional<const link_table &> links) noexcept override {
+    return inner_.present(frame, links);
+  }
   void show_cursor(point p) noexcept override { inner_.show_cursor(p); }
   void hide_cursor() noexcept override { inner_.hide_cursor(); }
   [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) noexcept override;

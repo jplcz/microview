@@ -58,8 +58,7 @@ TEST(LinkTable, CanvasDrawsLinkedCells) {
   const canvas plain(frame);
   (void)plain.linked("https://x.example").text({0, 0}, "ab", {}); // no table: no link
   EXPECT_EQ(frame.at({0, 0}).link, 0);
-  frame.set_links(t);
-  const canvas c(frame);
+  const canvas c = canvas(frame).with_links(t);
   (void)c.linked("https://x.example").text({0, 0}, "ab", {});
   (void)c.text({2, 0}, "c", {});
   (void)c.linked("https://x.example").put({3, 0}, U'中', {});
@@ -91,22 +90,21 @@ TEST(LinkTable, TheApplicationForgetsLinksNoLongerShown) {
   app.desktop().insert(label);
   ASSERT_TRUE(app.start());
   ASSERT_TRUE(app.pump());
-  const reloco::optional<link_table &> links = screen.frame().links();
-  ASSERT_TRUE(links);
+  const link_table &links = app.links();
   const point at = app.desktop().bounds().origin(); // the label is at the desktop's corner
   const std::uint16_t first = screen.frame().at(at).link;
   ASSERT_NE(first, 0);
-  EXPECT_EQ(links->at(first), "https://example.org");
+  EXPECT_EQ(links.at(first), "https://example.org");
 
   label.url = "https://example.com";
   label.invalidate();
   ASSERT_TRUE(app.pump());
   const std::uint16_t second = screen.frame().at(at).link;
-  EXPECT_EQ(links->at(second), "https://example.com");
-  EXPECT_EQ(links->at(first), ""); // no cell shows it now
+  EXPECT_EQ(links.at(second), "https://example.com");
+  EXPECT_EQ(links.at(first), ""); // no cell shows it now
 
   app.desktop().remove(label);
   ASSERT_TRUE(app.pump());
-  EXPECT_TRUE(links->empty());
+  EXPECT_TRUE(links.empty());
   app.stop();
 }

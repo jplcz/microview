@@ -80,17 +80,18 @@ struct RELOCO_POINTER table_column {
   text_align align{text_align::left};
   int min_width{3};
   bool sortable{true};
-  reloco::value_ptr<cell_painter> painter{}; ///< It must outlive the table.
+  reloco::optional<cell_painter &> painter{}; ///< It must outlive the table.
 };
 
-class RELOCO_POINTER MICROVIEW_API table_view : public view, public scroll_client, private model_client {
+class MICROVIEW_API table_view : public view, public scroll_client, private model_client {
 public:
   MICROVIEW_OBJECT(table_view, view);
   void describe(description &d) noexcept override;
   using cell_fn = function<void(std::size_t, std::size_t, const reloco::sink &)>;
   using sort_fn = function<void(std::size_t, bool)>;
 
-  table_view(rect bounds, reloco::span<table_column> columns RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
+  table_view(rect bounds,
+             reloco::span<table_column> columns RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
       : view(bounds), columns_(columns) {
     set_focusable(true);
   }
@@ -135,13 +136,13 @@ public:
    * table, or be cleared with `clear_selection`); see the file comment.
    */
   void set_selection(key_selection &selection RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    selection_ = &selection;
+    selection_ = selection;
     anchor_ = row_;
     invalidate();
   }
   /** @brief Turns multiple selection off. */
   void clear_selection() noexcept {
-    selection_ = nullptr;
+    selection_.reset();
     invalidate();
   }
   [[nodiscard]] bool multiple_selection() const noexcept { return selection_ && link_.model(); }
@@ -190,7 +191,9 @@ public:
       bar_ = nullptr;
       old->clear_client();
     }
-    RELOCO_UNSAFE("clients and bars cannot move, and a client and its bar unlink each other when either is destroyed") { bar_ = &bar; }
+    RELOCO_UNSAFE("clients and bars cannot move, and a client and its bar unlink each other when either is destroyed") {
+      bar_ = &bar;
+    }
     bar.set_client(*this);
     sync_bar();
   }
@@ -249,7 +252,7 @@ private:
   item_key edit_key_{};        // the row being edited
   std::size_t edit_column_{0}; // and its column
   result<void> last_edit_{};
-  reloco::value_ptr<key_selection> selection_{};
+  reloco::optional<key_selection &> selection_{};
   std::size_t anchor_{0}; // where a Shift selection started
 };
 

@@ -48,7 +48,7 @@ struct RELOCO_POINTER tree_node {
   bool open{false};      ///< Whether its children show.
 };
 
-class RELOCO_POINTER MICROVIEW_API tree_view : public list_box {
+class RELOCO_OWNER MICROVIEW_API tree_view : public list_box {
 public:
   MICROVIEW_OBJECT(tree_view, list_box);
   void describe(description &d) noexcept override;
@@ -74,7 +74,7 @@ public:
   }
 
   /** @brief Shows tree model @p tree (column 0), instead of the nodes; @p tree must outlive the view or be cleared. */
-  void set_model(item_model &tree RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  void set_model(item_model &tree) noexcept;
 
   /** @brief Shows the nodes again. */
   void clear_model() noexcept;

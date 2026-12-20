@@ -19,8 +19,8 @@ MICROVIEW_INLINE live_document::live_document(group &place, const view_load_opti
     : place_(place), options_(options), sets_{{view_set(alloc), view_set(alloc)}} {}
 
 MICROVIEW_INLINE live_document::~live_document() {
-  if (root_) {
-    place_.remove(*root_); // before the set that owns it goes
+  if (const reloco::optional<view &> shown = root()) {
+    place_.remove(*shown); // before the set that owns it goes
   }
 }
 
@@ -51,26 +51,26 @@ MICROVIEW_INLINE void live_document::focus_id(string_view id) noexcept {
 MICROVIEW_INLINE result<void> live_document::apply(const reloco::json &doc) noexcept {
   view_set &spare = sets_[1 - current_];
   spare.clear();
-  const result<view &> made = spare.load(doc, last_error_, options_);
-  if (!made) {
+  if (const result<view &> made = spare.load(doc, last_error_, options_); !made) {
     if (error_) {
       error_(last_error_);
     }
     return reloco::unexpected(made.error());
   }
   if (loaded_) {
-    loaded_(spare, *made);
+    loaded_(spare);
   }
   // The id of the focused view outlives the old set: it is copied before that goes.
   focus_.clear();
   (void)focus_.try_assign(focused_id());
-  if (root_) {
-    place_.remove(*root_);
+  if (const reloco::optional<view &> shown = root()) {
+    place_.remove(*shown);
   }
   sets_[current_].clear();
   current_ = 1 - current_;
-  root_ = &made.value();
-  place_.insert(*root_);
+  view &made = sets_[current_].root().value(); // the load above worked
+  root_ = &made;
+  place_.insert(made);
   focus_id(focus_.view());
   return {};
 }
@@ -102,53 +102,59 @@ MICROVIEW_INLINE document_file::document_file(live_document &doc, string_view pa
 }
 
 MICROVIEW_INLINE document_file::stamp document_file::look() const noexcept {
-  struct stat st{};
-  if (::stat(path_.data(), &st) != 0) {
-    return {};
-  }
-  stamp s;
-  s.seconds = static_cast<std::int64_t>(st.st_mtime);
+  RELOCO_UNSAFE("path_ is NUL-terminated (the constructor copies at most its size - 1 bytes into zeroed storage); stat "
+                "writes the local struct") {
+    struct stat st{};
+    if (::stat(path_.data(), &st) != 0) {
+      return {};
+    }
+    stamp s;
+    s.seconds = static_cast<std::int64_t>(st.st_mtime);
 #if defined(__APPLE__)
-  s.nanoseconds = static_cast<std::int64_t>(st.st_mtimespec.tv_nsec);
+    s.nanoseconds = static_cast<std::int64_t>(st.st_mtimespec.tv_nsec);
 #elif defined(__linux__) || defined(__FreeBSD__) || defined(__HAIKU__) || defined(__NetBSD__) || defined(__OpenBSD__)
-  s.nanoseconds = static_cast<std::int64_t>(st.st_mtim.tv_nsec);
+    s.nanoseconds = static_cast<std::int64_t>(st.st_mtim.tv_nsec);
 #endif
-  s.size = static_cast<std::int64_t>(st.st_size);
-  s.inode = static_cast<std::uint64_t>(st.st_ino);
-  return s;
+    s.size = static_cast<std::int64_t>(st.st_size);
+    s.inode = static_cast<std::uint64_t>(st.st_ino);
+    return s;
+  }
 }
 
 MICROVIEW_INLINE result<void> document_file::reload() noexcept {
-  seen_ = look();
-  if (seen_.size < 0) {
-    return reloco::unexpected(error::not_found);
-  }
-  const int fd = ::open(path_.data(), O_RDONLY | O_CLOEXEC);
-  if (fd < 0) {
-    return reloco::unexpected(error::not_found);
-  }
-  reloco::string text(doc_.views().get_allocator());
-  reloco::array<char, 512> chunk{};
-  bool ok = true;
-  for (;;) {
-    const ::ssize_t n = ::read(fd, chunk.data(), chunk.size());
-    if (n < 0) {
-      ok = false;
-      break;
+  RELOCO_UNSAFE("path_ is NUL-terminated (see look); read writes at most chunk.size() bytes into chunk, and the "
+                "descriptor opened here is closed once") {
+    seen_ = look();
+    if (seen_.size < 0) {
+      return reloco::unexpected(error::not_found);
     }
-    if (n == 0) {
-      break;
+    const int fd = ::open(path_.data(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+      return reloco::unexpected(error::not_found);
     }
-    if (!text.try_append(string_view(chunk.data(), reloco::checked_cast<std::size_t>(n).unwrap_or(0)))) {
-      ok = false;
-      break;
+    reloco::string text(doc_.views().get_allocator());
+    reloco::array<char, 512> chunk{};
+    bool ok = true;
+    for (;;) {
+      const ::ssize_t n = ::read(fd, chunk.data(), chunk.size());
+      if (n < 0) {
+        ok = false;
+        break;
+      }
+      if (n == 0) {
+        break;
+      }
+      if (!text.try_append(string_view(chunk.data(), reloco::checked_cast<std::size_t>(n).unwrap_or(0)))) {
+        ok = false;
+        break;
+      }
     }
+    (void)::close(fd);
+    if (!ok) {
+      return reloco::unexpected(error::not_found);
+    }
+    return doc_.apply(string_view(text.data(), text.size()));
   }
-  (void)::close(fd);
-  if (!ok) {
-    return reloco::unexpected(error::not_found);
-  }
-  return doc_.apply(string_view(text.data(), text.size()));
 }
 
 MICROVIEW_INLINE bool document_file::poll() noexcept {

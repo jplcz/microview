@@ -29,7 +29,7 @@ namespace microview {
 class RELOCO_POINTER MICROVIEW_API proxy_model : public item_model {
 public:
   MICROVIEW_ABSTRACT(proxy_model, item_model);
-  explicit proxy_model(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+  explicit proxy_model(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : item_model(alloc), follower_(*this) {}
   proxy_model(const proxy_model &) = delete;
   proxy_model &operator=(const proxy_model &) = delete;
@@ -59,7 +59,7 @@ public:
                                                 item_role role) const noexcept override;
   [[nodiscard]] item_flags flags(const model_index &index) const noexcept override;
   [[nodiscard]] item_key key(const model_index &index) const noexcept override;
-  [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept override;
+  [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept RELOCO_LIFETIMEBOUND override;
   [[nodiscard]] bool can_fetch_more(const model_index &parent) const noexcept override;
   [[nodiscard]] result<void> fetch_more(const model_index &parent) noexcept override;
 
@@ -75,7 +75,7 @@ private:
   class RELOCO_POINTER follower final : public model_listener {
   public:
     // the proxy owns its follower, so outlives it.
-    explicit follower(proxy_model &owner) noexcept : owner_(&owner) {}
+    explicit follower(proxy_model &owner RELOCO_LIFETIMEBOUND) noexcept : owner_(&owner) {}
     ~follower() override;
     follower(const follower &) = delete;
     follower &operator=(const follower &) = delete;

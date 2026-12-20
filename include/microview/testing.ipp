@@ -53,7 +53,7 @@ inline constexpr reloco::array<named_key, 29> key_names{{
 
 [[nodiscard]] inline bool is_space(char c) noexcept { return c == ' ' || c == '\t' || c == '\r'; }
 
-[[nodiscard]] inline string_view trim(string_view s) noexcept {
+[[nodiscard]] inline string_view trim(string_view s RELOCO_LIFETIMEBOUND) noexcept {
   std::size_t b = 0;
   while (b < s.size() && is_space(s[b])) {
     ++b;

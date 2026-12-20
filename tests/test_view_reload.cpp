@@ -39,10 +39,12 @@ TEST(LiveDocument, ReplacesItsViewsKeepingTheFocusAndKeepsThemOnAMistake) {
   live_document doc(app.desktop());
   int loads = 0;
   std::string last_error;
-  doc.on_loaded([&loads](view_set &views, view &root) noexcept {
+  doc.on_loaded([&loads](view_set &views) noexcept {
     ++loads;
-    EXPECT_EQ(views.find<window>("w").as_ptr(), &root); // the new views, before they show
-    EXPECT_FALSE(root.owner());
+    const reloco::optional<view &> root = views.root();
+    ASSERT_TRUE(root);
+    EXPECT_EQ(views.find<window>("w").as_ptr(), root.as_ptr()); // the new views, before they show
+    EXPECT_FALSE(root->owner());
   });
   doc.on_error([&last_error](const view_load_error &e) noexcept {
     last_error = std::string(e.where.view().data(), e.where.view().size()) + ": " + str(e.message.view());

@@ -37,8 +37,9 @@ struct posix_terminal_options {
 
 class MICROVIEW_API posix_terminal_backend final : public ansi_backend {
 public:
-  explicit posix_terminal_backend(const posix_terminal_options &options = {},
-                                  reloco::allocator_ref alloc = reloco::default_allocator()) noexcept;
+  explicit posix_terminal_backend(
+      const posix_terminal_options &options = {},
+      reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept;
   ~posix_terminal_backend() override;
   posix_terminal_backend(const posix_terminal_backend &) = delete;
   posix_terminal_backend &operator=(const posix_terminal_backend &) = delete;

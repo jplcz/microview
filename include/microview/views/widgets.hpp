@@ -23,17 +23,14 @@ class RELOCO_POINTER MICROVIEW_API label : public view {
 public:
   MICROVIEW_OBJECT(label, view);
   void describe(description &d) noexcept override { d.add(text_); }
-  [[nodiscard]] reloco::optional<view &> names() const noexcept override {
-    RELOCO_UNSAFE("set_link captures the control by this: its caller keeps it alive while the label lives") {
-      return link_.as_mut();
-    }
-  }
-  label(rect bounds, string_view text) noexcept : view(bounds), text_(text), hotkey_(hotkey_of(text)) {}
+  [[nodiscard]] reloco::optional<view &> names() const noexcept override { return link_; }
+  label(rect bounds, string_view text RELOCO_LIFETIMEBOUND) noexcept
+      : view(bounds), text_(text), hotkey_(hotkey_of(text)) {}
 
   /** @brief The control (in the same group) the label names; it must outlive the label or be unlinked. */
-  void set_link(view &v RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept { link_ = &v; }
+  void set_link(view &v RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept { link_ = v; }
 
-  void set_text(string_view t) noexcept {
+  void set_text(string_view t RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     text_ = t;
     hotkey_ = hotkey_of(t);
     invalidate();
@@ -54,7 +51,7 @@ private:
   }
 
   string_view text_;
-  reloco::value_ptr<view> link_{};
+  reloco::optional<view &> link_{};
   char32_t hotkey_{0};
 };
 
@@ -63,9 +60,9 @@ class RELOCO_POINTER MICROVIEW_API static_text : public view {
 public:
   MICROVIEW_OBJECT(static_text, view);
   void describe(description &d) noexcept override { d.add(text_); }
-  static_text(rect bounds, string_view text) noexcept : view(bounds), text_(text) {}
+  static_text(rect bounds, string_view text RELOCO_LIFETIMEBOUND) noexcept : view(bounds), text_(text) {}
 
-  void set_text(string_view t) noexcept {
+  void set_text(string_view t RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     text_ = t;
     invalidate();
   }
@@ -101,14 +98,14 @@ protected:
 class RELOCO_POINTER MICROVIEW_API status_line : public view {
 public:
   MICROVIEW_OBJECT(status_line, view);
-  status_line(rect bounds, string_view text) noexcept : view(bounds), text_(text) {}
+  status_line(rect bounds, string_view text RELOCO_LIFETIMEBOUND) noexcept : view(bounds), text_(text) {}
 
-  void set_text(string_view t) noexcept {
+  void set_text(string_view t RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     text_ = t;
     invalidate();
   }
   /** @brief A hint about the focused view, shown after the key hints (help.hpp sets it); empty for none. */
-  void set_hint(string_view h) noexcept {
+  void set_hint(string_view h RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     if (h.data() != hint_.data() || h.size() != hint_.size()) {
       hint_ = h;
       invalidate();

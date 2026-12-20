@@ -121,7 +121,7 @@ private:
   friend class item_model; // the only maker of valid indexes
 
   constexpr model_index(std::size_t row, std::size_t column, std::uintptr_t id,
-                        reloco::value_ptr<const item_model> model) noexcept
+                        reloco::value_ptr<const item_model> model RELOCO_LIFETIMEBOUND) noexcept
       : row_(row), column_(column), id_(id), model_(model) {}
 
   std::size_t row_ = 0;

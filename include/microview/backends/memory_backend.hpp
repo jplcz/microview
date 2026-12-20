@@ -16,7 +16,7 @@
 
 namespace microview {
 
-class RELOCO_POINTER MICROVIEW_API memory_backend final : public backend {
+class RELOCO_OWNER MICROVIEW_API memory_backend final : public backend {
 public:
   ~memory_backend() override;
   memory_backend(const memory_backend &) = delete;
@@ -24,7 +24,8 @@ public:
   memory_backend(memory_backend &&) = delete;
   memory_backend &operator=(memory_backend &&) = delete;
 
-  explicit memory_backend(extent size, reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+  explicit memory_backend(extent size,
+                          reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : size_(size), frame_(alloc) {}
 
   [[nodiscard]] MICROVIEW_API result<void> open() noexcept override;
@@ -32,7 +33,8 @@ public:
   [[nodiscard]] extent size() const noexcept override { return size_; }
   [[nodiscard]] capabilities caps() const noexcept override { return caps_; }
 
-  [[nodiscard]] MICROVIEW_API result<void> present(const screen_buffer &frame) noexcept override;
+  [[nodiscard]] MICROVIEW_API result<void> present(const screen_buffer &frame,
+                                                   reloco::optional<const link_table &> links) noexcept override;
   MICROVIEW_API void show_cursor(point p) noexcept override;
   void hide_cursor() noexcept override { cursor_visible_ = false; }
 

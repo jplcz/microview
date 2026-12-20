@@ -37,7 +37,7 @@
 
 namespace microview {
 
-class RELOCO_POINTER MICROVIEW_API tree_table : public table_view {
+class RELOCO_OWNER MICROVIEW_API tree_table : public table_view {
 public:
   MICROVIEW_OBJECT(tree_table, table_view);
   /** @brief Writes cell (node, column) to the sink; for column 0, after the outline marks (nothing: the node's text).
@@ -47,8 +47,8 @@ public:
   static constexpr std::size_t none = ~std::size_t{0};
 
   /** @brief @p columns and @p nodes must outlive the view. */
-  tree_table(rect bounds, reloco::span<table_column> columns RELOCO_LIFETIME_CAPTURE_BY_THIS,
-             reloco::span<tree_node> nodes RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  tree_table(rect bounds, reloco::span<table_column> columns RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS,
+             reloco::span<tree_node> nodes RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
 
   ~tree_table() override;
   tree_table(const tree_table &) = delete;
@@ -69,7 +69,7 @@ public:
   void set_nodes(reloco::span<tree_node> nodes RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
 
   /** @brief Shows tree model @p tree instead of the nodes; @p tree must outlive the view or be cleared. */
-  void set_model(item_model &tree RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  void set_model(item_model &tree) noexcept;
 
   /** @brief Shows the nodes again. */
   void clear_model() noexcept;

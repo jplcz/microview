@@ -71,7 +71,8 @@ struct RELOCO_POINTER pty_options {
 /** @brief A program running on a pseudo-terminal whose master side this object holds. */
 class RELOCO_OWNER MICROVIEW_API pty_process {
 public:
-  explicit pty_process(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept : alloc_(alloc) {}
+  explicit pty_process(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
+      : alloc_(alloc) {}
   ~pty_process() { stop(); }
   pty_process(const pty_process &) = delete;
   pty_process &operator=(const pty_process &) = delete;
@@ -83,7 +84,7 @@ public:
    * on a new pseudo-terminal of @p size. `invalid_state` if one is already running, `not_found` if the program is not
    * found, `io_error` if the pseudo-terminal or the process cannot be made.
    */
-  [[nodiscard]] result<void> start(reloco::span<const char *const> argv, extent size,
+  [[nodiscard]] result<void> start(reloco::span<const char *const> argv RELOCO_LIFETIME_CAPTURE_BY_THIS, extent size,
                                    const pty_options &options = {}) noexcept;
 
   /** @brief The master side's descriptor (non-blocking), or -1: readable when the program wrote something. */
@@ -134,7 +135,7 @@ public:
 
   /** @brief A session for @p view, which must outlive it. */
   explicit terminal_session(terminal_view &view RELOCO_LIFETIMEBOUND,
-                            reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+                            reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : view_(view), process_(alloc), timer_(view) {
     timer_.on_expiry([this]() noexcept { (void)pump(); });
   }
@@ -148,7 +149,8 @@ public:
    * @brief Starts @p argv in the view, at the view's size, and connects the view's input and size to it (replacing
    * its `on_send` and `on_resize`). The view should be in the application already, for the polling timer.
    */
-  [[nodiscard]] result<void> start(reloco::span<const char *const> argv, const pty_options &options = {}) noexcept;
+  [[nodiscard]] result<void> start(reloco::span<const char *const> argv RELOCO_LIFETIME_CAPTURE_BY_THIS,
+                                   const pty_options &options = {}) noexcept;
 
   /** @brief Reads every @p ms milliseconds (20 by default); 0 stops the timer, for a caller who calls `pump()`. */
   void set_poll_interval(int ms) noexcept;

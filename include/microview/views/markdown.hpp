@@ -85,7 +85,7 @@ public:
   MICROVIEW_OBJECT(markdown_view, view);
   using link_handler = function<void(string_view url)>;
 
-  explicit markdown_view(rect bounds, string_view text = {}) noexcept;
+  explicit markdown_view(rect bounds, string_view text RELOCO_LIFETIMEBOUND = {}) noexcept;
   ~markdown_view() override;
   markdown_view(const markdown_view &) = delete;
   markdown_view &operator=(const markdown_view &) = delete;
@@ -93,7 +93,7 @@ public:
   markdown_view &operator=(markdown_view &&) = delete;
 
   /** @brief Shows @p text (it must outlive the view), from its top. */
-  void set_text(string_view text) noexcept;
+  void set_text(string_view text RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
   [[nodiscard]] string_view text() const noexcept { return text_; }
 
   /** @brief Called with a link's URL when it is followed. */

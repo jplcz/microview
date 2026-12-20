@@ -91,7 +91,8 @@ struct highlight_span {
 /** @brief What an editor's highlighter marks a line's ranges through. */
 class RELOCO_POINTER highlight_sink {
 public:
-  explicit highlight_sink(reloco::span<highlight_span> spans RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
+  explicit highlight_sink(
+      reloco::span<highlight_span> spans RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
       : spans_(spans) {}
   /** @brief Bytes [@p from, @p to) of the line in @p fg (the default colour keeps the text's) with @p attrs. */
   void mark(std::size_t from, std::size_t to, color fg, attr attrs = attr::none) noexcept {
@@ -106,18 +107,18 @@ private:
   std::size_t count_{0};
 };
 
-class RELOCO_POINTER MICROVIEW_API editor : public view, public scroll_client {
+class RELOCO_OWNER MICROVIEW_API editor : public view, public scroll_client {
 public:
   MICROVIEW_OBJECT(editor, view);
   void describe(description &d) noexcept override;
   using highlighter = function<void(std::size_t, string_view, highlight_sink &)>;
 
-  editor(rect bounds, reloco::span<char> storage RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
+  editor(rect bounds, reloco::span<char> storage RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
       : view(bounds), buffer_(storage) {
     set_focusable(true);
   }
   /** @brief Text that grows from @p alloc as needed, up to @p limit bytes. */
-  editor(rect bounds, reloco::allocator_ref alloc, std::size_t limit = SIZE_MAX) noexcept
+  editor(rect bounds, reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND, std::size_t limit = SIZE_MAX) noexcept
       : view(bounds), buffer_(alloc, limit) {
     set_focusable(true);
   }
@@ -149,7 +150,8 @@ public:
     history_.set_storage(storage);
   }
   /** @brief Keeps the undo history in memory from @p alloc, growing up to @p limit bytes (1 MiB by default). */
-  void set_undo_allocator(reloco::allocator_ref alloc, std::size_t limit = std::size_t{1} << 20U) noexcept {
+  void set_undo_allocator(reloco::allocator_ref alloc RELOCO_LIFETIME_CAPTURE_BY_THIS,
+                          std::size_t limit = std::size_t{1} << 20U) noexcept {
     history_.set_allocator(alloc, limit);
   }
   [[nodiscard]] bool can_undo() const noexcept { return history_.can_undo() && !read_only_; }
@@ -228,7 +230,8 @@ public:
 
   /** @brief Follows and moves @p horizontal and @p vertical (either may be null) until any of them is destroyed. */
   // the editor and its bars unlink each other when either is destroyed.
-  void set_scroll_bars(reloco::optional<scroll_bar &> horizontal, reloco::optional<scroll_bar &> vertical) noexcept;
+  void set_scroll_bars(reloco::optional<scroll_bar &> horizontal RELOCO_LIFETIME_CAPTURE_BY_THIS,
+                       reloco::optional<scroll_bar &> vertical RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
 
   void scrolled(scroll_bar &bar) noexcept override;
   void scroll_bar_gone(scroll_bar &bar) noexcept override;

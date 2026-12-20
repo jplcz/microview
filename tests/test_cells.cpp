@@ -119,9 +119,9 @@ const reloco::array<vector_column<task>, 3> task_columns{{
 struct task_table {
   vector_table_model<task> tasks{task_columns};
   std::array<table_column, 3> columns{{
-      {"", 5, text_align::left, 3, false, &check},
-      {"", 14, text_align::left, 3, true, &loud},
-      {"", 12, text_align::left, 6, true, &progress},
+      {"", 5, text_align::left, 3, false, check},
+      {"", 14, text_align::left, 3, true, loud},
+      {"", 12, text_align::left, 6, true, progress},
   }};
   memory_backend screen{{40, 10}};
   application app{screen};
@@ -249,7 +249,7 @@ TEST(Cells, ATreeTablePaintsAndEditsAfterItsOutline) {
   const result<model_index> top = tree.append({}, make_task("Top", 10));
   ASSERT_TRUE(top.has_value());
   ASSERT_TRUE(tree.append(*top, make_task("Child", 20)));
-  std::array<table_column, 2> columns{{{"", 12, text_align::left, 3, false, &check}, {"", 14}}};
+  std::array<table_column, 2> columns{{{"", 12, text_align::left, 3, false, check}, {"", 14}}};
   memory_backend screen{{40, 10}};
   application app{screen};
   window w{{0, 0, 40, 10}, "Tree"};

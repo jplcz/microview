@@ -33,10 +33,10 @@
 namespace microview {
 
 /** @brief An editable list of owned strings; see the file comment. */
-class RELOCO_POINTER MICROVIEW_API string_list_model : public list_model {
+class RELOCO_OWNER MICROVIEW_API string_list_model : public list_model {
 public:
   MICROVIEW_OBJECT(string_list_model, list_model);
-  explicit string_list_model(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept;
+  explicit string_list_model(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept;
   string_list_model(const string_list_model &) = delete;
   string_list_model &operator=(const string_list_model &) = delete;
   string_list_model(string_list_model &&) = delete;

@@ -36,7 +36,7 @@
 namespace microview {
 
 /** @brief What a view does when the flat model it shows changes; see the file comment. */
-class RELOCO_POINTER MICROVIEW_API model_client {
+class MICROVIEW_API model_client {
 public:
   model_client() noexcept = default;
   model_client(const model_client &) = delete;
@@ -63,7 +63,8 @@ class RELOCO_POINTER MICROVIEW_API model_link final : public model_listener {
 public:
   /** @brief A link for @p client, which is @p owner (the view whose timer loads rows later); both own the link. */
   // the client owns the link, so outlives it.
-  model_link(model_client &client, view &owner) noexcept : client_(&client), later_(owner) {
+  model_link(model_client &client RELOCO_LIFETIMEBOUND, view &owner RELOCO_LIFETIMEBOUND) noexcept
+      : client_(&client), later_(owner) {
     later_.on_expiry([this]() noexcept { show_rows(shown_first_, shown_count_); });
   }
   ~model_link() override;

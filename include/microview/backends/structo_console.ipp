@@ -45,7 +45,8 @@ MICROVIEW_INLINE capabilities structo_console_backend::caps() const noexcept {
   return c;
 }
 
-MICROVIEW_INLINE result<void> structo_console_backend::present(const screen_buffer &frame) noexcept {
+MICROVIEW_INLINE result<void>
+structo_console_backend::present(const screen_buffer &frame, reloco::optional<const link_table &> /*links*/) noexcept {
   for_each_change(previous_, frame, [this](point p, const cell &c) noexcept { put_cell(p, c, false); });
   if (pointer_shown_ && frame.contains(pointer_)) {
     put_cell(pointer_, frame.at(pointer_), true); // the frame may have drawn over it

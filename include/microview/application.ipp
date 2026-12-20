@@ -259,7 +259,7 @@ MICROVIEW_INLINE result<void> application::render() noexcept {
   const theme &colors = theme_ ? *theme_ref() : default_theme;
   const std::uint64_t started = now_ms();
   for (std::size_t i = 0; i < count; ++i) {
-    canvas screen = canvas(frame_, colors).clipped(widen(areas[i]));
+    canvas screen = canvas(frame_, colors).with_links(links_).clipped(widen(areas[i]));
     root_.draw(screen);
   }
   draw_overlays(colors);
@@ -271,7 +271,7 @@ MICROVIEW_INLINE result<void> application::render() noexcept {
   if (overlaid && overlay_frame_.assign(frame_)) {
     const std::uint64_t now = now_ms();
     const frame_info info{reloco::span<const rect>(areas.data(), count), frames_, now - started, now};
-    canvas screen(overlay_frame_, colors);
+    canvas screen = canvas(overlay_frame_, colors).with_links(links_);
     overlays_.for_each([&screen, &info](frame_overlay &o) noexcept {
       if (o.overlay_shown()) {
         o.draw_overlay(screen, info);
@@ -290,7 +290,7 @@ MICROVIEW_INLINE result<void> application::render() noexcept {
   } else {
     backend_.hide_cursor();
   }
-  const result<void> shown = backend_.present(overlaid ? overlay_frame_ : frame_);
+  const result<void> shown = backend_.present(overlaid ? overlay_frame_ : frame_, links_);
   if (!links_.empty()) { // the backend has the frame: links no cell shows any more go, and their numbers come free
     links_.keep(link_table::used_in(frame_) | (overlaid ? link_table::used_in(overlay_frame_) : std::uint64_t{0}));
   }
@@ -836,7 +836,7 @@ MICROVIEW_INLINE void application::view_leaving(view &v) noexcept {
 }
 
 MICROVIEW_INLINE void application::draw_overlays(const theme &colors) noexcept {
-  const canvas screen(frame_, colors);
+  const canvas screen = canvas(frame_, colors).with_links(links_);
   if (hints_root_) {
     const style mark = theme::overlay(colors.menu_selected, {{}, {}, attr::bold});
     std::size_t i = 0;

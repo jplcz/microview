@@ -53,7 +53,7 @@ namespace microview {
 /** @brief The entries of a directory, directories first, each group sorted; names of directories end in `/`. */
 class RELOCO_OWNER MICROVIEW_API directory_listing {
 public:
-  explicit directory_listing(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+  explicit directory_listing(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : path_(alloc), names_(alloc), entries_(alloc) {}
 
   /**
@@ -92,7 +92,7 @@ public:
   [[nodiscard]] static bool is_directory_entry(string_view e) noexcept { return !e.empty() && e.back() == '/'; }
 
   /** @brief The characters of @p v (vector::data() may not be asked of an empty vector). */
-  [[nodiscard]] static string_view chars_of(const reloco::vector<char> &v) noexcept {
+  [[nodiscard]] static string_view chars_of(const reloco::vector<char> &v RELOCO_LIFETIMEBOUND) noexcept {
     return v.empty() ? string_view() : string_view(v.data(), v.size());
   }
 
@@ -133,7 +133,8 @@ public:
   static constexpr command_id open_entry = commands::user_commands - 1; // the list's select command, internal
 
   /** @brief A 50 by 18 dialog (centred by `application::open`). */
-  explicit file_dialog(string_view title, reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+  explicit file_dialog(string_view title RELOCO_LIFETIMEBOUND,
+                       reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : dialog({0, 0, 50, 18}, title), listing_(alloc), path_(alloc), selected_(alloc),
         name_({8, 1, 40, 1}, name_text_.as_span()), list_({1, 4, 46, 10}), bar_({47, 4, 1, 10}),
         directory_({1, 3, 47, 1}, {}), ok_({24, 15, 11, 2}, "~O~K", commands::ok),

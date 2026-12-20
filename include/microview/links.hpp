@@ -26,14 +26,15 @@
 
 namespace microview {
 
-class RELOCO_POINTER link_table {
+class RELOCO_OWNER link_table {
 public:
   /** @brief How many addresses the table holds at once; cells number them 1 to this. */
   static constexpr std::size_t capacity = 64;
   /** @brief The longest address kept, in bytes; longer ones are drawn without a link. */
   static constexpr std::size_t max_length = 2048;
 
-  explicit link_table(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept : text_(alloc) {}
+  explicit link_table(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
+      : text_(alloc) {}
 
   /**
    * @brief The number for @p uri: the one it already has, or a new one. 0, no link, for an empty or too long address,

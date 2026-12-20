@@ -87,10 +87,10 @@ template <std::size_t N> struct fixed_text {
 } // namespace detail::dialogs
 
 /** @brief Find and, optionally, replace in an editor; the dialog stays open between searches. */
-class RELOCO_POINTER MICROVIEW_API find_replace_dialog : public dialog {
+class RELOCO_OWNER MICROVIEW_API find_replace_dialog : public dialog {
 public:
   MICROVIEW_OBJECT(find_replace_dialog, dialog);
-  find_replace_dialog(editor &target RELOCO_LIFETIME_CAPTURE_BY_THIS, bool with_replace) noexcept;
+  find_replace_dialog(editor &target RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS, bool with_replace) noexcept;
 
   /** @brief What to find; the selected text when it is one line is a good start. */
   void set_needle(string_view needle) noexcept { (void)find_.set_text(needle); }
@@ -98,7 +98,7 @@ public:
   [[nodiscard]] string_view replacement() const noexcept { return replace_.text(); }
   [[nodiscard]] find_options options() const noexcept;
   /** @brief The last outcome shown, such as "Not found" or "3 replaced"; empty before any. */
-  [[nodiscard]] string_view message() const noexcept { return message_.view(); }
+  [[nodiscard]] string_view message() const noexcept RELOCO_LIFETIMEBOUND { return message_.view(); }
 
   void handle_event(event &e) noexcept override;
 
@@ -226,7 +226,7 @@ public:
   date_dialog(date_dialog &&) = delete;
   date_dialog &operator=(date_dialog &&) = delete;
 
-  explicit date_dialog(string_view title) noexcept
+  explicit date_dialog(string_view title RELOCO_LIFETIMEBOUND) noexcept
       : dialog({0, 0, 26, 14}, title), picker_({3, 2}), ok_({2, 11, 10, 2}, "O~K~", commands::ok),
         cancel_({14, 11, 10, 2}, "Cancel", commands::cancel) {
     picker_.set_select_command(commands::ok);
@@ -291,7 +291,7 @@ public:
   color_dialog(color_dialog &&) = delete;
   color_dialog &operator=(color_dialog &&) = delete;
 
-  explicit color_dialog(string_view title) noexcept
+  explicit color_dialog(string_view title RELOCO_LIFETIMEBOUND) noexcept
       : dialog({0, 0, 30, 9}, title), picker_({3, 2}), ok_({3, 6, 10, 2}, "O~K~", commands::ok),
         cancel_({17, 6, 10, 2}, "Cancel", commands::cancel) {
     picker_.set_select_command(commands::ok);
@@ -312,7 +312,8 @@ private:
 class RELOCO_POINTER MICROVIEW_API toast : public view {
 public:
   MICROVIEW_OBJECT(toast, view);
-  explicit toast(application &app RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept : view({0, 0, 1, 1}), app_(app) {
+  explicit toast(application &app RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
+      : view({0, 0, 1, 1}), app_(app) {
     timer_.on_expiry([this]() noexcept { dismiss(); });
   }
   ~toast() override;
@@ -326,7 +327,7 @@ public:
   /** @brief Takes the note away now. */
   void dismiss() noexcept;
   [[nodiscard]] bool shown() const noexcept { return static_cast<bool>(owner()); }
-  [[nodiscard]] string_view text() const noexcept { return text_.view(); }
+  [[nodiscard]] string_view text() const noexcept RELOCO_LIFETIMEBOUND { return text_.view(); }
 
   void draw(canvas &c) noexcept override;
   void handle_event(event &e) noexcept override;

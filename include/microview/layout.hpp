@@ -165,8 +165,8 @@ struct grid_cell {
 class RELOCO_POINTER MICROVIEW_API grid : public group {
 public:
   MICROVIEW_OBJECT(grid, group);
-  grid(rect bounds, reloco::span<const grid_track> columns RELOCO_LIFETIME_CAPTURE_BY_THIS,
-       reloco::span<const grid_track> rows RELOCO_LIFETIME_CAPTURE_BY_THIS, int gap = 0) noexcept
+  grid(rect bounds, reloco::span<const grid_track> columns RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS,
+       reloco::span<const grid_track> rows RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS, int gap = 0) noexcept
       : group(bounds), columns_(columns), rows_(rows), column_gap_(gap > 0 ? gap : 0) {}
 
   /** @brief Adds @p v after the others (into the next cell) and lays the grid out again. */
@@ -177,14 +177,15 @@ public:
   }
 
   // kept, as the constructor's are; the caller keeps them alive.
-  void set_tracks(reloco::span<const grid_track> columns, reloco::span<const grid_track> rows) noexcept {
+  void set_tracks(reloco::span<const grid_track> columns RELOCO_LIFETIME_CAPTURE_BY_THIS,
+                  reloco::span<const grid_track> rows RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     columns_ = columns;
     rows_ = rows;
     relayout();
   }
   /** @brief The cells of the children, in the order they were added. */
   // kept, as the tracks are; the caller keeps them alive.
-  void set_cells(reloco::span<const grid_cell> cells) noexcept {
+  void set_cells(reloco::span<const grid_cell> cells RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     cells_ = cells;
     relayout();
   }

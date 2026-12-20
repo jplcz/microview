@@ -48,10 +48,10 @@ namespace detail {
 
 } // namespace detail
 
-class RELOCO_POINTER MICROVIEW_API command_palette final : public popup {
+class RELOCO_OWNER MICROVIEW_API command_palette final : public popup {
 public:
   MICROVIEW_OBJECT(command_palette, popup);
-  explicit command_palette(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+  explicit command_palette(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : popup({}), all_(alloc), shown_(alloc), input_({}, query_.as_span()), list_(*this) {
     insert(input_);
     insert(list_);
@@ -62,7 +62,8 @@ public:
    * @brief The entries: @p extra first, then each item of @p menus (a menu bar's) and their pull-downs that has a
    * command, each command once. False if there was no memory for them all.
    */
-  [[nodiscard]] bool set_entries(reloco::span<const palette_entry> extra, reloco::span<const menu_item> menus) noexcept;
+  [[nodiscard]] bool set_entries(reloco::span<const palette_entry> extra RELOCO_LIFETIME_CAPTURE_BY_THIS,
+                                 reloco::span<const menu_item> menus RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
 
   /** @brief Takes @p width columns and at most @p rows of entries. */
   void configure(int width, int rows) noexcept {

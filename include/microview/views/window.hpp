@@ -21,13 +21,13 @@ public:
   MICROVIEW_OBJECT(window, group);
   void describe(description &d) noexcept override;
   /** @brief @p title must outlive the window (a literal, typically). */
-  window(rect bounds, string_view title) noexcept : group(bounds), title_(title) {
+  window(rect bounds, string_view title RELOCO_LIFETIMEBOUND) noexcept : group(bounds), title_(title) {
     set_focusable(true);
     set_shadow(true);
   }
 
   [[nodiscard]] string_view title() const noexcept { return title_; }
-  void set_title(string_view t) noexcept {
+  void set_title(string_view t RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     title_ = t;
     invalidate({0, 0, size().width, 1});
   }
@@ -82,7 +82,7 @@ public:
 protected:
   void draw_background(canvas &c) noexcept override;
 
-  [[nodiscard]] const style &body_style(const theme &t) const noexcept override;
+  [[nodiscard]] const style &body_style(const theme &t RELOCO_LIFETIMEBOUND) const noexcept override;
 
   /** @brief Draws with the dialog styles (gray) instead of the window ones. */
   void set_dialog_look(bool d) noexcept {

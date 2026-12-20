@@ -81,18 +81,20 @@ private:
 };
 
 /** @brief An input line whose last column is a `▼` that drops down a list of texts to pick from. */
-class RELOCO_POINTER MICROVIEW_API combo_box : public input_line {
+class MICROVIEW_API combo_box : public input_line {
 public:
   MICROVIEW_OBJECT(combo_box, input_line);
-  combo_box(rect bounds, reloco::span<char> storage) noexcept : input_line(bounds, storage) { set_reserved_columns(1); }
+  combo_box(rect bounds, reloco::span<char> storage RELOCO_LIFETIMEBOUND) noexcept : input_line(bounds, storage) {
+    set_reserved_columns(1);
+  }
 
   /** @brief Offers @p items (they must outlive the box) in the list. */
   void set_items(reloco::span<const string_view> items RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     items_ = items;
-    history_ = nullptr;
+    history_.reset();
   }
   /** @brief Offers the entries of @p h instead, and adds the text to it on Enter. */
-  void set_history(history &h RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept { history_ = &h; }
+  void set_history(history &h RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept { history_ = h; }
 
   /** @brief How many rows the list shows at most; 8 by default. */
   void set_list_rows(int rows) noexcept { rows_ = rows > 0 ? rows : 1; }
@@ -114,7 +116,7 @@ private:
   }
 
   reloco::span<const string_view> items_{};
-  reloco::value_ptr<history> history_{};
+  reloco::optional<history &> history_{};
   int rows_{8};
 };
 

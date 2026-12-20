@@ -89,7 +89,8 @@ public:
    * stays as it is, and @p done gets `cancel` at once.
    */
   void show(application &app, string_view title RELOCO_LIFETIME_CAPTURE_BY_THIS,
-            string_view text RELOCO_LIFETIME_CAPTURE_BY_THIS, message_buttons buttons, end_handler done) noexcept;
+            string_view text RELOCO_LIFETIME_CAPTURE_BY_THIS, message_buttons buttons,
+            end_handler done RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
 
 private:
   static_text body_{{2, 2, 1, 1}, {}};

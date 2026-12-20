@@ -88,7 +88,7 @@ public:
 class RELOCO_POINTER MICROVIEW_API completion_popup final : public popup {
 public:
   MICROVIEW_OBJECT(completion_popup, popup);
-  explicit completion_popup(autocomplete &owner RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  explicit completion_popup(autocomplete &owner RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
   completion_popup(const completion_popup &) = delete;
   completion_popup &operator=(const completion_popup &) = delete;
   completion_popup(completion_popup &&) = delete;
@@ -96,7 +96,7 @@ public:
   ~completion_popup() override = default;
 
   /** @brief Shows @p items (they must outlive the list), @p width wide and at most @p rows tall. */
-  void configure(reloco::span<const string_view> items, int width, int rows) noexcept;
+  void configure(reloco::span<const string_view> items RELOCO_LIFETIME_CAPTURE_BY_THIS, int width, int rows) noexcept;
   [[nodiscard]] std::size_t current() const noexcept { return list_.current(); }
   void set_current(std::size_t i) noexcept { list_.set_current(i); }
   /** @brief The line it completes; null once the line is gone. */
@@ -117,8 +117,8 @@ public:
   using source = function<void(string_view text, completions &out)>;
 
   /** @brief Completes @p line (it must outlive this object) with completions kept in @p storage. */
-  autocomplete(input_line &line RELOCO_LIFETIME_CAPTURE_BY_THIS,
-               completions &storage RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  autocomplete(input_line &line RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS,
+               completions &storage RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
   ~autocomplete();
   autocomplete(const autocomplete &) = delete;
   autocomplete &operator=(const autocomplete &) = delete;

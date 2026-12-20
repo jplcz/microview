@@ -57,13 +57,13 @@ MICROVIEW_API reloco::span<const binding_kind> builtin_binding_kinds() noexcept;
 [[nodiscard]] MICROVIEW_API reloco::value_ptr<const reloco::json>
 find_pointer(const reloco::json &doc RELOCO_LIFETIMEBOUND, string_view pointer) noexcept;
 
-class RELOCO_POINTER MICROVIEW_API data_bindings final : public view_watcher {
+class RELOCO_OWNER MICROVIEW_API data_bindings final : public view_watcher {
 public:
   using change_handler = function<void(string_view pointer)>;
 
   /** @brief Binds views on @p app's screen to an empty document made with @p alloc. */
-  explicit data_bindings(application &app RELOCO_LIFETIME_CAPTURE_BY_THIS,
-                         reloco::allocator_ref alloc = reloco::default_allocator()) noexcept;
+  explicit data_bindings(application &app,
+                         reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept;
   ~data_bindings() override;
   data_bindings(const data_bindings &) = delete;
   data_bindings &operator=(const data_bindings &) = delete;
@@ -106,7 +106,7 @@ public:
   template <typename F> void on_change(F &&f) noexcept { on_change_ = std::forward<F>(f); }
   /** @brief Kinds of view tried before microview's own (they must outlive the bindings). */
   // kept, as documented; the caller keeps them alive.
-  void set_kinds(reloco::span<const binding_kind> kinds) noexcept { kinds_ = kinds; }
+  void set_kinds(reloco::span<const binding_kind> kinds RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept { kinds_ = kinds; }
 
   void watched_value_changed(view &v) noexcept override;
   void watched_view_leaving(view &v) noexcept override;

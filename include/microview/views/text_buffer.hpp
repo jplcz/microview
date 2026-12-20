@@ -36,7 +36,7 @@ class RELOCO_OWNER MICROVIEW_API text_buffer {
 public:
   explicit text_buffer(reloco::span<char> storage RELOCO_LIFETIMEBOUND) noexcept : storage_(storage) {}
   /** @brief Growing storage from @p alloc, at most @p limit bytes; nothing is allocated until text comes. */
-  explicit text_buffer(reloco::allocator_ref alloc, std::size_t limit = SIZE_MAX) noexcept
+  explicit text_buffer(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND, std::size_t limit = SIZE_MAX) noexcept
       : owned_(alloc), limit_(limit), growable_(true) {}
 
   /** @brief The text, valid until the next change. */
@@ -168,7 +168,8 @@ public:
    * @brief Keeps the history in memory from @p alloc, growing as edits come, at most @p limit bytes; nothing is
    * allocated until the first edit.
    */
-  void set_allocator(reloco::allocator_ref alloc, std::size_t limit = std::size_t{1} << 20U) noexcept {
+  void set_allocator(reloco::allocator_ref alloc RELOCO_LIFETIME_CAPTURE_BY_THIS,
+                     std::size_t limit = std::size_t{1} << 20U) noexcept {
     owned_ = reloco::vector<char>(alloc);
     storage_ = {};
     limit_ = limit;

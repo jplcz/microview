@@ -40,7 +40,8 @@ struct RELOCO_POINTER layout {
   bool psf2{false};
 };
 
-[[nodiscard]] MICROVIEW_API result<layout> read_layout(reloco::span<const std::uint8_t> bytes) noexcept;
+[[nodiscard]] MICROVIEW_API result<layout>
+read_layout(reloco::span<const std::uint8_t> bytes RELOCO_LIFETIMEBOUND) noexcept;
 
 /** @brief Calls `f(code_point, glyph)` for every single-code-point entry of the font's Unicode table. */
 template <typename F> void for_each_mapping(reloco::span<const std::uint8_t> bytes, const layout &l, F &&f) noexcept {
@@ -107,7 +108,8 @@ template <typename F> void for_each_mapping(reloco::span<const std::uint8_t> byt
 } // namespace detail::psf
 
 /** @brief The font in @p bytes (glyph N = code point N); `invalid_argument` when they are not a whole PSF font. */
-[[nodiscard]] MICROVIEW_API result<bitmap_font> parse_psf(reloco::span<const std::uint8_t> bytes) noexcept;
+[[nodiscard]] MICROVIEW_API result<bitmap_font>
+parse_psf(reloco::span<const std::uint8_t> bytes RELOCO_LIFETIMEBOUND) noexcept;
 
 /** @brief How many entries `build_psf_unicode_map` may need for @p bytes (0: no Unicode table). */
 [[nodiscard]] MICROVIEW_API std::size_t psf_unicode_entries(reloco::span<const std::uint8_t> bytes) noexcept;

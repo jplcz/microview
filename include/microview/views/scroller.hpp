@@ -59,7 +59,8 @@ public:
 
   /** @brief Follows and moves @p horizontal and @p vertical (either may be null) until any of them is destroyed. */
   // the scroller and its bars unlink each other when either is destroyed.
-  void set_scroll_bars(reloco::optional<scroll_bar &> horizontal, reloco::optional<scroll_bar &> vertical) noexcept;
+  void set_scroll_bars(reloco::optional<scroll_bar &> horizontal RELOCO_LIFETIME_CAPTURE_BY_THIS,
+                       reloco::optional<scroll_bar &> vertical RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
 
   void scrolled(scroll_bar &bar) noexcept override;
 

@@ -27,9 +27,10 @@ class link_table;
 
 // The cells are the buffer's own; the link table it names them in is the application's, set and read as a number.
 // a value that owns its cells; the table pointer is a setting, not storage.
-class screen_buffer {
+class RELOCO_OWNER screen_buffer {
 public:
-  explicit screen_buffer(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept : cells_(alloc) {}
+  explicit screen_buffer(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
+      : cells_(alloc) {}
 
   /** @brief Resizes to @p size and fills every cell with @p fill. Fails (keeping the old contents) without memory. */
   [[nodiscard]] result<void> resize(extent size, const cell &fill = {}) noexcept {
@@ -45,12 +46,11 @@ public:
     return {};
   }
 
-  /** @brief Makes this buffer a copy of @p other, its cells naming the links of the same table. */
+  /** @brief Makes this buffer a copy of @p other. */
   [[nodiscard]] result<void> assign(const screen_buffer &other) noexcept {
     if (const auto r = resize(other.size_); !r) {
       return r;
     }
-    links_ = other.links_;
     for (std::size_t i = 0; i < cells_.size(); ++i) {
       cells_[i] = other.cells_[i];
     }
@@ -65,18 +65,6 @@ public:
   [[nodiscard]] cell &at(point p) & noexcept RELOCO_LIFETIMEBOUND { return cells_[index_of(p)]; }
   [[nodiscard]] const cell &at(point p) const & noexcept RELOCO_LIFETIMEBOUND { return cells_[index_of(p)]; }
   cell &at(point p) && = delete;
-
-  /**
-   * @brief The table the cells' links are numbered in (`cell::link`), which must outlive the buffer's use; drawing
-   * with `canvas::linked` adds to it. Null, the default, and links are not drawn.
-   */
-  void set_links(link_table &links RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept { links_ = &links; }
-  // the caller's table, not the buffer's.
-  [[nodiscard]] reloco::optional<link_table &> links() const noexcept {
-    RELOCO_UNSAFE("set_links captures the table by this: it outlives the buffer's use of it") {
-      return links_.as_mut();
-    }
-  }
 
   void clear(const cell &fill = {}) noexcept {
     for (std::size_t i = 0; i < cells_.size(); ++i) {
@@ -95,7 +83,6 @@ private:
 
   reloco::vector<cell> cells_;
   extent size_{};
-  reloco::value_ptr<link_table> links_{};
 };
 
 /**

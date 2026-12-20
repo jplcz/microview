@@ -34,7 +34,7 @@
 namespace microview {
 
 /** @brief The source's top-level rows, filtered and sorted; see the file comment. */
-class RELOCO_POINTER MICROVIEW_API sort_filter_proxy final : public proxy_model {
+class MICROVIEW_API sort_filter_proxy final : public proxy_model {
 public:
   MICROVIEW_OBJECT(sort_filter_proxy, proxy_model);
   /** @brief Whether source row @p row of @p source is shown. */
@@ -43,7 +43,7 @@ public:
   /** @brief Whether source cell @p a goes before source cell @p b (a strict weak order). */
   using less_fn = function<bool(const model_index &a, const model_index &b)>;
 
-  explicit sort_filter_proxy(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept;
+  explicit sort_filter_proxy(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept;
   sort_filter_proxy(const sort_filter_proxy &) = delete;
   sort_filter_proxy &operator=(const sort_filter_proxy &) = delete;
   sort_filter_proxy(sort_filter_proxy &&) = delete;

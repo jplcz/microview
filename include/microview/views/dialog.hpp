@@ -29,7 +29,7 @@ class RELOCO_POINTER MICROVIEW_API dialog : public window {
 public:
   MICROVIEW_OBJECT(dialog, window);
   void describe(description &d) noexcept override;
-  dialog(rect bounds, string_view title) noexcept : window(bounds, title) {
+  dialog(rect bounds, string_view title RELOCO_LIFETIMEBOUND) noexcept : window(bounds, title) {
     set_dialog_look(true);
     set_resizable(false);
     set_zoomable(false);

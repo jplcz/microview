@@ -61,7 +61,8 @@ public:
   [[nodiscard]] virtual capabilities caps() const noexcept = 0;
 
   /** @brief Shows @p frame; usually only what changed since the previous one. */
-  [[nodiscard]] virtual result<void> present(const screen_buffer &frame) noexcept = 0;
+  [[nodiscard]] virtual result<void> present(const screen_buffer &frame,
+                                             reloco::optional<const link_table &> links) noexcept = 0;
 
   /** @brief Shows the text cursor at @p p (screen coordinates) from the next `present`. */
   virtual void show_cursor(point p) noexcept = 0;

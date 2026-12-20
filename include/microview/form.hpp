@@ -43,7 +43,7 @@ public:
   using checker = function<void(string_view &message)>;
 
   /** @brief @p caption (with an optional `~` hotkey) must outlive the field. */
-  explicit form_field(string_view caption) noexcept : caption_({}, caption), message_({}) {}
+  explicit form_field(string_view caption RELOCO_LIFETIMEBOUND) noexcept : caption_({}, caption), message_({}) {}
   form_field(const form_field &) = delete;
   form_field &operator=(const form_field &) = delete;
   form_field(form_field &&) = delete;
@@ -55,9 +55,7 @@ public:
 
   /** @brief The message shown under the field (empty: none). */
   [[nodiscard]] string_view message() const noexcept { return message_.text(); }
-  [[nodiscard]] reloco::optional<view &> control() const noexcept {
-    RELOCO_UNSAFE("form::add captures the control by the row: it outlives the row") { return control_.as_mut(); }
-  }
+  [[nodiscard]] reloco::optional<view &> control() const noexcept { return control_; }
   [[nodiscard]] const label &caption() const & noexcept RELOCO_LIFETIMEBOUND { return caption_; }
   const label &caption() const && = delete;
 
@@ -69,7 +67,7 @@ private:
   public:
     MICROVIEW_OBJECT(message_view, view);
     explicit message_view(rect bounds) noexcept : view(bounds) {}
-    void set_text(string_view t) noexcept {
+    void set_text(string_view t RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
       text_ = t;
       invalidate();
     }
@@ -84,7 +82,7 @@ private:
   label caption_;
   message_view message_;
   checker check_{};
-  reloco::value_ptr<view> control_{};
+  reloco::optional<view &> control_{};
   reloco::pin_list_hook hook_; // on its form's rows
   int height_{1};
 };

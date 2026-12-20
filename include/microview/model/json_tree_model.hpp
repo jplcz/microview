@@ -40,13 +40,13 @@
 namespace microview {
 
 /** @brief A JSON document as a tree; see the file comment. */
-class RELOCO_POINTER MICROVIEW_API json_tree_model final : public item_model {
+class MICROVIEW_API json_tree_model final : public item_model {
 public:
   MICROVIEW_OBJECT(json_tree_model, item_model);
   /** @brief The columns, in order. */
   enum field : std::uint8_t { name_column, value_column, type_column, column_total };
 
-  explicit json_tree_model(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept;
+  explicit json_tree_model(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept;
   json_tree_model(const json_tree_model &) = delete;
   json_tree_model &operator=(const json_tree_model &) = delete;
   json_tree_model(json_tree_model &&) = delete;

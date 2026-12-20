@@ -63,7 +63,7 @@ MICROVIEW_INLINE void group::insert(view &v) noexcept {
   }
   children_.push_back(v);
   v.damage_in_owner(v.footprint());
-  if (v.focusable_ && (raises_focused_ || !current_)) { // a new window comes to the front; a control waits its turn
+  if (v.focusable_ && (raises_focused_ || !current())) { // a new window comes to the front; a control waits its turn
     set_current(v);
   }
 }
@@ -88,7 +88,7 @@ MICROVIEW_INLINE bool group::enter_focus(bool forward) noexcept {
 }
 
 MICROVIEW_INLINE bool group::step_focus(bool forward) noexcept {
-  if (current_ && current()->visible_ && current()->step_focus(forward)) {
+  if (current() && current()->visible_ && current()->step_focus(forward)) {
     return true;
   }
   reloco::optional<view &> v =
@@ -103,7 +103,7 @@ MICROVIEW_INLINE bool group::step_focus(bool forward) noexcept {
 }
 
 MICROVIEW_INLINE void group::focus_next(bool forward) noexcept {
-  if (raises_focused_ && !forward && current_ && current_.get() == last_child().as_ptr()) {
+  if (raises_focused_ && !forward && current() && current().as_ptr() == last_child().as_ptr()) {
     send_to_back(*current());
     for (reloco::optional<view &> v = last_child(); v; v = v->previous_sibling()) {
       if (v->focusable_ && v->visible_) {
@@ -192,12 +192,12 @@ MICROVIEW_INLINE void group::handle_event(event &e) noexcept {
     route_mouse(e);
     return;
   }
-  if (current_) {
+  if (current()) {
     current()->handle_event(e);
   }
   if (e.kind == event_kind::key) { // unclaimed: maybe a hotkey (a focused group already asked its children)
     for (reloco::optional<view &> v = first_child(); v && !e.empty(); v = v->next_sibling()) {
-      if (v->visible_ && (v.as_ptr() != current_.get() || !v->as_group())) {
+      if (v->visible_ && (v.as_ptr() != current().as_ptr() || !v->as_group())) {
         v->handle_hotkey(e);
       }
     }
@@ -235,17 +235,17 @@ MICROVIEW_INLINE void group::resized(extent old_size) noexcept {
 }
 
 MICROVIEW_INLINE void group::set_current(reloco::optional<view &> v) noexcept {
-  if (current_.get() == v.as_ptr()) {
+  const reloco::optional<view &> old = current();
+  if (old.as_ptr() == v.as_ptr()) {
     return;
   }
-  if (current_) {
-    current()->invalidate();
+  if (old) {
+    old->current_in_owner_ = false;
+    old->invalidate();
   }
-  RELOCO_UNSAFE("current_ is a child, which cannot move and which remove takes off current_ as it leaves") {
-    current_ = v.as_ptr();
-  }
-  if (current_) {
-    current()->invalidate();
+  if (v) {
+    v->current_in_owner_ = true;
+    v->invalidate();
   }
 }
 
@@ -260,10 +260,8 @@ MICROVIEW_INLINE reloco::optional<view &> view::previous_sibling() const noexcep
 }
 
 MICROVIEW_INLINE void group::route_mouse(event &e) noexcept {
-  reloco::optional<view &> target{};
-  RELOCO_UNSAFE("remove clears mouse_target_ when it removes that child: it is null or a live child") {
-    target = mouse_target_.as_mut();
-  }
+  const reloco::optional<view &> held = mouse_target();
+  reloco::optional<view &> target = held;
   if (!target) {
     for (reloco::optional<view &> v = last_child(); v; v = v->previous_sibling()) {
       if (v->visible_ && v->bounds_.contains(e.pos)) {
@@ -276,10 +274,13 @@ MICROVIEW_INLINE void group::route_mouse(event &e) noexcept {
     return;
   }
   if (e.action == mouse_action::press && e.button != mouse_button::wheel_up && e.button != mouse_button::wheel_down) {
-    mouse_target_ = target.as_ptr();
+    if (held) {
+      held->mouse_target_in_owner_ = false;
+    }
+    target->mouse_target_in_owner_ = true;
     focus(*target);
   } else if (e.action == mouse_action::release) {
-    mouse_target_ = nullptr;
+    target->mouse_target_in_owner_ = false;
   }
   const point origin = target->bounds_.origin();
   e.pos = e.pos - origin;
@@ -366,7 +367,7 @@ MICROVIEW_INLINE const style &view::body_style(const theme &t) const noexcept {
 MICROVIEW_INLINE bool view::focused() const noexcept {
   reloco::optional<const view &> v = *this;
   while (v->owner_) {
-    if (v->owner()->current_.get() != v.as_ptr()) {
+    if (!v->current_in_owner_) {
       return false;
     }
     v = v->owner();

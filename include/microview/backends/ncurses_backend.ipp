@@ -11,69 +11,82 @@ namespace microview {
 MICROVIEW_INLINE ncurses_backend::~ncurses_backend() { close(); }
 
 MICROVIEW_INLINE result<void> ncurses_backend::open() noexcept {
-  if (screen_ != nullptr) {
-    return {};
+  RELOCO_UNSAFE(
+      "ncurses calls on the screen newterm creates, null-checked; stdscr is that screen's while it is current") {
+    if (screen_ != nullptr) {
+      return {};
+    }
+    screen_ = ::newterm(nullptr, stdout, stdin); // unlike initscr, fails instead of exiting
+    if (screen_ == nullptr) {
+      return reloco::unexpected(error::unsupported_operation);
+    }
+    ::raw();
+    ::noecho();
+    ::nonl();
+    ::keypad(stdscr, TRUE);
+    ::set_escdelay(25);
+    (void)::curs_set(0);
+    if (::has_colors()) {
+      ::start_color();
+      ::use_default_colors();
+    }
+    ::mousemask(ALL_MOUSE_EVENTS | REPORT_MOUSE_POSITION, nullptr);
+    ::mouseinterval(0); // plain presses and releases: the application counts clicks itself
+    ::mouseinterval(0);
+    return previous_.resize({});
   }
-  screen_ = ::newterm(nullptr, stdout, stdin); // unlike initscr, fails instead of exiting
-  if (screen_ == nullptr) {
-    return reloco::unexpected(error::unsupported_operation);
-  }
-  ::raw();
-  ::noecho();
-  ::nonl();
-  ::keypad(stdscr, TRUE);
-  ::set_escdelay(25);
-  (void)::curs_set(0);
-  if (::has_colors()) {
-    ::start_color();
-    ::use_default_colors();
-  }
-  ::mousemask(ALL_MOUSE_EVENTS | REPORT_MOUSE_POSITION, nullptr);
-  ::mouseinterval(0); // plain presses and releases: the application counts clicks itself
-  ::mouseinterval(0);
-  return previous_.resize({});
 }
 
 MICROVIEW_INLINE void ncurses_backend::close() noexcept {
-  if (screen_ != nullptr) {
-    ::endwin();
-    ::delscreen(screen_);
-    screen_ = nullptr;
+  RELOCO_UNSAFE("ends and frees the screen open() made, once, and nulls it") {
+    if (screen_ != nullptr) {
+      ::endwin();
+      ::delscreen(screen_);
+      screen_ = nullptr;
+    }
   }
 }
 
 MICROVIEW_INLINE extent ncurses_backend::size() const noexcept {
-  return screen_ != nullptr ? extent{getmaxx(stdscr), getmaxy(stdscr)} : extent{};
+  RELOCO_UNSAFE("stdscr is the open screen's window: read only while screen_ is non-null") {
+    return screen_ != nullptr ? extent{getmaxx(stdscr), getmaxy(stdscr)} : extent{};
+  }
 }
 
 MICROVIEW_INLINE capabilities ncurses_backend::caps() const noexcept {
-  color_depth d = color_depth::mono;
-  if (screen_ != nullptr && ::has_colors()) {
-    d = COLORS >= 256 ? color_depth::palette256 : COLORS >= 16 ? color_depth::ansi16 : color_depth::ansi8;
+  RELOCO_UNSAFE("COLORS is ncurses' global, set by start_color and only read here") {
+    color_depth d = color_depth::mono;
+    if (screen_ != nullptr && ::has_colors()) {
+      d = COLORS >= 256 ? color_depth::palette256 : COLORS >= 16 ? color_depth::ansi16 : color_depth::ansi8;
+    }
+    return {d, true, true};
   }
-  return {d, true, true};
 }
 
-MICROVIEW_INLINE result<void> ncurses_backend::present(const screen_buffer &frame) noexcept {
-  const color_depth depth = caps().colors;
-  for_each_change(previous_, frame, [depth](point p, const cell &c) noexcept {
-    int pair = ::alloc_pair(curses_color(c.st.fg, depth), curses_color(c.st.bg, depth));
-    if (pair < 0) {
-      pair = 0;
+MICROVIEW_INLINE result<void> ncurses_backend::present(const screen_buffer &frame,
+                                                       reloco::optional<const link_table &> /*links*/) noexcept {
+  RELOCO_UNSAFE("setcchar reads a NUL-terminated wide string of the cell's text and writes the local cchar_t; the "
+                "screen is open") {
+    const color_depth depth = caps().colors;
+    for_each_change(previous_, frame, [depth](point p, const cell &c) noexcept {
+      int pair = ::alloc_pair(curses_color(c.st.fg, depth), curses_color(c.st.bg, depth));
+      if (pair < 0) {
+        pair = 0;
+      }
+      const reloco::array<wchar_t, 2> text{{static_cast<wchar_t>(c.ch), L'\0'}};
+      cchar_t cc{};
+      (void)::setcchar(&cc, text.data(), curses_attrs(c.st.attrs), 0, &pair);
+      (void)mvadd_wch(p.y, p.x, &cc);
+    });
+    if (cursor_visible_ && frame.contains(cursor_)) {
+      (void)::move(cursor_.y, cursor_.x);
+      (void)::curs_set(1);
+    } else {
+      (void)::curs_set(0);
     }
-    const reloco::array<wchar_t, 2> text{{static_cast<wchar_t>(c.ch), L'\0'}};
-    cchar_t cc{};
-    (void)::setcchar(&cc, text.data(), curses_attrs(c.st.attrs), 0, &pair);
-    (void)mvadd_wch(p.y, p.x, &cc);
-  });
-  if (cursor_visible_ && frame.contains(cursor_)) {
-    (void)::move(cursor_.y, cursor_.x);
-    (void)::curs_set(1);
-  } else {
-    (void)::curs_set(0);
+    (void)::refresh();
+    return previous_.assign(frame);
   }
-  (void)::refresh();
-  return previous_.assign(frame);
 }
 
 MICROVIEW_INLINE void ncurses_backend::show_cursor(point p) noexcept {
@@ -82,44 +95,48 @@ MICROVIEW_INLINE void ncurses_backend::show_cursor(point p) noexcept {
 }
 
 MICROVIEW_INLINE void ncurses_backend::refresh_size() noexcept {
-  struct ::winsize ws{};
-  if (screen_ == nullptr || ::ioctl(::fileno(stdout), TIOCGWINSZ, &ws) != 0 || ws.ws_row == 0 || ws.ws_col == 0) {
-    return;
-  }
-  if (extent{ws.ws_col, ws.ws_row} != size()) {
-    (void)::resizeterm(ws.ws_row, ws.ws_col);
-    resize_pending_ = true;
+  RELOCO_UNSAFE("ioctl TIOCGWINSZ writes the local winsize; fileno reads the process' stdout") {
+    struct ::winsize ws{};
+    if (screen_ == nullptr || ::ioctl(::fileno(stdout), TIOCGWINSZ, &ws) != 0 || ws.ws_row == 0 || ws.ws_col == 0) {
+      return;
+    }
+    if (extent{ws.ws_col, ws.ws_row} != size()) {
+      (void)::resizeterm(ws.ws_row, ws.ws_col);
+      resize_pending_ = true;
+    }
   }
 }
 
 MICROVIEW_INLINE result<bool> ncurses_backend::poll_event(event &out, int timeout_ms) noexcept {
-  if (resize_pending_) {
-    resize_pending_ = false;
-    (void)previous_.resize({});
-    out = event::resized(size());
-    return true;
-  }
-  ::timeout(timeout_ms);
-  wint_t ch = 0;
-  const int r = ::get_wch(&ch);
-  if (r == ERR) {
-    return false;
-  }
-  if (r == KEY_CODE_YES) {
-    return special(to_int(std::size_t{ch}), out);
-  }
-  if (ch == 27) { // Escape, or Alt+key when another character follows at once
-    ::timeout(0);
-    wint_t next = 0;
-    if (::get_wch(&next) == OK && next >= 0x20 && next != 0x7F) {
-      out = event::character(static_cast<char32_t>(next), modifiers::alt);
-    } else {
-      out = event::key_press(key::escape);
+  RELOCO_UNSAFE("get_wch writes the local wint_t; the screen is open") {
+    if (resize_pending_) {
+      resize_pending_ = false;
+      (void)previous_.resize({});
+      out = event::resized(size());
+      return true;
     }
+    ::timeout(timeout_ms);
+    wint_t ch = 0;
+    const int r = ::get_wch(&ch);
+    if (r == ERR) {
+      return false;
+    }
+    if (r == KEY_CODE_YES) {
+      return special(to_int(std::size_t{ch}), out);
+    }
+    if (ch == 27) { // Escape, or Alt+key when another character follows at once
+      ::timeout(0);
+      wint_t next = 0;
+      if (::get_wch(&next) == OK && next >= 0x20 && next != 0x7F) {
+        out = event::character(static_cast<char32_t>(next), modifiers::alt);
+      } else {
+        out = event::key_press(key::escape);
+      }
+      return true;
+    }
+    out = from_char(static_cast<char32_t>(ch));
     return true;
   }
-  out = from_char(static_cast<char32_t>(ch));
-  return true;
 }
 
 MICROVIEW_INLINE attr_t ncurses_backend::curses_attrs(attr a) noexcept {
@@ -211,24 +228,26 @@ MICROVIEW_INLINE bool ncurses_backend::special(int code, event &out) noexcept {
 }
 
 MICROVIEW_INLINE bool ncurses_backend::mouse(event &out) noexcept {
-  MEVENT me{};
-  if (::getmouse(&me) != OK) {
-    return false;
+  RELOCO_UNSAFE("getmouse writes the local MEVENT") {
+    MEVENT me{};
+    if (::getmouse(&me) != OK) {
+      return false;
+    }
+    const point p{me.x, me.y};
+    const mmask_t b = me.bstate;
+    if ((b & BUTTON4_PRESSED) != 0) {
+      out = event::mouse(mouse_action::press, mouse_button::wheel_up, p);
+    } else if ((b & BUTTON5_PRESSED) != 0) {
+      out = event::mouse(mouse_action::press, mouse_button::wheel_down, p);
+    } else if ((b & (BUTTON1_PRESSED | BUTTON2_PRESSED | BUTTON3_PRESSED)) != 0) {
+      out = event::mouse(mouse_action::press, button_of(b), p);
+    } else if ((b & (BUTTON1_RELEASED | BUTTON2_RELEASED | BUTTON3_RELEASED)) != 0) {
+      out = event::mouse(mouse_action::release, button_of(b), p);
+    } else {
+      out = event::mouse(mouse_action::move, mouse_button::left, p);
+    }
+    return true;
   }
-  const point p{me.x, me.y};
-  const mmask_t b = me.bstate;
-  if ((b & BUTTON4_PRESSED) != 0) {
-    out = event::mouse(mouse_action::press, mouse_button::wheel_up, p);
-  } else if ((b & BUTTON5_PRESSED) != 0) {
-    out = event::mouse(mouse_action::press, mouse_button::wheel_down, p);
-  } else if ((b & (BUTTON1_PRESSED | BUTTON2_PRESSED | BUTTON3_PRESSED)) != 0) {
-    out = event::mouse(mouse_action::press, button_of(b), p);
-  } else if ((b & (BUTTON1_RELEASED | BUTTON2_RELEASED | BUTTON3_RELEASED)) != 0) {
-    out = event::mouse(mouse_action::release, button_of(b), p);
-  } else {
-    out = event::mouse(mouse_action::move, mouse_button::left, p);
-  }
-  return true;
 }
 
 } // namespace microview

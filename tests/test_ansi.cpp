@@ -152,13 +152,13 @@ TEST(AnsiBackend, PresentSendsOnlyChanges) {
   ASSERT_TRUE(frame.resize({4, 2}));
   canvas c(frame);
   (void)c.text({0, 0}, "ab", {});
-  ASSERT_TRUE(b.present(frame));
+  ASSERT_TRUE(b.present(frame, reloco::nullopt));
   t.output.clear();
   (void)c.text({1, 1}, "Z", {});
-  ASSERT_TRUE(b.present(frame));
+  ASSERT_TRUE(b.present(frame, reloco::nullopt));
   EXPECT_EQ(t.output, "\x1b[?2026h\x1b[?25l\x1b[2;2HZ\x1b[?2026l"); // synchronized: shown whole
   t.output.clear();
-  ASSERT_TRUE(b.present(frame));
+  ASSERT_TRUE(b.present(frame, reloco::nullopt));
   EXPECT_EQ(t.output, "\x1b[?2026h\x1b[?25l\x1b[?2026l"); // nothing changed
   b.close();
 }
@@ -175,12 +175,11 @@ TEST(AnsiBackend, WritesHyperlinks) {
   link_table links;
   screen_buffer frame;
   ASSERT_TRUE(frame.resize({8, 1}));
-  frame.set_links(links);
-  const canvas c(frame);
+  const canvas c = canvas(frame).with_links(links);
   (void)c.linked("https://a.example/x y\x1b").text({1, 0}, "ab", {});
   (void)c.text({3, 0}, "c", {});
   t.output.clear();
-  ASSERT_TRUE(b.present(frame));
+  ASSERT_TRUE(b.present(frame, links));
   // Spaces and controls go percent-encoded: an ESC in the address must not end the sequence.
   EXPECT_NE(t.output.find("\x1b]8;id=mv1;https://a.example/x%20y%1B\x1b\\ab\x1b]8;;\x1b\\c"), std::string::npos)
       << t.output;
@@ -188,7 +187,7 @@ TEST(AnsiBackend, WritesHyperlinks) {
 
   (void)c.linked("https://a.example/x y\x1b").text({5, 0}, "d", {}); // a link that ends the frame is closed
   t.output.clear();
-  ASSERT_TRUE(b.present(frame));
+  ASSERT_TRUE(b.present(frame, links));
   EXPECT_NE(t.output.find("\x1b]8;id=mv1;https://a.example/x%20y%1B\x1b\\d\x1b]8;;\x1b\\"), std::string::npos)
       << t.output;
   b.close();
@@ -197,7 +196,7 @@ TEST(AnsiBackend, WritesHyperlinks) {
   o.hyperlinks = false;
   ansi_backend p(plain.sink(), plain.source(), {8, 1}, o);
   ASSERT_TRUE(p.open());
-  ASSERT_TRUE(p.present(frame));
+  ASSERT_TRUE(p.present(frame, links));
   EXPECT_EQ(plain.output.find("\x1b]8"), std::string::npos);
   p.close();
 }
@@ -263,7 +262,7 @@ TEST(AnsiBackend, QueriesTheSizeOverASerialLine) {
             std::string::npos);
   screen_buffer frame;
   ASSERT_TRUE(frame.resize({80, 24}));
-  ASSERT_TRUE(b.present(frame));
+  ASSERT_TRUE(b.present(frame, reloco::nullopt));
 
   t.input = "\x1b[43;132Rk"; // the terminal answers, then a key
   event e;
@@ -276,7 +275,7 @@ TEST(AnsiBackend, QueriesTheSizeOverASerialLine) {
 
   t.output.clear();
   ASSERT_TRUE(frame.resize({132, 43}));
-  ASSERT_TRUE(b.present(frame)); // the old frame may have wrapped: the screen is cleared first
+  ASSERT_TRUE(b.present(frame, reloco::nullopt)); // the old frame may have wrapped: the screen is cleared first
   EXPECT_EQ(t.output.rfind("\x1b[?2026h\x1b[?25l\x1b[0m\x1b[2J", 0), 0U);
 
   t.output.clear();
@@ -435,7 +434,7 @@ TEST(AnsiInline, TakesRowsFromTheCursorDown) {
   EXPECT_FALSE(has(t.output, "\x1b[2J"));
 
   t.output.clear();
-  ASSERT_TRUE(b.present(frame_with(b.size(), U'A'))); // before the answer: the bottom rows
+  ASSERT_TRUE(b.present(frame_with(b.size(), U'A'), reloco::nullopt)); // before the answer: the bottom rows
   EXPECT_TRUE(has(t.output, "\x1b[8;1H\x1b[2K")) << t.output;
   EXPECT_TRUE(has(t.output, "\x1b[8;1H\x1b[0mA")) << t.output;
   EXPECT_FALSE(has(t.output, "\x1b[2J"));
@@ -446,7 +445,7 @@ TEST(AnsiInline, TakesRowsFromTheCursorDown) {
   EXPECT_TRUE(b.take_redraw()); // the application draws everything again, there
   EXPECT_FALSE(b.take_redraw());
   t.output.clear();
-  ASSERT_TRUE(b.present(frame_with(b.size(), U'B')));
+  ASSERT_TRUE(b.present(frame_with(b.size(), U'B'), reloco::nullopt));
   EXPECT_TRUE(has(t.output, "\x1b[10;1H\x1b[2K")) << t.output; // where it drew before, erased
   EXPECT_TRUE(has(t.output, "\x1b[3;1H\x1b[2K")) << t.output;
   EXPECT_TRUE(has(t.output, "\x1b[3;1H\x1b[0mB")) << t.output;
@@ -474,7 +473,7 @@ TEST(AnsiInline, ErasesOnCloseAndAsksAgainAfterAResize) {
   t.input = "\x1b[3;1R"; // row 1 is a report, not Shift+F3, at column 1
   event e;
   ASSERT_EQ(b.poll_event(e, 0), result<bool>(false));
-  ASSERT_TRUE(b.present(frame_with(b.size(), U'A')));
+  ASSERT_TRUE(b.present(frame_with(b.size(), U'A'), reloco::nullopt));
 
   t.output.clear();
   b.set_size({30, 8});

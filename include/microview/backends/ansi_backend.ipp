@@ -837,7 +837,8 @@ MICROVIEW_INLINE void ansi_backend::close() noexcept {
   writer_.flush();
 }
 
-MICROVIEW_INLINE result<void> ansi_backend::present(const screen_buffer &frame) noexcept {
+MICROVIEW_INLINE result<void> ansi_backend::present(const screen_buffer &frame,
+                                                    reloco::optional<const link_table &> links) noexcept {
   point at{-1, -1}; // where the terminal's cursor is; unknown at first
   if (options_.synchronized_output) {
     writer_.raw("\x1b[?2026h"); // the terminal holds the frame until 2026l: no tearing
@@ -862,7 +863,7 @@ MICROVIEW_INLINE result<void> ansi_backend::present(const screen_buffer &frame) 
     shown_.clear(); // sixels went with the cells
   }
   std::uint16_t link = 0; // the hyperlink the terminal is in, while options_.hyperlinks
-  const reloco::optional<const link_table &> links = options_.hyperlinks ? frame.links() : reloco::nullopt;
+  links = options_.hyperlinks ? links : reloco::nullopt;
   for_each_change(previous_, frame, [this, &at, &link, links](point p, const cell &c) noexcept {
     if (p != at) {
       move(p);

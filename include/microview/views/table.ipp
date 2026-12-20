@@ -73,7 +73,7 @@ MICROVIEW_INLINE void table_view::draw_cell(const canvas &c, std::size_t row, st
   // Copied: drawing a model's cell calls virtual functions, which may change this view.
   const int width = columns_[col].width;
   const text_align align = columns_[col].align;
-  const reloco::value_ptr<cell_painter> painter = columns_[col].painter;
+  const reloco::optional<cell_painter &> painter = columns_[col].painter;
   const int pad = width > 2 ? 1 : 0;
   const int inner = width - 2 * pad;
   if ((!cell_ && !link_.model()) || inner <= 0) {
@@ -438,7 +438,7 @@ MICROVIEW_INLINE bool table_view::activate_current() noexcept {
     return false;
   }
   const model_index at = m->index(row_, col_, {});
-  if (const reloco::value_ptr<cell_painter> painter = columns_[col_].painter) {
+  if (const reloco::optional<cell_painter &> painter = columns_[col_].painter) {
     return painter->activate(*m, at);
   }
   return toggle_checked(*m, at).has_value();

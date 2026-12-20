@@ -360,9 +360,18 @@
 - Ported to reloco-tidy v2:
   - Back links are `reloco::optional<T &>` accessors (`owner()`, `next_sibling()`, `current()`, `host()`, ...);
     `set_scroll_bars` takes `optional<scroll_bar &>`.
-  - `scroll_bar::set_client(scroll_client &)` and `clear_client()`, `screen_buffer::set_links(link_table &)`,
-    `application::set_help(help_provider &)` and `clear_help()`.
+  - `scroll_bar::set_client(scroll_client &)` and `clear_client()`, `application::set_help(help_provider &)` and
+    `clear_help()`.
+  - The link table is lent per call: `canvas::with_links`, `backend::present(frame, links)` and
+    `application::links()`; `screen_buffer` no longer holds one.
+  - Back links that are declared borrows are `reloco::optional<T &>` members.
   - Registries, `object_cast` and `find` return `reloco::optional<T &>` or `result<T &>`.
+  - `view_set` keeps its views in a `reloco::typed_arena`: `view_type::adopt` gets
+    `span<const reloco::optional<view &>>`, `on_loaded` gets only the set (`view_set::root()` is the new root), and
+    links are joined once all views are made. A view linking to itself is a mistake in the document.
+  - Load options and table columns hold `reloco::optional<T &>`: `registry`, `base_theme`, `theme_name::colors`,
+    `painter_name::painter`, `table_column::painter`. `view_types()` returns a `const` registry.
+  - C calls of the backends, the pty and `document_file` sit in single `RELOCO_UNSAFE` blocks with their reasons.
 - Linked lists (view children, timers, overlays, watchers, popup and dialog stacks, form rows, concat_proxy parts,
   view type registrations) are `reloco::pin_list`s: nodes unlink themselves as they go. `view_host::remove_timer`
   is gone: a `view_timer` stops itself.

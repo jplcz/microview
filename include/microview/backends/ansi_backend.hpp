@@ -67,7 +67,7 @@ struct RELOCO_POINTER byte_source {
 /** @brief Buffered escape-sequence output. Call `flush()` to hand the bytes to the sink. */
 class RELOCO_POINTER MICROVIEW_API ansi_writer {
 public:
-  explicit ansi_writer(reloco::sink out) noexcept : out_(out) {}
+  explicit ansi_writer(reloco::sink out RELOCO_LIFETIMEBOUND) noexcept : out_(out) {}
 
   void raw(string_view bytes) noexcept;
   /** @brief Writes @p cp as UTF-8; without @p unicode, non-ASCII becomes an ASCII look-alike or '?'. */
@@ -109,9 +109,10 @@ struct terminal_reply {
   extent cell_pixels{};       ///< A cell's size in pixels (`CSI 16 t`); zero if it did not say.
 };
 
-class MICROVIEW_API ansi_input_decoder {
+class RELOCO_OWNER MICROVIEW_API ansi_input_decoder {
 public:
-  explicit ansi_input_decoder(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept : text_(alloc) {}
+  explicit ansi_input_decoder(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
+      : text_(alloc) {}
 
   void feed(char byte, input_queue &out) noexcept;
   /**
@@ -296,10 +297,11 @@ struct image_area {
 
 } // namespace detail::ansi
 
-class RELOCO_POINTER MICROVIEW_API ansi_backend : public backend {
+class MICROVIEW_API ansi_backend : public backend {
 public:
-  ansi_backend(reloco::sink out, byte_source in, extent size, const ansi_options &options = {},
-               reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+  ansi_backend(reloco::sink out RELOCO_LIFETIMEBOUND, byte_source in RELOCO_LIFETIMEBOUND, extent size,
+               const ansi_options &options = {},
+               reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : writer_(out), decoder_(alloc), in_(in), options_(options), size_(size), terminal_(size), previous_(alloc),
         clipboard_cache_(alloc), shown_(alloc), found_(alloc) {
     if (options_.graphics == graphics_protocol::pixels) {
@@ -313,7 +315,8 @@ public:
   void close() noexcept override;
   [[nodiscard]] extent size() const noexcept override { return size_; }
   [[nodiscard]] capabilities caps() const noexcept override;
-  [[nodiscard]] result<void> present(const screen_buffer &frame) noexcept override;
+  [[nodiscard]] result<void> present(const screen_buffer &frame,
+                                     reloco::optional<const link_table &> links) noexcept override;
   void show_cursor(point p) noexcept override;
   void hide_cursor() noexcept override { cursor_visible_ = false; }
   /** @brief The escape timeout while part of a key sequence waits for the rest. */

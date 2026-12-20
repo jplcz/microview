@@ -68,7 +68,7 @@ namespace microview {
  * draws. */
 class RELOCO_OWNER MICROVIEW_API terminal_screen {
 public:
-  explicit terminal_screen(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+  explicit terminal_screen(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : cells_(alloc), alloc_(alloc) {}
 
   [[nodiscard]] extent size() const noexcept { return cells_.size(); }
@@ -142,7 +142,8 @@ public:
   using resize_fn = function<void(extent)>;
   using filter_fn = function<bool(const event &)>;
 
-  explicit terminal_view(rect bounds, reloco::allocator_ref alloc = reloco::default_allocator()) noexcept;
+  explicit terminal_view(rect bounds,
+                         reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept;
   terminal_view(const terminal_view &) = delete;
   terminal_view &operator=(const terminal_view &) = delete;
   terminal_view(terminal_view &&) = delete;

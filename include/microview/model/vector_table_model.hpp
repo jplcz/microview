@@ -57,14 +57,15 @@ template <typename T> struct RELOCO_POINTER vector_column {
 };
 
 /** @brief A table of owned `T` rows; see the file comment. */
-template <typename T> class RELOCO_POINTER vector_table_model final : public table_model {
+template <typename T> class RELOCO_OWNER vector_table_model final : public table_model {
 public:
   MICROVIEW_OBJECT(vector_table_model, table_model);
   /** @brief A row's own key, for models whose rows carry one. */
   using key_fn = function<std::uint64_t(const T &row)>;
 
-  explicit vector_table_model(reloco::span<const vector_column<T>> columns RELOCO_LIFETIME_CAPTURE_BY_THIS,
-                              reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+  explicit vector_table_model(reloco::span<const vector_column<T>> columns RELOCO_LIFETIMEBOUND
+                                  RELOCO_LIFETIME_CAPTURE_BY_THIS,
+                              reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : table_model(alloc), columns_(columns), rows_(alloc) {}
   vector_table_model(const vector_table_model &) = delete;
   vector_table_model &operator=(const vector_table_model &) = delete;

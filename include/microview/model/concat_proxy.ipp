@@ -22,13 +22,13 @@ namespace detail::concat {
 
 // ---- part -----------------------------------------------------------------------------------------------------------
 
-MICROVIEW_INLINE concat_proxy::part::part(concat_proxy &owner, item_model &source) noexcept : owner_(&owner) {
+MICROVIEW_INLINE concat_proxy::part::part(concat_proxy &owner, item_model &source) noexcept : owner_(owner) {
   source.listen(*this);
   owner.join(*this);
 }
 
 MICROVIEW_INLINE concat_proxy::part::~part() {
-  if (const reloco::value_ptr<concat_proxy> o = owner_) {
+  if (const reloco::optional<concat_proxy &> o = owner_) {
     o->leave(*this);
   }
 }
@@ -39,7 +39,7 @@ MICROVIEW_INLINE std::size_t concat_proxy::part::rows() const noexcept {
 }
 
 MICROVIEW_INLINE void concat_proxy::part::data_changed(const model_index &first, const model_index &last) noexcept {
-  const reloco::value_ptr<concat_proxy> o = owner_;
+  const reloco::optional<concat_proxy &> o = owner_;
   const std::size_t columns = o ? o->column_count({}) : 0;
   if (!o || hidden(first.valid() ? source()->parent(first) : model_index{}) || columns == 0 ||
       first.column() >= columns) {
@@ -51,7 +51,7 @@ MICROVIEW_INLINE void concat_proxy::part::data_changed(const model_index &first,
 }
 
 MICROVIEW_INLINE void concat_proxy::part::header_changed(orientation o, std::size_t first, std::size_t last) noexcept {
-  if (const reloco::value_ptr<concat_proxy> p = owner_; p && p->parts_.front().as_ptr() == this) {
+  if (const reloco::optional<concat_proxy &> p = owner_; p && p->parts_.front().as_ptr() == this) {
     p->emit_header_changed(o, first, last); // the titles are the first part's
   }
 }
@@ -137,7 +137,7 @@ MICROVIEW_INLINE void concat_proxy::part::model_gone() noexcept {
 
 MICROVIEW_INLINE concat_proxy::~concat_proxy() {
   for (reloco::optional<part &> p = parts_.front(); p; p = parts_.next(*p)) {
-    p->owner_ = nullptr; // the parts stay with their models, attached to nothing
+    p->owner_.reset(); // the parts stay with their models, attached to nothing
   }
 }
 
@@ -153,7 +153,7 @@ MICROVIEW_INLINE void concat_proxy::leave(part &p) noexcept {
   if (parts_.contains(p)) {
     parts_.remove(p);
   }
-  p.owner_ = nullptr;
+  p.owner_.reset();
   end_reset();
 }
 

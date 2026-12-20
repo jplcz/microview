@@ -15,7 +15,8 @@ MICROVIEW_INLINE result<void> memory_backend::open() noexcept {
   return {};
 }
 
-MICROVIEW_INLINE result<void> memory_backend::present(const screen_buffer &frame) noexcept {
+MICROVIEW_INLINE result<void> memory_backend::present(const screen_buffer &frame,
+                                                      reloco::optional<const link_table &> /*links*/) noexcept {
   ++presents_;
   return frame_.assign(frame);
 }

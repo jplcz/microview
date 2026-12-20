@@ -15,7 +15,7 @@ MICROVIEW_INLINE void form_field::message_view::draw(canvas &c) noexcept {
 }
 
 MICROVIEW_INLINE void form::add(form_field &row, view &control, int height) noexcept {
-  row.control_ = &control;
+  row.control_ = control;
   row.height_ = height > 0 ? height : 1;
   row.caption_.set_link(control);
   rows_.push_back(row);

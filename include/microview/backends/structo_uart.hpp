@@ -68,11 +68,12 @@ struct RELOCO_POINTER structo_uart_options {
   bool rx_interrupt{false};
 };
 
-class RELOCO_POINTER MICROVIEW_API structo_uart_backend final : public ansi_backend {
+class MICROVIEW_API structo_uart_backend final : public ansi_backend {
 public:
   // options is copied; only the clock it names is kept, as documented.
-  explicit structo_uart_backend(structo::hw::uart_ref uart, const structo_uart_options &options = {},
-                                reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+  explicit structo_uart_backend(structo::hw::uart_ref uart RELOCO_LIFETIMEBOUND,
+                                const structo_uart_options &options = {},
+                                reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : ansi_backend(make_sink(this), byte_source{this, &structo_uart_backend::read_some}, options.size, options.ansi,
                      alloc),
         uart_(uart), options_(options) {}
@@ -89,7 +90,7 @@ public:
    * @brief With `rx_interrupt` set: calls @p notify from each `rx_interrupt()`. Without it there is no interrupt
    * to wait for, and loops poll.
    */
-  [[nodiscard]] bool notify_input(input_notify notify) noexcept override;
+  [[nodiscard]] bool notify_input(input_notify notify RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept override;
 
   /** @brief Call from the UART's receive interrupt handler: wakes a loop waiting under an `io_driver`. */
   void rx_interrupt() noexcept {
@@ -105,7 +106,7 @@ public:
 
 private:
   // the sink callback signature: ctx is this backend.
-  static reloco::sink make_sink(structo_uart_backend *self) noexcept {
+  static reloco::sink make_sink(structo_uart_backend *self RELOCO_LIFETIMEBOUND) noexcept {
     reloco::sink s;
     s.ctx = self;
     s.write_fn = &structo_uart_backend::write_all;

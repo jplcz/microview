@@ -177,7 +177,8 @@ class RELOCO_POINTER MICROVIEW_API list_box : public view, public scroll_client,
 public:
   MICROVIEW_OBJECT(list_box, view);
   void describe(description &d) noexcept override;
-  explicit list_box(rect bounds, reloco::span<const string_view> items = {}) noexcept : view(bounds), items_(items) {
+  explicit list_box(rect bounds, reloco::span<const string_view> items RELOCO_LIFETIMEBOUND = {}) noexcept
+      : view(bounds), items_(items) {
     set_focusable(true);
     typed_timer_.on_expiry([this]() noexcept { typed_length_ = 0; });
   }
@@ -188,7 +189,7 @@ public:
   list_box &operator=(list_box &&) = delete;
 
   /** @brief Shows @p items instead (they must outlive the list); the current item stays if it still exists. */
-  void set_items(reloco::span<const string_view> items) noexcept {
+  void set_items(reloco::span<const string_view> items RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     items_ = items;
     items_changed();
   }
@@ -251,7 +252,7 @@ public:
    */
   void set_marks(reloco::span<bool> marks RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     marks_ = marks;
-    selection_ = nullptr;
+    selection_.reset();
     anchor_ = current_;
     invalidate();
   }
@@ -261,14 +262,14 @@ public:
    * the list, or be cleared with `clear_selection`); it replaces any marks.
    */
   void set_selection(key_selection &selection RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    selection_ = &selection;
+    selection_ = selection;
     marks_ = {};
     anchor_ = current_;
     invalidate();
   }
   /** @brief Turns multiple selection off (marks or a selection). */
   void clear_selection() noexcept {
-    selection_ = nullptr;
+    selection_.reset();
     marks_ = {};
     invalidate();
   }
@@ -334,7 +335,7 @@ private:
   reloco::span<const string_view> items_;
   reloco::value_ptr<scroll_bar> bar_{};
   reloco::span<bool> marks_{};
-  reloco::value_ptr<key_selection> selection_{};
+  reloco::optional<key_selection &> selection_{};
   std::size_t current_{0};
   std::size_t top_{0};
   std::size_t anchor_{0}; // where a Shift selection started

@@ -484,7 +484,7 @@ MICROVIEW_INLINE reloco::optional<std::int64_t> value_as_integer(const reloco::a
 namespace detail::model_values {
 
 // @p text without leading and trailing spaces.
-[[nodiscard]] constexpr string_view trimmed(string_view text) noexcept {
+[[nodiscard]] constexpr string_view trimmed(string_view text RELOCO_LIFETIMEBOUND) noexcept {
   while (!text.empty() && text[0] == ' ') {
     text = text.substr(1);
   }
@@ -521,7 +521,8 @@ namespace detail::model_values {
 
 // @p text as a T.
 template <typename T>
-[[nodiscard]] result<reloco::any> integer_as(string_view text, reloco::allocator_ref alloc) noexcept {
+[[nodiscard]] result<reloco::any> integer_as(string_view text,
+                                             reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept {
   const result<number> n = parse_integer(text);
   if (!n) {
     return reloco::unexpected(n.error());

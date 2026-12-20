@@ -31,7 +31,7 @@ namespace microview {
 class RELOCO_POINTER MICROVIEW_API image_view : public view {
 public:
   MICROVIEW_OBJECT(image_view, view);
-  explicit image_view(rect bounds, pixmap image = {}) noexcept : view(bounds), image_(image) {}
+  explicit image_view(rect bounds, pixmap image RELOCO_LIFETIMEBOUND = {}) noexcept : view(bounds), image_(image) {}
   ~image_view() override;
   image_view(const image_view &) = delete;
   image_view &operator=(const image_view &) = delete;
@@ -39,8 +39,8 @@ public:
   image_view &operator=(image_view &&) = delete;
 
   /** @brief Shows @p image (or the same pixels, changed) from now on. */
-  void set_image(pixmap image) noexcept;
-  [[nodiscard]] const pixmap &image() const noexcept { return image_; }
+  void set_image(pixmap image RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  [[nodiscard]] const pixmap &image() const noexcept RELOCO_LIFETIMEBOUND { return image_; }
   /** @brief Whether the picture fills the view, out of proportion (true), or keeps its proportions (false). */
   void set_stretch(bool on) noexcept;
   [[nodiscard]] bool stretch() const noexcept { return stretch_; }

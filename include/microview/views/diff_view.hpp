@@ -41,12 +41,13 @@ struct diff_row {
   diff_kind kind{diff_kind::same};
 };
 
-class RELOCO_POINTER MICROVIEW_API diff_view : public view {
+class RELOCO_OWNER MICROVIEW_API diff_view : public view {
 public:
   MICROVIEW_OBJECT(diff_view, view);
   static constexpr std::size_t none = ~std::size_t{0};
 
-  explicit diff_view(rect bounds, reloco::allocator_ref alloc = reloco::default_allocator()) noexcept;
+  explicit diff_view(rect bounds,
+                     reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept;
 
   ~diff_view() override;
   diff_view(const diff_view &) = delete;
@@ -88,7 +89,8 @@ public:
   void describe(description &d) noexcept override;
 
 private:
-  [[nodiscard]] result<void> split(string_view text, reloco::vector<string_view> &lines) noexcept;
+  [[nodiscard]] result<void> split(string_view text RELOCO_LIFETIME_CAPTURE_BY(lines),
+                                   reloco::vector<string_view> &lines) noexcept;
   [[nodiscard]] result<void> compare() noexcept;
   [[nodiscard]] bool starts_change(std::size_t row) const noexcept {
     return row < rows_.size() && rows_[row].kind != diff_kind::same &&

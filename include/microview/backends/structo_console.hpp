@@ -129,11 +129,12 @@ struct RELOCO_POINTER structo_console_options {
   bool show_pointer{true};
 };
 
-class RELOCO_POINTER MICROVIEW_API structo_console_backend final : public backend {
+class MICROVIEW_API structo_console_backend final : public backend {
 public:
-  structo_console_backend(structo::hw::console_ref screen, structo::hw::input_device_ref keyboard,
+  structo_console_backend(structo::hw::console_ref screen RELOCO_LIFETIMEBOUND,
+                          structo::hw::input_device_ref keyboard RELOCO_LIFETIMEBOUND,
                           const structo_console_options &options = {},
-                          reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+                          reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : screen_(screen), keyboard_(keyboard), options_(options), previous_(alloc) {}
   ~structo_console_backend() override;
   structo_console_backend(const structo_console_backend &) = delete;
@@ -154,7 +155,8 @@ public:
 
   [[nodiscard]] capabilities caps() const noexcept override;
 
-  [[nodiscard]] result<void> present(const screen_buffer &frame) noexcept override;
+  [[nodiscard]] result<void> present(const screen_buffer &frame,
+                                     reloco::optional<const link_table &> links) noexcept override;
 
   void show_cursor(point p) noexcept override;
   void hide_cursor() noexcept override { cursor_visible_ = false; }
@@ -165,7 +167,7 @@ public:
    * @brief Registers with the keyboard and the pointer for their interrupts, if they have them (both must, for
    * a loop to sleep safely); an empty @p notify unregisters.
    */
-  [[nodiscard]] bool notify_input(input_notify notify) noexcept override;
+  [[nodiscard]] bool notify_input(input_notify notify RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept override;
 
   [[nodiscard]] std::uint64_t now_ms() const noexcept override;
 

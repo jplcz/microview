@@ -75,7 +75,8 @@ MICROVIEW_API void draw_bar(const canvas &c, point at, int width, std::uint64_t 
 class RELOCO_POINTER MICROVIEW_API sparkline : public view {
 public:
   MICROVIEW_OBJECT(sparkline, view);
-  sparkline(rect bounds, reloco::span<std::int64_t> samples RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
+  sparkline(rect bounds,
+            reloco::span<std::int64_t> samples RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
       : view(bounds), samples_(samples) {}
 
   /** @brief Adds a sample; when the storage is full the oldest goes. */
@@ -123,7 +124,7 @@ public:
   MICROVIEW_OBJECT(gauge, view);
   void describe(description &d) noexcept override;
   /** @brief @p label (shown left of the bar, if not empty) must outlive the gauge. */
-  explicit gauge(rect bounds, string_view label = {}) noexcept : view(bounds), label_(label) {}
+  explicit gauge(rect bounds, string_view label RELOCO_LIFETIMEBOUND = {}) noexcept : view(bounds), label_(label) {}
 
   void set_range(std::int64_t minimum, std::int64_t maximum) noexcept {
     min_ = minimum;
@@ -145,7 +146,7 @@ public:
     invalidate();
   }
   /** @brief Text shown after the value, such as "%" or " MB". */
-  void set_unit(string_view unit) noexcept {
+  void set_unit(string_view unit RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     unit_ = unit;
     invalidate();
   }
@@ -181,7 +182,7 @@ struct RELOCO_POINTER bar {
 class RELOCO_POINTER MICROVIEW_API bar_chart : public view {
 public:
   MICROVIEW_OBJECT(bar_chart, view);
-  bar_chart(rect bounds, reloco::span<const bar> bars RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
+  bar_chart(rect bounds, reloco::span<const bar> bars RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
       : view(bounds), bars_(bars) {}
 
   /** @brief Shows other bars (after a change of count; for new values, `invalidate` is enough). */
@@ -217,7 +218,7 @@ enum class log_level : std::uint8_t { debug, info, warning, error };
 class RELOCO_POINTER MICROVIEW_API log_view : public view {
 public:
   MICROVIEW_OBJECT(log_view, view);
-  log_view(rect bounds, reloco::span<char> storage RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
+  log_view(rect bounds, reloco::span<char> storage RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
       : view(bounds), bytes_(storage) {
     set_focusable(true);
   }

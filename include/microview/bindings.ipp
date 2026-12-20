@@ -21,7 +21,8 @@ namespace detail::binding {
 using key_buffer = reloco::array<char, 128>;
 
 // The key of the segment of @p pointer at @p at (a '/'), decoded (~0, ~1) into @p buf if it must be; @p at moves past.
-[[nodiscard]] inline bool next_key(string_view pointer, std::size_t &at, key_buffer &buf, string_view &key) noexcept {
+[[nodiscard]] inline bool next_key(string_view pointer RELOCO_LIFETIME_CAPTURE_BY(key), std::size_t &at,
+                                   key_buffer &buf, string_view &key) noexcept {
   if (at >= pointer.size() || pointer[at] != '/') {
     return false;
   }
@@ -79,7 +80,8 @@ using key_buffer = reloco::array<char, 128>;
   return j.is_number_integer() ? j.get<std::int64_t>() : reloco::unexpected(error::invalid_argument);
 }
 
-[[nodiscard]] inline result<reloco::json> text_value(string_view s, reloco::allocator_ref alloc) noexcept {
+[[nodiscard]] inline result<reloco::json> text_value(string_view s,
+                                                     reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept {
   return reloco::json::try_string(s, alloc);
 }
 
@@ -93,7 +95,7 @@ using key_buffer = reloco::array<char, 128>;
 
 // ---- the kinds microview binds ----
 
-inline result<reloco::json> read_input(view &v, reloco::allocator_ref alloc) noexcept {
+inline result<reloco::json> read_input(view &v, reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept {
   return text_value(static_cast<input_line &>(v).text(), alloc);
 }
 inline bool write_input(view &v, const reloco::json &j) noexcept {
@@ -103,7 +105,7 @@ inline bool write_input(view &v, const reloco::json &j) noexcept {
              : s && static_cast<bool>(static_cast<input_line &>(v).set_text(*s));
 }
 
-inline result<reloco::json> read_masked(view &v, reloco::allocator_ref alloc) noexcept {
+inline result<reloco::json> read_masked(view &v, reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept {
   return text_value(static_cast<masked_input &>(v).text(), alloc);
 }
 inline bool write_masked(view &v, const reloco::json &j) noexcept {

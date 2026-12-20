@@ -66,7 +66,7 @@ public:
     return {width + 4, to_int(items.size()) + 2};
   }
 
-  void set_items(reloco::span<const menu_item> items) noexcept {
+  void set_items(reloco::span<const menu_item> items RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     items_ = items;
     current_ = none;
     move(true);
@@ -110,7 +110,8 @@ public:
   static constexpr std::size_t none = ~std::size_t{0};
 
   /** @brief @p menus (and everything they point to) must outlive the bar. */
-  menu_bar(rect bounds, reloco::span<const menu_item> menus) noexcept : view(bounds), menus_(menus) {}
+  menu_bar(rect bounds, reloco::span<const menu_item> menus RELOCO_LIFETIMEBOUND) noexcept
+      : view(bounds), menus_(menus) {}
 
   /** @brief The open menu's current item, as its pull-down describes it. */
   void describe(description &d) noexcept override;

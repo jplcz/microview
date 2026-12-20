@@ -34,12 +34,12 @@
 namespace microview {
 
 /** @brief A tree model's open rows, flat; see the file comment. */
-class RELOCO_POINTER MICROVIEW_API tree_rows_proxy final : public proxy_model {
+class MICROVIEW_API tree_rows_proxy final : public proxy_model {
 public:
   MICROVIEW_OBJECT(tree_rows_proxy, proxy_model);
   static constexpr std::size_t none = ~std::size_t{0};
 
-  explicit tree_rows_proxy(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept;
+  explicit tree_rows_proxy(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept;
   tree_rows_proxy(const tree_rows_proxy &) = delete;
   tree_rows_proxy &operator=(const tree_rows_proxy &) = delete;
   tree_rows_proxy(tree_rows_proxy &&) = delete;

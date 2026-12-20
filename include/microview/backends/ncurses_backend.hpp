@@ -27,7 +27,8 @@ namespace microview {
 
 class RELOCO_OWNER MICROVIEW_API ncurses_backend final : public backend {
 public:
-  explicit ncurses_backend(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept : previous_(alloc) {}
+  explicit ncurses_backend(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
+      : previous_(alloc) {}
   ~ncurses_backend() override;
   ncurses_backend(const ncurses_backend &) = delete;
   ncurses_backend &operator=(const ncurses_backend &) = delete;
@@ -42,13 +43,16 @@ public:
 
   [[nodiscard]] capabilities caps() const noexcept override;
 
-  [[nodiscard]] result<void> present(const screen_buffer &frame) noexcept override;
+  [[nodiscard]] result<void> present(const screen_buffer &frame,
+                                     reloco::optional<const link_table &> links) noexcept override;
 
   void show_cursor(point p) noexcept override;
   void hide_cursor() noexcept override { cursor_visible_ = false; }
 
   /** @brief Standard input, which ncurses reads (it may hold read-ahead keys too: drain with `poll_event(.., 0)`). */
-  [[nodiscard]] int input_descriptor() const noexcept override { return ::fileno(stdin); }
+  [[nodiscard]] int input_descriptor() const noexcept override {
+    RELOCO_UNSAFE("stdin is the C library's live stream for the whole program") { return ::fileno(stdin); }
+  }
 
   /**
    * @brief Re-reads the terminal size and resizes ncurses to it: for a program whose own SIGWINCH handler (a

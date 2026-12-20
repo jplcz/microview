@@ -93,6 +93,12 @@ knows and reports any other as a mistake, so a misspelt property fails rather th
 views by id (a label's control, a list's scroll bar) are joined once every view is made. Ids are indexed in a
 `reloco::flat_hash_map`, so loading and `find` stay linear and constant as documents grow.
 
+The set keeps the views, and what they borrow, in `reloco::typed_arena`s, which make objects through shared access
+as Rust's `typed_arena::Arena::alloc(&self) -> &mut T` does. The builder borrows the arenas shared and the set's
+entries and ids exclusively, so what it makes borrows only the arenas: a type's `make` goes on reading the document
+and making views while it holds the views it made. Links are joined by the set itself once the builder is done,
+when it holds the arenas exclusively again, two views at a time (`at_pair`); a view cannot link to itself.
+
 Controls register their own types: a `view_type_registration` links itself into a registry (`view_types()`, the
 application's, unless given another) and out again when destroyed. Registrations run during static initialization,
 before any allocator is chosen, in constructors that cannot report a failure, so registering only links a node: it

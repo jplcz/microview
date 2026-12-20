@@ -35,7 +35,7 @@ class RELOCO_POINTER MICROVIEW_API hex_view : public view {
 public:
   MICROVIEW_OBJECT(hex_view, view);
   /** @brief Shows and edits @p data, which must outlive the view. */
-  hex_view(rect bounds, reloco::span<std::uint8_t> data RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  hex_view(rect bounds, reloco::span<std::uint8_t> data RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
 
   ~hex_view() override;
   hex_view(const hex_view &) = delete;

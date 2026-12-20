@@ -32,7 +32,7 @@ public:
   void describe(description &d) noexcept override;
   /** @brief A button sending @p command; @p title (with an optional `~` hotkey) must outlive it. Height 2 adds a
    * shadow. */
-  button(rect bounds, string_view title, command_id command) noexcept
+  button(rect bounds, string_view title RELOCO_LIFETIMEBOUND, command_id command) noexcept
       : view(bounds), title_(title), command_(command), hotkey_(hotkey_of(title)) {
     set_focusable(true);
   }
@@ -70,7 +70,7 @@ public:
   MICROVIEW_OBJECT(check_box, view);
   void describe(description &d) noexcept override;
   /** @brief `[X] text`; @p text (with an optional `~` hotkey) must outlive the control. */
-  check_box(rect bounds, string_view text, bool checked = false) noexcept
+  check_box(rect bounds, string_view text RELOCO_LIFETIMEBOUND, bool checked = false) noexcept
       : view(bounds), text_(text), hotkey_(hotkey_of(text)), checked_(checked) {
     set_focusable(true);
   }
@@ -108,7 +108,8 @@ class RELOCO_POINTER MICROVIEW_API radio_buttons : public view {
 public:
   MICROVIEW_OBJECT(radio_buttons, view);
   void describe(description &d) noexcept override;
-  radio_buttons(rect bounds, reloco::span<const string_view> items, std::size_t selected = 0) noexcept
+  radio_buttons(rect bounds, reloco::span<const string_view> items RELOCO_LIFETIMEBOUND,
+                std::size_t selected = 0) noexcept
       : view(bounds), items_(items), value_(selected < items.size() ? selected : 0) {
     set_focusable(true);
   }
@@ -150,11 +151,13 @@ class autocomplete;
  * (`set_undo_buffer`), Ctrl+Z takes edits back and Ctrl+Y or Ctrl+Shift+Z makes them again. A validator, if set,
  * refuses edits it does not accept and decides whether a dialog may end with `ok`.
  */
-class RELOCO_POINTER MICROVIEW_API input_line : public view {
+class MICROVIEW_API input_line : public view {
 public:
   MICROVIEW_OBJECT(input_line, view);
   void describe(description &d) noexcept override;
-  input_line(rect bounds, reloco::span<char> storage) noexcept : view(bounds), buffer_(storage) { set_focusable(true); }
+  input_line(rect bounds, reloco::span<char> storage RELOCO_LIFETIMEBOUND) noexcept : view(bounds), buffer_(storage) {
+    set_focusable(true);
+  }
   ~input_line() override;
   input_line(const input_line &) = delete;
   input_line &operator=(const input_line &) = delete;
@@ -210,13 +213,9 @@ public:
   }
 
   /** @brief Checks edits and the final text with @p v (it must outlive the line, or be cleared first). */
-  void set_validator(const validator &v RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept { validator_ = &v; }
-  void clear_validator() noexcept { validator_ = nullptr; }
-  [[nodiscard]] reloco::optional<const validator &> current_validator() const noexcept {
-    RELOCO_UNSAFE("set_validator captures the validator by this: it outlives the line's use of it") {
-      return validator_.as_ref();
-    }
-  }
+  void set_validator(const validator &v RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept { validator_ = v; }
+  void clear_validator() noexcept { validator_.reset(); }
+  [[nodiscard]] reloco::optional<const validator &> current_validator() const noexcept { return validator_; }
 
   [[nodiscard]] result<void> validate() noexcept override;
 
@@ -276,7 +275,7 @@ private:
   reloco::value_ptr<autocomplete> completion_{};
   text_buffer buffer_;
   edit_history history_;
-  reloco::value_ptr<const validator> validator_{};
+  reloco::optional<const validator &> validator_{};
   std::size_t pos_{0};    // cursor, in bytes
   std::size_t anchor_{0}; // the other end of the selection
   std::size_t scroll_{0}; // first byte shown

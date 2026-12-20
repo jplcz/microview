@@ -129,7 +129,8 @@ private:
 class RELOCO_POINTER MICROVIEW_API item_model : public object {
 public:
   MICROVIEW_ABSTRACT(item_model, object);
-  explicit item_model(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept : alloc_(alloc) {}
+  explicit item_model(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
+      : alloc_(alloc) {}
   item_model(const item_model &) = delete;
   item_model &operator=(const item_model &) = delete;
   item_model(item_model &&) = delete;
@@ -231,7 +232,7 @@ public:
   }
 
   /** @brief Makes @p l follow this model (leaving the model it followed). */
-  void listen(model_listener &l) noexcept;
+  void listen(model_listener &l RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
 
   /** @brief Makes @p l stop following this model (nothing when it does not). */
   void unlisten(model_listener &l) noexcept;
@@ -307,8 +308,8 @@ private:
  * (`string_view`, no value) @p text itself as a `string_view`, which is only valid while the caller's text is: a model
  * keeping it must copy it.
  */
-[[nodiscard]] MICROVIEW_API result<reloco::any> value_from_text(const reloco::any &like, string_view text,
-                                                                reloco::allocator_ref alloc) noexcept;
+[[nodiscard]] MICROVIEW_API result<reloco::any>
+value_from_text(const reloco::any &like, string_view text, reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept;
 
 /**
  * @brief Flips @p index's `item_role::checked` value (a `bool`; none counts as false) through `set_data`;

@@ -23,7 +23,7 @@
 namespace microview {
 
 /** @brief A one-line editor popping up over a cell; see the file comment. */
-class RELOCO_POINTER MICROVIEW_API cell_editor final : public popup {
+class MICROVIEW_API cell_editor final : public popup {
 public:
   MICROVIEW_OBJECT(cell_editor, popup);
   /** @brief The most bytes of text it edits. */

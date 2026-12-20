@@ -63,7 +63,7 @@ inline constexpr std::size_t no_pick = ~std::size_t{0};
  * @brief What a view says about itself to a screen reader (`view::describe`, `application::set_announcer`): parts
  * joined with ", ", hotkey marks (`~`) left out, cut short past 255 bytes.
  */
-class RELOCO_POINTER MICROVIEW_API description {
+class MICROVIEW_API description {
 public:
   /** @brief Adds @p part (nothing if it is empty). */
   void add(string_view part) noexcept;
@@ -288,20 +288,16 @@ public:
    * it: a warning dialog in red, a panel in other colors. Popups the view opens keep the application's theme.
    */
   void set_theme(const theme &t RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    theme_ = &t;
+    theme_ = t;
     invalidate();
   }
   /** @brief Draws the view with the theme around it again. */
   void clear_theme() noexcept {
-    theme_ = nullptr;
+    theme_.reset();
     invalidate();
   }
   /** @brief The theme set with `set_theme`; null when the view draws with the theme around it. */
-  [[nodiscard]] reloco::optional<const theme &> own_theme() const noexcept {
-    RELOCO_UNSAFE("set_theme captures the theme by this: its caller keeps it alive while the view uses it") {
-      return theme_.as_ref();
-    }
-  }
+  [[nodiscard]] reloco::optional<const theme &> own_theme() const noexcept { return theme_; }
   /** @brief What the view covers in its owner's coordinates: its bounds, and its shadow if it has one. */
   [[nodiscard]] rect footprint() const noexcept {
     return shadow_ ? rect{bounds_.x, bounds_.y, bounds_.width + 2, bounds_.height + 1} : bounds_;
@@ -331,7 +327,7 @@ public:
    * @brief A line of text shown by the mouse pointer once it rests on the view (or on a view inside it without
    * one); it must outlive the view. Empty, the default: none.
    */
-  void set_tooltip(string_view text) noexcept { tooltip_ = text; }
+  void set_tooltip(string_view text RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept { tooltip_ = text; }
   [[nodiscard]] string_view tooltip() const noexcept { return tooltip_; }
 
   /** @brief Whether the mouse pointer is over this view, and over no view inside it. */
@@ -379,7 +375,7 @@ public:
   [[nodiscard]] virtual reloco::optional<point> cursor() const noexcept { return reloco::nullopt; }
 
   /** @brief The style of the surface this view sits on (text on a window or dialog); asks the owner by default. */
-  [[nodiscard]] virtual const style &body_style(const theme &t) const noexcept;
+  [[nodiscard]] virtual const style &body_style(const theme &t RELOCO_LIFETIMEBOUND) const noexcept;
 
   /** @brief This view as a group, or null (instead of RTTI). */
   [[nodiscard]] virtual reloco::optional<group &> as_group() noexcept { return reloco::nullopt; }
@@ -442,7 +438,7 @@ private:
   reloco::value_ptr<group> owner_{};
   reloco::pin_list_hook sibling_hook_; // on owner_'s children
   string_view tooltip_{};
-  reloco::value_ptr<const theme> theme_{};
+  reloco::optional<const theme &> theme_{};
   int hint_size_{0};
   int hint_weight_{0};
   std::uint32_t help_context_{0};
@@ -451,6 +447,8 @@ private:
   bool focusable_{false};
   bool shadow_{false};
   bool hovered_{false};
+  bool current_in_owner_{false};      // its group's focused child (`group::current`)
+  bool mouse_target_in_owner_{false}; // its group sends it the mouse until the button is released
 };
 
 class MICROVIEW_API group : public view {
@@ -471,15 +469,11 @@ public:
     if (v.owner_.get() != this) {
       return;
     }
-    if (current_.get() == &v) {
+    if (v.current_in_owner_) {
       focus_next(false); // to the one below, as when a window closes
-      if (current_.get() == &v) {
-        current_ = nullptr;
-      }
+      v.current_in_owner_ = false;
     }
-    if (mouse_target_.get() == &v) {
-      mouse_target_ = nullptr;
-    }
+    v.mouse_target_in_owner_ = false;
     if (const reloco::optional<view_host &> h = host()) {
       h->view_leaving(v); // the application forgets the view under the mouse, if it is v or inside it
       v.leaving_host(*h);
@@ -529,7 +523,7 @@ public:
    * group itself where no child is; null outside the group. @p origin gets that view's origin in the same coordinates.
    */
   // A view the group is linked to, not its storage.
-  [[nodiscard]] reloco::optional<view &> view_at(point p, point &origin) noexcept;
+  [[nodiscard]] reloco::optional<view &> view_at(point p, point &origin) noexcept RELOCO_LIFETIMEBOUND;
 
   /**
    * @brief Calls `f(view &)` for every Tab stop inside this group, in Tab order: visible focusable views, inside
@@ -570,9 +564,12 @@ public:
 
   // A view the group is linked to, not its storage.
   [[nodiscard]] reloco::optional<view &> current() const noexcept {
-    RELOCO_UNSAFE("current_ is null or a child, which the group unlinks (and clears current_) on removal") {
-      return current_.as_mut();
+    for (reloco::optional<view &> v = last_child(); v; v = children_.prev(*v)) { // a raised one is on top
+      if (v->current_in_owner_) {
+        return v;
+      }
     }
+    return reloco::nullopt;
   }
 
   /** @brief Calls `f(view &)` for every child, bottom to top. */
@@ -601,10 +598,10 @@ public:
 
   void handle_hotkey(event &e) noexcept override;
 
-  [[nodiscard]] reloco::optional<group &> as_group() noexcept override { return *this; }
+  [[nodiscard]] reloco::optional<group &> as_group() noexcept RELOCO_LIFETIMEBOUND override { return *this; }
 
 protected:
-  friend class view; // view::focused reads current_
+  friend class view;
 
   /** @brief Takes the focus off the children: the group itself is the focused view (a tab view's strip). */
   void focus_self() noexcept { set_current(reloco::nullopt); }
@@ -635,10 +632,17 @@ private:
   void set_current(reloco::optional<view &> v) noexcept;
 
   void route_mouse(event &e) noexcept;
+  // The child that gets the mouse until its button is released; none when no button is held.
+  [[nodiscard]] reloco::optional<view &> mouse_target() const noexcept {
+    for (reloco::optional<view &> v = last_child(); v; v = children_.prev(*v)) {
+      if (v->mouse_target_in_owner_) {
+        return v;
+      }
+    }
+    return reloco::nullopt;
+  }
 
   reloco::pin_list<view, &view::sibling_hook_> children_; // bottom to top
-  reloco::value_ptr<view> current_{};
-  reloco::value_ptr<view> mouse_target_{};
   bool raises_focused_{false};
 };
 

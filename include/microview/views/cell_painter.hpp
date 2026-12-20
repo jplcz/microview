@@ -79,7 +79,7 @@ struct RELOCO_POINTER painted_cell {
 };
 
 /** @brief Draws a cell of a model; see the file comment. */
-class RELOCO_POINTER MICROVIEW_API cell_painter : public object {
+class MICROVIEW_API cell_painter : public object {
 public:
   MICROVIEW_ABSTRACT(cell_painter, object);
   cell_painter() noexcept = default;
@@ -97,7 +97,7 @@ public:
 };
 
 /** @brief `[x]` or `[ ]` from `item_role::checked`, then the display text; activating it toggles the value. */
-class RELOCO_POINTER MICROVIEW_API check_painter final : public cell_painter {
+class MICROVIEW_API check_painter final : public cell_painter {
 public:
   void paint(const canvas &area, const painted_cell &cell) noexcept override;
   bool activate(item_model &model, const model_index &at) noexcept override;
@@ -105,7 +105,7 @@ public:
 };
 
 /** @brief The display value, a whole number from 0 to `maximum`, as a bar with the percentage after it. */
-class RELOCO_POINTER MICROVIEW_API progress_painter final : public cell_painter {
+class MICROVIEW_API progress_painter final : public cell_painter {
 public:
   explicit progress_painter(std::int64_t maximum = 100) noexcept : maximum_(maximum > 0 ? maximum : 1) {}
 

@@ -39,13 +39,14 @@
 namespace microview {
 
 /** @brief A tree of owned `T` nodes; see the file comment. */
-template <typename T> class RELOCO_POINTER node_tree_model final : public item_model {
+template <typename T> class RELOCO_OWNER node_tree_model final : public item_model {
 public:
   MICROVIEW_OBJECT(node_tree_model, item_model);
   using key_fn = typename vector_table_model<T>::key_fn;
 
-  explicit node_tree_model(reloco::span<const vector_column<T>> columns RELOCO_LIFETIME_CAPTURE_BY_THIS,
-                           reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+  explicit node_tree_model(reloco::span<const vector_column<T>> columns RELOCO_LIFETIMEBOUND
+                               RELOCO_LIFETIME_CAPTURE_BY_THIS,
+                           reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : item_model(alloc), columns_(columns), slots_(alloc), top_(alloc) {}
   node_tree_model(const node_tree_model &) = delete;
   node_tree_model &operator=(const node_tree_model &) = delete;
@@ -274,7 +275,7 @@ private:
   static constexpr std::size_t none = ~std::size_t{0};
 
   struct node {
-    explicit node(reloco::allocator_ref alloc) noexcept : children(alloc) {}
+    explicit node(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept : children(alloc) {}
 
     reloco::optional<T> value{};          // none: a free slot
     reloco::vector<std::size_t> children; // child slots, in row order
@@ -292,10 +293,10 @@ private:
     return slot < slots_.size() && slots_[slot].value.has_value() && at.column() < columns_.size() ? slot : none;
   }
 
-  [[nodiscard]] reloco::vector<std::size_t> &children_of(std::size_t slot) noexcept {
+  [[nodiscard]] reloco::vector<std::size_t> &children_of(std::size_t slot) noexcept RELOCO_LIFETIMEBOUND {
     return slot == none ? top_ : slots_[slot].children;
   }
-  [[nodiscard]] const reloco::vector<std::size_t> &children_of(std::size_t slot) const noexcept {
+  [[nodiscard]] const reloco::vector<std::size_t> &children_of(std::size_t slot) const noexcept RELOCO_LIFETIMEBOUND {
     return slot == none ? top_ : slots_[slot].children;
   }
 

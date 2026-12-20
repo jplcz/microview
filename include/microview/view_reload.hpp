@@ -10,7 +10,7 @@
  *
  * @code
  * microview::live_document find(app.desktop());
- * find.on_loaded([&model](microview::view_set &views, microview::view &) noexcept {
+ * find.on_loaded([&model](microview::view_set &views) noexcept {
  *   if (const auto list = views.find<microview::list_box>("results")) {
  *     list->set_model(model); // the views are new: models and handlers go on here, on every load
  *   }
@@ -47,16 +47,17 @@ inline constexpr view_load_options default_live_options{};
 /** @brief The views of a document, shown in a group, that a new version of the document replaces. */
 class RELOCO_POINTER MICROVIEW_API live_document {
 public:
-  using loaded_fn = function<void(view_set &views, view &root)>;
+  using loaded_fn = function<void(view_set &views)>; ///< The new views; their root is `views.root()`.
   using error_fn = function<void(const view_load_error &error)>;
 
   /**
    * @brief Shows the document's views in @p place (it must outlive this object), loading with @p options (which
    * must too) and @p alloc.
    */
-  explicit live_document(group &place RELOCO_LIFETIME_CAPTURE_BY_THIS,
-                         const view_load_options &options RELOCO_LIFETIME_CAPTURE_BY_THIS = default_live_options,
-                         reloco::allocator_ref alloc = reloco::default_allocator()) noexcept;
+  explicit live_document(
+      group &place RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS,
+      const view_load_options &options RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS = default_live_options,
+      reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept;
   ~live_document();
   live_document(const live_document &) = delete;
   live_document &operator=(const live_document &) = delete;
@@ -81,14 +82,14 @@ public:
     RELOCO_UNSAFE("root_ is null or the root of the current set, which this document owns") { return root_.as_mut(); }
   }
   /** @brief The group the views are shown in. */
-  [[nodiscard]] group &place() const noexcept { return place_; }
+  [[nodiscard]] group &place() const noexcept RELOCO_LIFETIMEBOUND { return place_; }
   /** @brief The last mistake told (empty after a load that worked). */
   [[nodiscard]] const view_load_error &last_error() const & noexcept RELOCO_LIFETIMEBOUND { return last_error_; }
   const view_load_error &last_error() const && = delete;
 
 private:
   // The id of the view at the end of the focus chain under the root shown; empty when it has none.
-  [[nodiscard]] string_view focused_id() const noexcept;
+  [[nodiscard]] string_view focused_id() const noexcept RELOCO_LIFETIMEBOUND;
   // Focuses the view @p id of the views shown, and the groups on the way to it.
   void focus_id(string_view id) noexcept;
 
@@ -123,7 +124,8 @@ namespace microview {
 class RELOCO_POINTER MICROVIEW_API document_file {
 public:
   /** @brief Shows @p path (copied; at most 255 bytes) in @p doc (it must outlive this object). */
-  document_file(live_document &doc RELOCO_LIFETIME_CAPTURE_BY_THIS, string_view path, int interval_ms = 500) noexcept;
+  document_file(live_document &doc RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS, string_view path,
+                int interval_ms = 500) noexcept;
   ~document_file() = default;
   document_file(const document_file &) = delete;
   document_file &operator=(const document_file &) = delete;

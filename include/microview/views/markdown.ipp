@@ -85,7 +85,8 @@ struct RELOCO_POINTER list_marker {
   bool numbered{false};
 };
 
-[[nodiscard]] inline bool is_list_item(string_view t, std::size_t b, std::size_t e, list_marker &out) noexcept {
+[[nodiscard]] inline bool is_list_item(string_view t RELOCO_LIFETIME_CAPTURE_BY(out), std::size_t b, std::size_t e,
+                                       list_marker &out) noexcept {
   const std::size_t s = skip_spaces(t, b, e);
   if (s >= e) {
     return false;
@@ -624,7 +625,9 @@ MICROVIEW_INLINE void markdown_view::set_scroll_bar(scroll_bar &bar) noexcept {
     bar_ = nullptr;
     old->clear_client();
   }
-  RELOCO_UNSAFE("clients and bars cannot move, and a client and its bar unlink each other when either is destroyed") { bar_ = &bar; }
+  RELOCO_UNSAFE("clients and bars cannot move, and a client and its bar unlink each other when either is destroyed") {
+    bar_ = &bar;
+  }
   bar.set_client(*this);
   sync_bar();
 }

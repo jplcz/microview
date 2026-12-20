@@ -184,6 +184,8 @@ TEST(ViewJson, TellsWhereADocumentIsWrongAndMakesNothing) {
       mistake(views,
               R"({"type": "group", "children": [{"type": "list", "scroll_bar": "s"}, {"type": "text", "id": "s"}]})"),
       "/children/0/scroll_bar: not the kind of view wanted: s");
+  EXPECT_EQ(mistake(views, R"({"type": "label", "id": "me", "link": "me"})"),
+            "/link: a view cannot link to itself: me");
   EXPECT_EQ(mistake(views, R"({"type": "splitter", "children": [{"type": "text"}]})"),
             "/children: a splitter takes two views");
   EXPECT_EQ(mistake(views, R"({"type": "text", "children": []})"), "/children: this type takes no views: text");
@@ -242,7 +244,7 @@ TEST(ViewJson, TakesTheCallersTypesCommandsAndPainters) {
   const std::array<view_type, 1> types{{{"greeter", make_greeter, nullptr}}};
   const std::array<command_name, 1> commands{{{"launch", commands::user_commands + 7}}};
   check_painter checks;
-  const std::array<painter_name, 1> painters{{{"tick", &checks}}};
+  const std::array<painter_name, 1> painters{{{"tick", checks}}};
   view_load_options options;
   options.types = types;
   options.commands = commands;
@@ -261,7 +263,7 @@ TEST(ViewJson, TakesTheCallersTypesCommandsAndPainters) {
   EXPECT_EQ(views.find<button>("go")->command(), commands::user_commands + 7);
   EXPECT_EQ(views.find<button>("n")->command(), 1234U);
   const reloco::span<const table_column> cols = views.find<table_view>("t")->columns();
-  EXPECT_EQ(cols.front().painter.get(), &checks);
+  EXPECT_EQ(cols.front().painter.as_ptr(), &checks);
   EXPECT_EQ(mistake(views, R"({"type": "greeter", "greeting": 5})", options), "/greeting: expected a string");
   views.clear();
   EXPECT_EQ(views.size(), 0U);
@@ -315,7 +317,7 @@ public:
     return static_cast<view &>(*s);
   }
   static result<void> adopt_json(view_builder & /*b*/, view &parent,
-                                 reloco::span<const reloco::value_ptr<view>> children) noexcept {
+                                 reloco::span<const reloco::optional<view &>> children) noexcept {
     for (std::size_t i = children.size(); i-- > 0;) {
       static_cast<stack &>(parent).insert(*children[i]);
     }
@@ -362,7 +364,7 @@ TEST(ViewJson, ARegistrationHidesEarlierOnesAndARegistryCanBeTheLoadsOwn) {
   view_type_registry own;
   const view_type_registration stacks{view_type::of<stack>(), own};
   view_load_options options;
-  options.registry = &own;
+  options.registry = own;
   EXPECT_EQ(mistake(views, R"({"type": "stack", "children": []})", options), "loaded");
   EXPECT_EQ(mistake(views, R"({"type": "gauge"})", options), "/type: unknown type: gauge"); // not in this one
   EXPECT_EQ(mistake(views, R"({"type": "stack"})"), "/type: unknown type: stack");          // nor this in the default
@@ -507,10 +509,10 @@ TEST(ViewJson, SavesViewsCodePutInAndTellsWhatItCannotSave) {
 
   styled_text_painter styled([](const item_model &, const model_index &, const style &s) noexcept { return s; });
   const reloco::span<table_column> cols = views.find<table_view>("t")->columns();
-  cols.front().painter = &styled;
+  cols.front().painter = styled;
   EXPECT_EQ(round_trip(views, g, none),
             "save /children/2/columns/0/painter: a painter with no name: name it in view_load_options::painters");
-  const std::array<painter_name, 1> painters{{{"styled", &styled}}};
+  const std::array<painter_name, 1> painters{{{"styled", styled}}};
   view_load_options named;
   named.painters = painters;
   view_set again2;
@@ -543,7 +545,7 @@ TEST(ViewJson, RejectsAClassThatDeclaresNoTypeOfItsOwn) {
 TEST(ViewJson, GivesViewsThemesByNameOrByTheStylesTheyChange) {
   theme alarm = theme::classic();
   alarm.window_body = style{color::white(), color::red(), attr::bold};
-  const std::array<theme_name, 1> themes{{{"alarm", &alarm}}};
+  const std::array<theme_name, 1> themes{{{"alarm", alarm}}};
   view_load_options options;
   options.themes = themes;
   view_set views;

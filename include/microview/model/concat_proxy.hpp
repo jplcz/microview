@@ -44,7 +44,7 @@ public:
   class RELOCO_POINTER MICROVIEW_API part final : public model_listener {
   public:
     /** @brief Shows @p source's rows after those of the parts made before (a reset of @p owner). */
-    part(concat_proxy &owner RELOCO_LIFETIME_CAPTURE_BY_THIS, item_model &source) noexcept;
+    part(concat_proxy &owner RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS, item_model &source) noexcept;
     ~part() override;
     part(const part &) = delete;
     part &operator=(const part &) = delete;
@@ -76,12 +76,13 @@ public:
     // A change below the top level: not shown, so not passed on.
     [[nodiscard]] static bool hidden(const model_index &parent) noexcept { return parent.valid(); }
 
-    reloco::value_ptr<concat_proxy> owner_;
-    reloco::pin_list_hook hook_; // on owner_'s parts
+    reloco::optional<concat_proxy &> owner_; // none once the proxy went
+    reloco::pin_list_hook hook_;             // on owner_'s parts
     std::uint64_t number_ = 0;
   };
 
-  explicit concat_proxy(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept : item_model(alloc) {}
+  explicit concat_proxy(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
+      : item_model(alloc) {}
   concat_proxy(const concat_proxy &) = delete;
   concat_proxy &operator=(const concat_proxy &) = delete;
   concat_proxy(concat_proxy &&) = delete;

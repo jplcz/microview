@@ -77,7 +77,7 @@ template <> struct object_class_of<object> {
 
 } // namespace detail
 
-class RELOCO_POINTER MICROVIEW_API object {
+class MICROVIEW_API object {
 public:
   using object_self = object;
 
@@ -106,7 +106,8 @@ protected:
   ~object() = default;
 };
 
-/** @brief @p o as a @p T when it is one, or derives from one (`object::is_a`); nothing otherwise (Rust's `downcast_ref`). */
+/** @brief @p o as a @p T when it is one, or derives from one (`object::is_a`); nothing otherwise (Rust's
+ * `downcast_ref`). */
 template <typename T> [[nodiscard]] reloco::optional<T &> object_cast(object &o RELOCO_LIFETIMEBOUND) noexcept {
   static_assert(std::is_base_of_v<object, T>, "object_cast: T must be a microview::object");
   if (!o.is_a(reloco::type_id::of<T>())) {
@@ -149,7 +150,6 @@ template <typename T>
   const ::microview::object_class &cls::of_class() const noexcept {                                                    \
     return ::microview::detail::object_class_of<cls>::value;                                                           \
   }
-
 
 #if MICROVIEW_SHARED_PROVIDE_DEFINITIONS
 #include "object.ipp"

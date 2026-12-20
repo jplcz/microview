@@ -29,9 +29,9 @@
 namespace microview {
 
 /** @brief Selected rows by key; see the file comment. */
-class RELOCO_POINTER MICROVIEW_API key_selection {
+class RELOCO_OWNER MICROVIEW_API key_selection {
 public:
-  explicit key_selection(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept;
+  explicit key_selection(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept;
   key_selection(const key_selection &) = delete;
   key_selection &operator=(const key_selection &) = delete;
   key_selection(key_selection &&) = delete;

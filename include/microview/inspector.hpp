@@ -35,7 +35,7 @@ public:
   using namer = function<string_view(const view &v)>;
 
   /** @brief Puts the inspector on @p app, hidden until its key (F12) is pressed. */
-  explicit inspector(application &app RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  explicit inspector(application &app RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
   ~inspector() override = default;
   inspector(const inspector &) = delete;
   inspector &operator=(const inspector &) = delete;
@@ -76,7 +76,7 @@ public:
   void overlay_view_leaving(view &v) noexcept override;
 
 private:
-  [[nodiscard]] group &top() const noexcept { return app_.screen_group(); }
+  [[nodiscard]] group &top() const noexcept RELOCO_LIFETIMEBOUND { return app_.screen_group(); }
   [[nodiscard]] std::size_t depth_of(const view &v) const noexcept;
   void step(std::size_t n, bool forward) noexcept;
   void pick_at(point p) noexcept;

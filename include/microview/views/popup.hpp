@@ -80,14 +80,14 @@ class RELOCO_POINTER MICROVIEW_API menu_popup final : public popup {
 public:
   MICROVIEW_OBJECT(menu_popup, popup);
   /** @brief @p items must outlive the popup. */
-  explicit menu_popup(reloco::span<const menu_item> items = {}) noexcept : popup({}) {
+  explicit menu_popup(reloco::span<const menu_item> items RELOCO_LIFETIMEBOUND = {}) noexcept : popup({}) {
     box_.set_shadow(false); // the popup casts it
     insert(box_);
     set_items(items);
   }
 
   /** @brief Shows @p items (they must outlive the popup) and takes their size. */
-  void set_items(reloco::span<const menu_item> items) noexcept {
+  void set_items(reloco::span<const menu_item> items RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     const extent s = menu_box::size_for(items);
     set_bounds(rect::at(bounds().origin(), s));
     box_.set_bounds(rect::at({}, s));
@@ -136,7 +136,8 @@ class RELOCO_POINTER MICROVIEW_API list_popup final : public popup {
 public:
   MICROVIEW_OBJECT(list_popup, popup);
   /** @brief @p items must outlive the popup; it shows at most @p rows of them at a time. */
-  explicit list_popup(reloco::span<const string_view> items = {}, int width = 10, int rows = 8) noexcept
+  explicit list_popup(reloco::span<const string_view> items RELOCO_LIFETIMEBOUND = {}, int width = 10,
+                      int rows = 8) noexcept
       : popup({}), list_({}), bar_({}) {
     list_.set_scroll_bar(bar_);
     insert(list_);
@@ -146,7 +147,7 @@ public:
   }
 
   /** @brief Shows @p items (they must outlive the popup), @p width wide and at most @p rows tall, from the top. */
-  void configure(reloco::span<const string_view> items, int width, int rows) noexcept;
+  void configure(reloco::span<const string_view> items RELOCO_LIFETIME_CAPTURE_BY_THIS, int width, int rows) noexcept;
 
   /** @brief The current item: the one picked once the popup finished with `commands::ok`. */
   [[nodiscard]] std::size_t current() const noexcept { return list_.current(); }

@@ -169,7 +169,7 @@ public:
   /** @brief A canvas over the whole of @p buffer, drawing with @p colors (which must outlive the canvas). */
   explicit canvas(screen_buffer &buffer RELOCO_LIFETIMEBOUND,
                   const theme &colors RELOCO_LIFETIMEBOUND = default_theme) noexcept
-      : buffer_(buffer), theme_(&colors), clip_(buffer.bounds()), size_(buffer.size()) {}
+      : buffer_(buffer), theme_(colors), clip_(buffer.bounds()), size_(buffer.size()) {}
 
   /** @brief The theme views take their styles from. */
   // the theme is the caller's (see the constructor), not the canvas'.
@@ -177,22 +177,31 @@ public:
 
   /**
    * @brief The same canvas, whose cells link to @p uri (a hyperlink, where the terminal shows them): text drawn
-   * through it is the link's. The address is copied into the frame's `link_table`; an empty one draws without a link,
-   * as does a buffer without a table or a full table.
+   * through it is the link's. The address is copied into the canvas' `link_table` (`with_links`); an empty one draws
+   * without a link, as does a canvas without a table or a full table.
    */
   [[nodiscard]] canvas linked(string_view uri) const noexcept {
     canvas c(*this);
-    const reloco::optional<link_table &> links = buffer_.links();
-    c.link_ = links ? links->intern(uri) : std::uint16_t{0};
+    c.link_ = links_ ? links_->intern(uri) : std::uint16_t{0};
     return c;
   }
   /** @brief The number of the link the canvas draws with, in the frame's `link_table`; 0 for none. */
   [[nodiscard]] std::uint16_t link() const noexcept { return link_; }
 
+  /**
+   * @brief The same canvas, numbering its cells' links (`cell::link`, `linked`) in @p links, which must outlive it.
+   * Without a table, the default, links are not drawn.
+   */
+  [[nodiscard]] canvas with_links(link_table &links RELOCO_LIFETIMEBOUND) const noexcept {
+    canvas c(*this);
+    c.links_ = links;
+    return c;
+  }
+
   /** @brief The same canvas, drawing with @p colors (which must outlive it) instead of its theme. */
   [[nodiscard]] canvas with_colors(const theme &colors RELOCO_LIFETIMEBOUND) const noexcept {
     canvas c(*this);
-    c.theme_ = &colors;
+    c.theme_ = colors;
     return c;
   }
 
@@ -402,7 +411,8 @@ private:
   };
 
   screen_buffer &buffer_;
-  reloco::value_ptr<const theme> theme_;
+  reloco::optional<const theme &> theme_{};
+  reloco::optional<link_table &> links_{};
   point origin_{};
   rect clip_{};
   extent size_{};

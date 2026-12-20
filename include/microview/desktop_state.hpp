@@ -46,7 +46,9 @@ struct RELOCO_POINTER tracked_window {
   reloco::value_ptr<window> target{};
 
   tracked_window() = default;
-  tracked_window(string_view i, window &w RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept : id(i), target(&w) {}
+  tracked_window(string_view i RELOCO_LIFETIMEBOUND,
+                 window &w RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
+      : id(i), target(&w) {}
 };
 
 /** @brief One window in a saved layout. */

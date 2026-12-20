@@ -36,14 +36,15 @@
 
 namespace microview {
 
-class RELOCO_POINTER MICROVIEW_API masked_input : public view {
+class MICROVIEW_API masked_input : public view {
 public:
   MICROVIEW_OBJECT(masked_input, view);
   /**
    * @brief @p mask (ASCII, it must outlive the view) shapes the text, which @p storage holds: its first
    * `mask.size()` bytes (fewer if it is shorter).
    */
-  masked_input(rect bounds, string_view mask, reloco::span<char> storage RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  masked_input(rect bounds, string_view mask RELOCO_LIFETIMEBOUND,
+               reloco::span<char> storage RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
 
   ~masked_input() override;
   masked_input(const masked_input &) = delete;
