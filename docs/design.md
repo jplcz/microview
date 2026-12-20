@@ -197,7 +197,7 @@ an application there is none, and views do without. It offers three things:
   the window list), and return the popup shown so `close_popup` can take it away early. The popup gets every event
   while it is open; a press outside it or Esc
   finishes it with 0.
-- `add_timer` and `remove_timer` keep `view_timer`s (below).
+- `add_timer` keeps `view_timer`s (below) on a `reloco::pin_list`; a timer disarms itself.
 - `copy_to_clipboard` and `clipboard` keep the text in a vector from the application's allocator, and offer it to
   the backend too (`backend::set_clipboard`: OSC 52 on terminals, SDL's clipboard). Where the backend can read the
   system clipboard (`read_clipboard`, SDL), paste takes that.

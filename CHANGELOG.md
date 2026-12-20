@@ -357,3 +357,13 @@
 - Fixed: `io_driver` used `reloco::io::signal_set` where reloco has none (no POSIX), so `<microview/io.hpp>` did not
   compile there; `watch_resize` is now POSIX only. `file_dialog`'s type name and out-of-line definitions are now left
   out with the rest of it, so `<microview/file_dialog.hpp>` compiles where there is no file dialog.
+- Ported to reloco-tidy v2:
+  - Back links are `reloco::optional<T &>` accessors (`owner()`, `next_sibling()`, `current()`, `host()`, ...);
+    `set_scroll_bars` takes `optional<scroll_bar &>`.
+  - `scroll_bar::set_client(scroll_client &)` and `clear_client()`, `screen_buffer::set_links(link_table &)`,
+    `application::set_help(help_provider &)` and `clear_help()`.
+  - Registries, `object_cast` and `find` return `reloco::optional<T &>` or `result<T &>`.
+- Linked lists (view children, timers, overlays, watchers, popup and dialog stacks, form rows, concat_proxy parts,
+  view type registrations) are `reloco::pin_list`s: nodes unlink themselves as they go. `view_host::remove_timer`
+  is gone: a `view_timer` stops itself.
+- Fixed: destroying an open dialog or popup left the application pointing at it (`view_host::close_dialog`).

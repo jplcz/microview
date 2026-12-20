@@ -29,13 +29,14 @@
 #include "views/widgets.hpp"
 
 #include <reloco/lifetime.hpp>
+#include <reloco/pin_list.hpp>
 #include <reloco/value_ptr.hpp>
 
 namespace microview {
 
 class form;
 
-/** @brief One row of a form: the label, the field it names and the field's message; it must outlive the form. */
+/** @brief One row of a form: the label, the field it names and the field's message; it leaves its form as it goes. */
 class RELOCO_POINTER form_field {
 public:
   /** @brief Sets `message` to what is wrong with the field, or leaves it empty when nothing is. */
@@ -84,7 +85,7 @@ private:
   message_view message_;
   checker check_{};
   reloco::value_ptr<view> control_{};
-  reloco::value_ptr<form_field> next_{};
+  reloco::pin_list_hook hook_; // on its form's rows
   int height_{1};
 };
 
@@ -95,15 +96,15 @@ public:
 
   /**
    * @brief Adds @p row with @p control (@p height rows tall) under the rows before it. Both become the form's
-   * (the control a child of it); they must outlive it or be removed first.
+   * (the control a child of it); a row leaves the form as it goes.
    */
-  // the row and control are linked into the form, which unlinks them.
+  // the control is linked into the row; the row leaves the form as it goes.
   void add(form_field &row, view &control RELOCO_LIFETIME_CAPTURE_BY(row), int height = 1) noexcept;
 
   /** @brief The width of the label column: the widest label's. */
   [[nodiscard]] int label_width() const noexcept {
     int w = 0;
-    for (reloco::value_ptr<form_field> r = first_; r; r = r->next_) {
+    for (reloco::optional<form_field &> r = rows_.front(); r; r = rows_.next(*r)) {
       const int rw = hotkey_text_width(r->caption_.text());
       w = rw > w ? rw : w;
     }
@@ -115,7 +116,7 @@ public:
 
   /** @brief Takes every message away. */
   void clear_messages() noexcept {
-    for (reloco::value_ptr<form_field> r = first_; r; r = r->next_) {
+    for (reloco::optional<form_field &> r = rows_.front(); r; r = rows_.next(*r)) {
       r->message_.set_text({});
     }
     relayout();
@@ -131,7 +132,7 @@ protected:
   void resized(extent old_size) noexcept override;
 
 private:
-  reloco::value_ptr<form_field> first_{};
+  reloco::pin_list<form_field, &form_field::hook_> rows_; // top to bottom
   int gap_{1};
 };
 

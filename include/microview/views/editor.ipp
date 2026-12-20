@@ -300,17 +300,20 @@ MICROVIEW_INLINE void editor::set_word_wrap(bool wrap) noexcept {
 
 // ---- scroll bars ----------------------------------------------------------------------------------------------
 
-MICROVIEW_INLINE void editor::set_scroll_bars(reloco::value_ptr<scroll_bar> horizontal,
-                                              reloco::value_ptr<scroll_bar> vertical) noexcept {
-  unlink_bar(hbar_, horizontal.get());
-  unlink_bar(vbar_, vertical.get());
-  hbar_ = horizontal;
-  vbar_ = vertical;
-  if (hbar_) {
-    hbar_->set_client(this);
+MICROVIEW_INLINE void editor::set_scroll_bars(reloco::optional<scroll_bar &> horizontal,
+                                              reloco::optional<scroll_bar &> vertical) noexcept {
+  unlink_bar(hbar_, horizontal.as_ptr());
+  unlink_bar(vbar_, vertical.as_ptr());
+  RELOCO_UNSAFE("a bar and its client unlink each other when either is destroyed (scroll_bar_gone, ~editor): the bar "
+                "is null or live") {
+    hbar_ = horizontal.as_ptr();
+    vbar_ = vertical.as_ptr();
   }
-  if (vbar_) {
-    vbar_->set_client(this);
+  if (horizontal) {
+    horizontal->set_client(*this);
+  }
+  if (vertical) {
+    vertical->set_client(*this);
   }
   sync_bars();
 }
@@ -338,10 +341,10 @@ MICROVIEW_INLINE void editor::sync_bars() noexcept {
   if (vbar_) {
     const std::size_t rows = row_count();
     const int last = rows > to_size(size().height) ? to_int(rows - to_size(size().height)) : 0;
-    vbar_->set_params(to_int(top_), 0, last, page);
+    vbar()->set_params(to_int(top_), 0, last, page);
   }
   if (hbar_) {
-    hbar_->set_params(left_, 0, wrapping() ? 0 : 255, text_columns() > 1 ? text_columns() - 1 : 1);
+    hbar()->set_params(left_, 0, wrapping() ? 0 : 255, text_columns() > 1 ? text_columns() - 1 : 1);
   }
 }
 
@@ -349,7 +352,10 @@ MICROVIEW_INLINE void editor::unlink_bar(reloco::value_ptr<scroll_bar> &current,
                                          const scroll_bar *replacement) noexcept {
   if (const reloco::value_ptr<scroll_bar> old = current; old && old.get() != replacement) {
     current = nullptr;
-    old->set_client(nullptr);
+    RELOCO_UNSAFE(
+        "a bar and its client unlink each other when either is destroyed (scroll_bar_gone, ~editor): old is live") {
+      old->clear_client();
+    }
   }
 }
 
@@ -826,7 +832,7 @@ MICROVIEW_INLINE void editor::describe(description &d) noexcept {
   d.add_position(cursor_line() + 1, line_count());
 }
 
-MICROVIEW_INLINE editor::~editor() { set_scroll_bars(nullptr, nullptr); }
+MICROVIEW_INLINE editor::~editor() { set_scroll_bars(reloco::nullopt, reloco::nullopt); }
 
 MICROVIEW_INLINE bool editor::open_context_menu(point local) noexcept {
   // The menu outlives this call: the command arrives later, from the application's loop.

@@ -28,6 +28,7 @@
 
 #include "item_model.hpp"
 
+#include <reloco/pin_list.hpp>
 #include <reloco/value_ptr.hpp>
 
 #include <cstddef>
@@ -76,7 +77,7 @@ public:
     [[nodiscard]] static bool hidden(const model_index &parent) noexcept { return parent.valid(); }
 
     reloco::value_ptr<concat_proxy> owner_;
-    reloco::value_ptr<part> next_{};
+    reloco::pin_list_hook hook_; // on owner_'s parts
     std::uint64_t number_ = 0;
   };
 
@@ -88,7 +89,7 @@ public:
   ~concat_proxy() override;
 
   /** @brief The part row @p row comes from, and in @p source_row its row there; none past the end. */
-  [[nodiscard]] reloco::value_ptr<part> part_of(std::size_t row, std::size_t &source_row) const noexcept;
+  [[nodiscard]] reloco::optional<part &> part_of(std::size_t row, std::size_t &source_row) const noexcept;
 
   /** @brief The source cell behind @p proxy (invalid for none). */
   [[nodiscard]] model_index map_to_source(const model_index &proxy) const noexcept;
@@ -116,7 +117,7 @@ private:
   void join(part &p) noexcept;
   void leave(part &p) noexcept;
 
-  reloco::value_ptr<part> first_{};
+  reloco::pin_list<part, &part::hook_> parts_; // in the order they show
   std::uint64_t next_number_ = 1;
 };
 

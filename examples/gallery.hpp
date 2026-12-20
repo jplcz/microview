@@ -234,7 +234,7 @@ public:
     notes.set_highlighter(
         [](std::size_t, string_view line, highlight_sink &marks) noexcept { mark_keys(line, marks); });
     text.set_help_context(help_text);
-    notes.set_scroll_bars(nullptr, &notes_bar);
+    notes.set_scroll_bars(reloco::nullopt, notes_bar);
     text.insert(notes);
     text.insert(notes_bar);
     // Data: a table and a dashboard.

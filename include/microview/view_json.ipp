@@ -910,7 +910,7 @@ MICROVIEW_INLINE void view_type_registry::state::reindex() noexcept {
   indexed = false;
   index.clear();
   by_class.clear();
-  for (reloco::value_ptr<const view_type_registration> r = first; r; r = r->next_) {
+  for (reloco::optional<view_type_registration &> r = registrations.front(); r; r = registrations.next(*r)) {
     // Newest first: a name already in hides those registered before it, and so does a class.
     const bool named = index.contains(r->type_.name) || index.try_insert(r->type_.name, r->self_);
     const bool classed =
@@ -939,7 +939,7 @@ MICROVIEW_INLINE reloco::optional<const view_type &> view_type_registry::find(st
       return at->as_ref();
     }
   }
-  for (reloco::value_ptr<const view_type_registration> r = s->first; r; r = r->next_) {
+  for (reloco::optional<view_type_registration &> r = s->registrations.front(); r; r = s->registrations.next(*r)) {
     if (r->type_.name == name) {
       RELOCO_UNSAFE(
           "a registration unlinks itself (and marks the index stale) before it goes: the ones listed are live") {
@@ -965,7 +965,7 @@ MICROVIEW_INLINE reloco::optional<const view_type &> view_type_registry::find(re
       return at->as_ref();
     }
   }
-  for (reloco::value_ptr<const view_type_registration> r = s->first; r; r = r->next_) {
+  for (reloco::optional<view_type_registration &> r = s->registrations.front(); r; r = s->registrations.next(*r)) {
     if (r->type_.type && r->type_.type == type) {
       RELOCO_UNSAFE(
           "a registration unlinks itself (and marks the index stale) before it goes: the ones listed are live") {
@@ -978,26 +978,16 @@ MICROVIEW_INLINE reloco::optional<const view_type &> view_type_registry::find(re
 
 MICROVIEW_INLINE view_type_registration::view_type_registration(const view_type &type,
                                                                 view_type_registry &registry) noexcept
-    : type_(type), registry_(&registry) {
+    : type_(type), registry_(registry) {
   const reloco::guarded_mutex<view_type_registry::state>::guard s = registry.state_.lock();
-  next_ = s->first;
-  s->first = this; // the last registered is found first
+  s->registrations.push_front(*this); // the last registered is found first
   s->changed();
 }
 
 MICROVIEW_INLINE view_type_registration::~view_type_registration() {
-  const reloco::guarded_mutex<view_type_registry::state>::guard s = registry_->state_.lock();
+  const reloco::guarded_mutex<view_type_registry::state>::guard s = registry_.state_.lock();
   s->changed();
-  if (s->first.get() == this) {
-    s->first = next_;
-    return;
-  }
-  for (reloco::value_ptr<view_type_registration> r = s->first; r; r = r->next_) {
-    if (r->next_.get() == this) {
-      r->next_ = next_;
-      return;
-    }
-  }
+  s->registrations.remove(*this); // under the lock: the hook's own unlink would race the registry's other users
 }
 
 // ---- view_builder ----------------------------------------------------------------------------------------------

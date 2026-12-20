@@ -12,7 +12,7 @@
  * microview::scroller view({1, 1, 30, 10});
  * microview::scroll_bar vbar({31, 1, 1, 10});
  * view.set_content(form);
- * view.set_scroll_bars(nullptr, &vbar);
+ * view.set_scroll_bars(reloco::nullopt, vbar);
  * @endcode
  *
  * The content keeps its size and moves under the scroller. The wheel scrolls it (Shift: sideways), and so do the
@@ -59,7 +59,7 @@ public:
 
   /** @brief Follows and moves @p horizontal and @p vertical (either may be null) until any of them is destroyed. */
   // the scroller and its bars unlink each other when either is destroyed.
-  void set_scroll_bars(reloco::value_ptr<scroll_bar> horizontal, reloco::value_ptr<scroll_bar> vertical) noexcept;
+  void set_scroll_bars(reloco::optional<scroll_bar &> horizontal, reloco::optional<scroll_bar &> vertical) noexcept;
 
   void scrolled(scroll_bar &bar) noexcept override;
 
@@ -76,10 +76,22 @@ private:
   void unlink_bar(reloco::value_ptr<scroll_bar> &current, const scroll_bar *replacement) noexcept {
     if (const reloco::value_ptr<scroll_bar> old = current; old && old.get() != replacement) {
       current = nullptr;
-      old->set_client(nullptr);
+      old->clear_client();
     }
   }
 
+  [[nodiscard]] reloco::optional<scroll_bar &> hbar() const noexcept {
+    RELOCO_UNSAFE("a bar and its client unlink each other when either is destroyed (scroll_bar_gone, ~scroller): the "
+                  "bar is null or live") {
+      return hbar_.as_mut();
+    }
+  }
+  [[nodiscard]] reloco::optional<scroll_bar &> vbar() const noexcept {
+    RELOCO_UNSAFE("a bar and its client unlink each other when either is destroyed (scroll_bar_gone, ~scroller): the "
+                  "bar is null or live") {
+      return vbar_.as_mut();
+    }
+  }
   reloco::value_ptr<scroll_bar> hbar_{};
   reloco::value_ptr<scroll_bar> vbar_{};
   point offset_{};

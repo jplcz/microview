@@ -81,7 +81,7 @@ public:
     RELOCO_UNSAFE("root_ is null or the root of the current set, which this document owns") { return root_.as_mut(); }
   }
   /** @brief The group the views are shown in. */
-  [[nodiscard]] group &place() const noexcept { return *place_; }
+  [[nodiscard]] group &place() const noexcept { return place_; }
   /** @brief The last mistake told (empty after a load that worked). */
   [[nodiscard]] const view_load_error &last_error() const & noexcept RELOCO_LIFETIMEBOUND { return last_error_; }
   const view_load_error &last_error() const && = delete;
@@ -92,7 +92,7 @@ private:
   // Focuses the view @p id of the views shown, and the groups on the way to it.
   void focus_id(string_view id) noexcept;
 
-  reloco::value_ptr<group> place_;
+  group &place_;
   const view_load_options &options_;
   reloco::array<view_set, 2> sets_;
   std::size_t current_{0};

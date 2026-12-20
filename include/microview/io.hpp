@@ -60,11 +60,11 @@ public:
   using quit_handler = function<void()>;
 
   io_driver(application &app RELOCO_LIFETIMEBOUND, Reactor &reactor RELOCO_LIFETIMEBOUND) noexcept
-      : app_(&app), reactor_(&reactor), redraw_(reactor) {
+      : app_(app), reactor_(reactor), redraw_(reactor) {
     input_.on_ready([this](reloco::io::io_events) noexcept { pump(); });
     timers_.on_expiry([this]() noexcept { pump(); });
     escape_.on_expiry([this]() noexcept {
-      app_->output().expire_pending_input(); // no more of the sequence came: a lone ESC is the Escape key
+      app_.output().expire_pending_input(); // no more of the sequence came: a lone ESC is the Escape key
       pump();
     });
     ticker_.on_expiry([this]() noexcept { pump(); });
@@ -87,29 +87,29 @@ public:
    * polls it on a timer when it has none or the reactor does not watch descriptors.
    */
   [[nodiscard]] result<void> start() noexcept {
-    if (const auto r = app_->start(); !r) {
+    if (const auto r = app_.start(); !r) {
       return r;
     }
     if constexpr (std::is_same_v<source_type, int>) {
-      if (const int fd = app_->output().input_descriptor(); fd >= 0) {
+      if (const int fd = app_.output().input_descriptor(); fd >= 0) {
         return watch(fd);
       }
     }
     // Interrupt-driven devices wake the reactor themselves: a completion post is safe from an interrupt handler.
-    if (app_->output().notify_input([this]() noexcept { (void)redraw_.post(); })) {
+    if (app_.output().notify_input([this]() noexcept { (void)redraw_.post(); })) {
       notified_ = true;
-      busy_.emplace(*reactor_); // nothing else is armed for the input: keep run() going until the application quits
+      busy_.emplace(reactor_); // nothing else is armed for the input: keep run() going until the application quits
       schedule_timers();
       return {};
     }
-    ticker_.start_periodic(*reactor_, interval_);
+    ticker_.start_periodic(reactor_, interval_);
     schedule_timers();
     return {};
   }
 
   /** @brief Starts the application and watches @p source (a driver's wait object) for its input. */
   [[nodiscard]] result<void> start(source_type source) noexcept {
-    if (const auto r = app_->start(); !r) {
+    if (const auto r = app_.start(); !r) {
       return r;
     }
     return watch(source);
@@ -128,7 +128,7 @@ public:
 
   /** @brief Draws what changed, soon, from the reactor: after other callbacks changed views. Any time. */
   void request_redraw() noexcept {
-    if (app_->running()) {
+    if (app_.running()) {
       (void)redraw_.post();
     }
   }
@@ -136,13 +136,13 @@ public:
   /** @brief Stops watching and gives the backend back. The quit handler is not called. */
   void stop() noexcept {
     disarm();
-    app_->stop();
+    app_.stop();
   }
 
 private:
   [[nodiscard]] result<void> watch(source_type source) noexcept {
-    if (const auto r = input_.arm(*reactor_, source, reloco::io::io_events::readable()); !r) {
-      app_->stop();
+    if (const auto r = input_.arm(reactor_, source, reloco::io::io_events::readable()); !r) {
+      app_.stop();
       return r;
     }
     schedule_timers(); // ones the first frame started
@@ -152,28 +152,28 @@ private:
   // Handles what is ready, then schedules what the backend still needs: a flush of half a key sequence, or more
   // input when the batch limit was hit.
   void pump() noexcept {
-    if (!app_->running()) {
+    if (!app_.running()) {
       return;
     }
-    const result<std::size_t> handled = app_->pump(batch_);
-    if (!handled || !app_->running()) {
+    const result<std::size_t> handled = app_.pump(batch_);
+    if (!handled || !app_.running()) {
       finish();
       return;
     }
     if (*handled >= batch_) {
       (void)redraw_.post(); // more is waiting: let other work run first, then come back
     }
-    const int wait = app_->output().pending_input_timeout_ms();
+    const int wait = app_.output().pending_input_timeout_ms();
     if (wait >= 0) {
-      escape_.start_after(*reactor_, reloco::duration::from_millis(static_cast<unsigned>(wait)));
+      escape_.start_after(reactor_, reloco::duration::from_millis(static_cast<unsigned>(wait)));
     }
     schedule_timers();
   }
 
   void schedule_timers() noexcept {
     (void)timers_.cancel();
-    if (const int next = app_->next_timer_ms(); next >= 0) {
-      timers_.start_after(*reactor_, reloco::duration::from_millis(static_cast<unsigned>(next)));
+    if (const int next = app_.next_timer_ms(); next >= 0) {
+      timers_.start_after(reactor_, reloco::duration::from_millis(static_cast<unsigned>(next)));
     }
   }
 
@@ -183,10 +183,10 @@ private:
       return;
     }
     signals_->async_wait([this](result<int> signo) noexcept {
-      if (!signo || !app_->running()) {
+      if (!signo || !app_.running()) {
         return; // cancelled
       }
-      app_->output().refresh_size();
+      app_.output().refresh_size();
       pump();
       wait_for_signal();
     });
@@ -195,7 +195,7 @@ private:
 
   void finish() noexcept {
     disarm();
-    app_->stop();
+    app_.stop();
     if (on_quit_) {
       on_quit_();
     }
@@ -205,7 +205,7 @@ private:
     (void)input_.cancel();
     if (notified_) {
       notified_ = false;
-      (void)app_->output().notify_input({});
+      (void)app_.output().notify_input({});
     }
     busy_.reset();
     (void)escape_.cancel();
@@ -219,8 +219,8 @@ private:
 #endif
   }
 
-  reloco::value_ptr<application> app_;
-  reloco::value_ptr<Reactor> reactor_;
+  application &app_;
+  Reactor &reactor_;
 #if RELOCO_IO_HAS_POSIX
   reloco::value_ptr<reloco::io::signal_set<Reactor>> signals_{};
 #endif

@@ -8,6 +8,16 @@
 
 namespace microview {
 
+// Off the host's stack of open dialogs while its fields are still there (Rust's Drop): the host would keep a pointer
+// to a dead dialog, and read it on the next event.
+MICROVIEW_INLINE dialog::~dialog() {
+  if (open_) {
+    if (const reloco::optional<view_host &> h = host()) {
+      h->close_dialog(*this);
+    }
+  }
+}
+
 MICROVIEW_INLINE void dialog::describe(description &d) noexcept {
   d.add("dialog");
   d.add(title());

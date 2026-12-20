@@ -188,10 +188,10 @@ public:
   void set_scroll_bar(scroll_bar &bar) noexcept {
     if (const reloco::value_ptr<scroll_bar> old = bar_; old && old.get() != &bar) {
       bar_ = nullptr;
-      old->set_client(nullptr);
+      old->clear_client();
     }
-    bar_ = &bar;
-    bar.set_client(this);
+    RELOCO_UNSAFE("clients and bars cannot move, and a client and its bar unlink each other when either is destroyed") { bar_ = &bar; }
+    bar.set_client(*this);
     sync_bar();
   }
   void scroll_bar_gone(scroll_bar &bar) noexcept override;

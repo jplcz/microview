@@ -113,7 +113,7 @@ class RELOCO_POINTER MICROVIEW_API recording_backend final : public backend {
 public:
   explicit recording_backend(backend &inner RELOCO_LIFETIMEBOUND,
                              reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
-      : inner_(&inner), script_(alloc) {}
+      : inner_(inner), script_(alloc) {}
 
   /** @brief The script so far. */
   [[nodiscard]] string_view script() const & noexcept RELOCO_LIFETIMEBOUND {
@@ -128,28 +128,28 @@ public:
     complete_ = true;
   }
 
-  [[nodiscard]] result<void> open() noexcept override { return inner_->open(); }
-  void close() noexcept override { inner_->close(); }
-  [[nodiscard]] extent size() const noexcept override { return inner_->size(); }
-  [[nodiscard]] capabilities caps() const noexcept override { return inner_->caps(); }
-  [[nodiscard]] result<void> present(const screen_buffer &frame) noexcept override { return inner_->present(frame); }
-  void show_cursor(point p) noexcept override { inner_->show_cursor(p); }
-  void hide_cursor() noexcept override { inner_->hide_cursor(); }
+  [[nodiscard]] result<void> open() noexcept override { return inner_.open(); }
+  void close() noexcept override { inner_.close(); }
+  [[nodiscard]] extent size() const noexcept override { return inner_.size(); }
+  [[nodiscard]] capabilities caps() const noexcept override { return inner_.caps(); }
+  [[nodiscard]] result<void> present(const screen_buffer &frame) noexcept override { return inner_.present(frame); }
+  void show_cursor(point p) noexcept override { inner_.show_cursor(p); }
+  void hide_cursor() noexcept override { inner_.hide_cursor(); }
   [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) noexcept override;
-  [[nodiscard]] int input_descriptor() const noexcept override { return inner_->input_descriptor(); }
+  [[nodiscard]] int input_descriptor() const noexcept override { return inner_.input_descriptor(); }
   [[nodiscard]] bool notify_input(input_notify notify) noexcept override;
-  [[nodiscard]] int pending_input_timeout_ms() const noexcept override { return inner_->pending_input_timeout_ms(); }
-  void expire_pending_input() noexcept override { inner_->expire_pending_input(); }
-  void refresh_size() noexcept override { inner_->refresh_size(); }
-  void set_clipboard(string_view text) noexcept override { inner_->set_clipboard(text); }
-  [[nodiscard]] bool read_clipboard(const reloco::sink &out) noexcept override { return inner_->read_clipboard(out); }
-  [[nodiscard]] std::uint64_t now_ms() const noexcept override { return inner_->now_ms(); }
+  [[nodiscard]] int pending_input_timeout_ms() const noexcept override { return inner_.pending_input_timeout_ms(); }
+  void expire_pending_input() noexcept override { inner_.expire_pending_input(); }
+  void refresh_size() noexcept override { inner_.refresh_size(); }
+  void set_clipboard(string_view text) noexcept override { inner_.set_clipboard(text); }
+  [[nodiscard]] bool read_clipboard(const reloco::sink &out) noexcept override { return inner_.read_clipboard(out); }
+  [[nodiscard]] std::uint64_t now_ms() const noexcept override { return inner_.now_ms(); }
 
 private:
   void record(const event &e) noexcept;
   void append(string_view text) noexcept;
 
-  reloco::value_ptr<backend> inner_;
+  backend &inner_;
   reloco::vector<char> script_;
   bool typing_{false}; // the last line is a `type` line still open
   bool complete_{true};

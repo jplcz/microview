@@ -19,7 +19,7 @@ namespace detail::dialogs {
 
 MICROVIEW_INLINE find_replace_dialog::find_replace_dialog(editor &target, bool with_replace) noexcept
     : dialog({0, 0, 56, detail::dialogs::options_row(with_replace) + 7}, with_replace ? "Replace" : "Find"),
-      target_(&target), find_label_({2, 2, 10, 1}, "~F~ind:"),
+      target_(target), find_label_({2, 2, 10, 1}, "~F~ind:"),
       find_({12, 2, 41, 1}, reloco::span<char>(find_bytes_.data(), find_bytes_.size())),
       replace_label_({2, 4, 10, 1}, "~R~eplace:"),
       replace_({12, 4, 41, 1}, reloco::span<char>(replace_bytes_.data(), replace_bytes_.size())),
@@ -78,15 +78,15 @@ MICROVIEW_INLINE void find_replace_dialog::handle_event(event &e) noexcept {
   }
   if (e.command == detail::dialogs::find_next_command) {
     e.clear();
-    const bool found = find_.text().empty() || target_->find_next(find_.text(), options());
+    const bool found = find_.text().empty() || target_.find_next(find_.text(), options());
     say(found ? string_view() : string_view("Not found"));
   } else if (e.command == detail::dialogs::replace_command) {
     e.clear();
-    const bool found = find_.text().empty() || target_->replace_next(find_.text(), replace_.text(), options());
+    const bool found = find_.text().empty() || target_.replace_next(find_.text(), replace_.text(), options());
     say(found ? string_view() : string_view("No more found"));
   } else if (e.command == detail::dialogs::replace_all_command) {
     e.clear();
-    const std::size_t n = find_.text().empty() ? 0 : target_->replace_all(find_.text(), replace_.text(), options());
+    const std::size_t n = find_.text().empty() ? 0 : target_.replace_all(find_.text(), replace_.text(), options());
     detail::dialogs::fixed_text<40> text;
     microfmt::format_to(text.as_sink(), "{} replaced", n);
     say(text.view());
@@ -278,7 +278,7 @@ MICROVIEW_INLINE void color_picker::handle_event(event &e) noexcept {
 
 MICROVIEW_INLINE void toast::show(string_view text, int ms) noexcept {
   text_.assign(text);
-  class desktop &d = app_->desktop();
+  class desktop &d = app_.desktop();
   const extent area = d.size();
   int width = text_width(text_.view()) + 4;
   width = width > area.width - 2 ? area.width - 2 : width;

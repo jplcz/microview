@@ -8,6 +8,16 @@
 
 namespace microview {
 
+// Off the host's stack of open popups while its fields are still there (Rust's Drop): the host would keep a pointer
+// to a dead popup, and read it on the next event.
+MICROVIEW_INLINE popup::~popup() {
+  if (open_) {
+    if (const reloco::optional<view_host &> h = host()) {
+      h->close_popup(*this);
+    }
+  }
+}
+
 MICROVIEW_INLINE void popup::handle_popup_event(event &e) noexcept {
   if ((e.kind == event_kind::mouse && e.action == mouse_action::press && !rect::at({}, size()).contains(e.pos)) ||
       e.is_key(key::escape)) {

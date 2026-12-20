@@ -34,8 +34,11 @@
 #include <reloco/expected.hpp>
 #include <reloco/int_ops.hpp>
 #include <reloco/optional.hpp>
+#include <reloco/pin_list.hpp>
 #include <reloco/span.hpp>
 #include <reloco/value_ptr.hpp>
+
+#include <utility>
 
 #include <cstddef>
 #include <cstdint>
@@ -44,6 +47,7 @@ namespace microview {
 
 class group;
 class popup;
+class dialog;
 class window;
 struct menu_item;
 class view;
@@ -124,6 +128,8 @@ public:
    * going away (a coroutine destroyed mid-wait). Popups it opened stay open.
    */
   virtual void close_popup(popup &p) noexcept = 0;
+  /** @brief Takes @p d off the screen now, if it is open, without calling its handler: for a dialog destroyed open. */
+  virtual void close_dialog(dialog &d) noexcept = 0;
   /** @brief The keys editing views read as cut, copy, paste, select all, undo and redo (key_bindings.hpp). */
   [[nodiscard]] virtual reloco::span<const key_binding> edit_key_bindings() const noexcept;
   /**
@@ -131,25 +137,26 @@ public:
    * gets the command picked, or 0. Returns that popup (for `close_popup`), or null, and no call, when the host's
    * menu is already open or @p items is empty.
    */
-  virtual reloco::optional<popup &> open_menu(reloco::span<const menu_item> items, point screen_pos,
-                                             end_handler done) noexcept = 0;
+  virtual reloco::optional<popup &> open_menu(reloco::span<const menu_item> items RELOCO_LIFETIME_CAPTURE_BY_THIS,
+                                              point screen_pos,
+                                              end_handler done RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept = 0;
   /**
    * @brief Pops up a list of @p items (they must outlive it) @p width wide and at most @p rows tall at
    * @p screen_pos, with @p current highlighted, in a popup the host owns; @p done gets the index picked, or
    * `no_pick`. Returns that popup, or null, and no call, when the host's list is already open or @p items is empty.
    */
-  virtual reloco::optional<popup &> open_list(reloco::span<const string_view> items, int width, int rows,
-                                             std::size_t current, point screen_pos, pick_handler done) noexcept = 0;
+  virtual reloco::optional<popup &> open_list(reloco::span<const string_view> items RELOCO_LIFETIME_CAPTURE_BY_THIS,
+                                              int width, int rows, std::size_t current, point screen_pos,
+                                              pick_handler done RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept = 0;
   /** @brief Replaces the clipboard's text. */
   virtual void copy_to_clipboard(string_view text) noexcept = 0;
   /** @brief The clipboard's text, valid until the next clipboard call. */
   [[nodiscard]] virtual string_view clipboard() noexcept = 0;
   /** @brief Milliseconds on a steady clock (0 when there is none). */
   [[nodiscard]] virtual std::uint64_t now_ms() const noexcept = 0;
-  /** @brief Arms @p t (already set up by `view_timer::start`); false when the host keeps no time. */
+  /** @brief Arms @p t (already set up by `view_timer::start`); false when the host keeps no time. A timer disarms
+   * itself (`view_timer::stop`, or as it goes). */
   virtual bool add_timer(view_timer &t) noexcept = 0;
-  /** @brief Disarms @p t, if armed. */
-  virtual void remove_timer(view_timer &t) noexcept = 0;
   /** @brief @p v is leaving the screen (taken out of its group): the host forgets it, and whatever is inside it. */
   virtual void view_leaving(view &v) noexcept { (void)v; }
   /**
@@ -188,7 +195,7 @@ public:
   using handler = function<void()>;
 
   /** @brief A timer of @p owner, which it is usually a member of: it runs in the application @p owner is in. */
-  explicit view_timer(view &owner RELOCO_LIFETIMEBOUND) noexcept : owner_(&owner) {}
+  explicit view_timer(view &owner RELOCO_LIFETIMEBOUND) noexcept : owner_(owner) {}
   ~view_timer() { stop(); }
   view_timer(const view_timer &) = delete;
   view_timer &operator=(const view_timer &) = delete;
@@ -199,19 +206,15 @@ public:
 
   /** @brief Arms the timer, replacing an earlier start; false when its view is on no screen that keeps time. */
   bool start(int interval_ms, bool repeat = false) noexcept;
-  void stop() noexcept {
-    if (host_) {
-      host_->remove_timer(*this);
-    }
-  }
-  [[nodiscard]] bool pending() const noexcept { return static_cast<bool>(host_); }
+  void stop() noexcept { hook_.unlink(); }
+  [[nodiscard]] bool pending() const noexcept { return hook_.linked(); }
 
 private:
   friend class application;
   handler handler_{};
-  reloco::value_ptr<view> owner_;
-  reloco::value_ptr<view_host> host_{};
-  reloco::value_ptr<view_timer> next_{};
+
+  view &owner_;
+  reloco::pin_list_hook hook_; // on its host's armed timers while pending
   std::uint64_t deadline_ms_{0};
   int interval_ms_{0};
   bool repeat_{false};
@@ -341,17 +344,9 @@ public:
   }
   /** @brief The child of the owner above this one (bottom to top, the order `group::for_each` goes in); null at the
    * top. */
-  [[nodiscard]] reloco::optional<view &> next_sibling() const noexcept {
-    RELOCO_UNSAFE("siblings are linked only while in the same group, which unlinks them on removal") {
-      return above_.as_mut();
-    }
-  }
+  [[nodiscard]] reloco::optional<view &> next_sibling() const noexcept;
   /** @brief The sibling below in Z order (towards the bottom), if any. */
-  [[nodiscard]] reloco::optional<view &> previous_sibling() const noexcept {
-    RELOCO_UNSAFE("siblings are linked only while in the same group, which unlinks them on removal") {
-      return below_.as_mut();
-    }
-  }
+  [[nodiscard]] reloco::optional<view &> previous_sibling() const noexcept;
 
   /** @brief Draws the whole view; @p c is clipped to the view and to everything above it on screen. */
   virtual void draw(canvas &c) noexcept = 0;
@@ -445,8 +440,7 @@ private:
 
   rect bounds_;
   reloco::value_ptr<group> owner_{};
-  reloco::value_ptr<view> above_{}; // next in Z order (towards the top)
-  reloco::value_ptr<view> below_{};
+  reloco::pin_list_hook sibling_hook_; // on owner_'s children
   string_view tooltip_{};
   reloco::value_ptr<const theme> theme_{};
   int hint_size_{0};
@@ -491,7 +485,7 @@ public:
       v.leaving_host(*h);
     }
     v.damage_in_owner(v.footprint()); // what it covered shows again
-    unlink(v);
+    children_.remove(v);
     v.owner_ = nullptr;
   }
 
@@ -501,7 +495,7 @@ public:
   /** @brief Focuses @p v (a focusable child); in a group that raises its focused child, brings it to the front. */
   void focus(view &v) noexcept {
     if (v.owner_.get() == this && v.focusable_) {
-      set_current(&v);
+      set_current(v);
       if (raises_focused_) {
         bring_to_front(v);
       }
@@ -542,27 +536,27 @@ public:
    * visible focusable groups (a group with no stop inside is a stop itself).
    */
   template <typename F> void for_each_focus_stop(F &&f) noexcept {
-    reloco::value_ptr<view> pending{}; // a group: a stop unless a stop inside it follows
-    reloco::value_ptr<view> v = bottom_;
+    reloco::optional<view &> pending{}; // a group: a stop unless a stop inside it follows
+    reloco::optional<view &> v = first_child();
     while (v) {
       if (v->visible_ && v->focusable_) {
         if (pending && !inside(*v, *pending)) {
           f(*pending);
         }
-        pending = nullptr;
+        pending = reloco::nullopt;
         const reloco::optional<group &> g = v->as_group();
-        if (g && g->bottom_) {
+        if (g && g->first_child()) {
           pending = v;
-          v = g->bottom_;
+          v = g->first_child();
           continue;
         }
         f(*v);
       }
-      while (v && !v->above_) { // past the last child: on after its group
-        v = v->owner_.get() == this ? nullptr : reloco::value_ptr<view>(v->owner_.get());
+      while (v && !v->next_sibling()) { // past the last child: on after its group
+        v = v->owner().as_ptr() == this ? reloco::nullopt : reloco::optional<view &>(v->owner());
       }
       if (v) {
-        v = v->above_;
+        v = v->next_sibling();
       }
     }
     if (pending) {
@@ -584,23 +578,15 @@ public:
   /** @brief Calls `f(view &)` for every child, bottom to top. */
   /** @brief The bottom child, the first `for_each` visits; null when there is none. */
   // children are linked, not owned.
-  [[nodiscard]] reloco::optional<view &> first_child() const noexcept {
-    RELOCO_UNSAFE("bottom_ is null or a child, which the group unlinks on removal") { return bottom_.as_mut(); }
-  }
+  [[nodiscard]] reloco::optional<view &> first_child() const noexcept { return children_.front(); }
   /** @brief The topmost child, if any. */
-  [[nodiscard]] reloco::optional<view &> last_child() const noexcept {
-    RELOCO_UNSAFE("top_ is null or a child, which the group unlinks on removal") { return top_.as_mut(); }
-  }
+  [[nodiscard]] reloco::optional<view &> last_child() const noexcept { return children_.back(); }
   template <typename F> void for_each(F &&f) noexcept {
-    for (reloco::value_ptr<view> v = bottom_; v;) {
-      const reloco::value_ptr<view> next = v->above_; // f may remove v
-      f(*v);
-      v = next;
-    }
+    children_.for_each(std::forward<F>(f)); // f may remove any child
   }
   /** @brief Calls `f(const view &)` for every child, bottom to top. */
   template <typename F> void for_each(F &&f) const noexcept {
-    for (reloco::value_ptr<const view> v = bottom_.get(); v; v = v->above_.get()) {
+    for (reloco::optional<const view &> v = first_child(); v; v = children_.next(*v)) {
       f(*v);
     }
   }
@@ -621,7 +607,7 @@ protected:
   friend class view; // view::focused reads current_
 
   /** @brief Takes the focus off the children: the group itself is the focused view (a tab view's strip). */
-  void focus_self() noexcept { set_current(nullptr); }
+  void focus_self() noexcept { set_current(reloco::nullopt); }
 
   /** @brief Whether focusing a child also brings it to the front (the desktop's windows); off for controls. */
   void set_raises_focused(bool raise) noexcept { raises_focused_ = raise; }
@@ -637,8 +623,8 @@ protected:
 private:
   // Whether @p v is inside @p outer (at any depth).
   [[nodiscard]] static bool inside(const view &v, const view &outer) noexcept {
-    for (reloco::value_ptr<const group> o = v.owner_.get(); o; o = o->owner_.get()) {
-      if (o.get() == &outer) {
+    for (reloco::optional<const group &> o = v.owner(); o; o = o->owner()) {
+      if (o.as_ptr() == &outer) {
         return true;
       }
     }
@@ -646,14 +632,11 @@ private:
   }
 
   // The focused child changes look (and so does everything in them): both are drawn again.
-  void set_current(reloco::value_ptr<view> v) noexcept;
-
-  void unlink(view &v) noexcept;
+  void set_current(reloco::optional<view &> v) noexcept;
 
   void route_mouse(event &e) noexcept;
 
-  reloco::value_ptr<view> bottom_{};
-  reloco::value_ptr<view> top_{};
+  reloco::pin_list<view, &view::sibling_hook_> children_; // bottom to top
   reloco::value_ptr<view> current_{};
   reloco::value_ptr<view> mouse_target_{};
   bool raises_focused_{false};

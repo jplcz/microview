@@ -76,14 +76,14 @@ public:
   void overlay_view_leaving(view &v) noexcept override;
 
 private:
-  [[nodiscard]] group &top() const noexcept { return app_->screen_group(); }
+  [[nodiscard]] group &top() const noexcept { return app_.screen_group(); }
   [[nodiscard]] std::size_t depth_of(const view &v) const noexcept;
   void step(std::size_t n, bool forward) noexcept;
   void pick_at(point p) noexcept;
   void draw_panel(const canvas &panel, const frame_info &frame) noexcept;
   void draw_tree(const canvas &panel, int top_row, int rows) noexcept;
 
-  reloco::value_ptr<application> app_;
+  application &app_;
   reloco::value_ptr<view> selected_{};
   namer namer_{};
   key toggle_{key::f12};

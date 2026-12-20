@@ -169,7 +169,7 @@ public:
   /** @brief A canvas over the whole of @p buffer, drawing with @p colors (which must outlive the canvas). */
   explicit canvas(screen_buffer &buffer RELOCO_LIFETIMEBOUND,
                   const theme &colors RELOCO_LIFETIMEBOUND = default_theme) noexcept
-      : buffer_(&buffer), theme_(&colors), clip_(buffer.bounds()), size_(buffer.size()) {}
+      : buffer_(buffer), theme_(&colors), clip_(buffer.bounds()), size_(buffer.size()) {}
 
   /** @brief The theme views take their styles from. */
   // the theme is the caller's (see the constructor), not the canvas'.
@@ -182,7 +182,7 @@ public:
    */
   [[nodiscard]] canvas linked(string_view uri) const noexcept {
     canvas c(*this);
-    const reloco::optional<link_table &> links = buffer_->links();
+    const reloco::optional<link_table &> links = buffer_.links();
     c.link_ = links ? links->intern(uri) : std::uint16_t{0};
     return c;
   }
@@ -235,9 +235,9 @@ public:
     break_wide_at(abs);
     if (w == 2) {
       break_wide_at({abs.x + 1, abs.y});
-      buffer_->at({abs.x + 1, abs.y}) = cell{U' ', st, 0, link_};
+      buffer_.at({abs.x + 1, abs.y}) = cell{U' ', st, 0, link_};
     }
-    buffer_->at(abs) = cell{ch, st, static_cast<std::uint8_t>(w == 2 ? 2 : 1), link_};
+    buffer_.at(abs) = cell{ch, st, static_cast<std::uint8_t>(w == 2 ? 2 : 1), link_};
     return w;
   }
 
@@ -267,7 +267,7 @@ public:
     const rect area = r.moved(origin_).intersect(clip_);
     for (int y = area.y; y < area.bottom(); ++y) {
       for (int x = area.x; x < area.right(); ++x) {
-        buffer_->at({x, y}).st = st;
+        buffer_.at({x, y}).st = st;
       }
     }
   }
@@ -277,7 +277,7 @@ public:
     const rect area = r.moved(origin_).intersect(clip_);
     for (int y = area.y; y < area.bottom(); ++y) {
       for (int x = area.x; x < area.right(); ++x) {
-        cell &c = buffer_->at({x, y});
+        cell &c = buffer_.at({x, y});
         c.st = theme::overlay(c.st, over);
       }
     }
@@ -331,11 +331,11 @@ public:
 private:
   // Writing over half of a wide character blanks its other half.
   void break_wide_at(point abs) const noexcept {
-    const cell &c = buffer_->at(abs);
-    if (c.width == 2 && buffer_->contains({abs.x + 1, abs.y})) {
-      buffer_->at({abs.x + 1, abs.y}) = cell{U' ', c.st, 1};
+    const cell &c = buffer_.at(abs);
+    if (c.width == 2 && buffer_.contains({abs.x + 1, abs.y})) {
+      buffer_.at({abs.x + 1, abs.y}) = cell{U' ', c.st, 1};
     } else if (c.width == 0 && abs.x > 0) {
-      cell &lead = buffer_->at({abs.x - 1, abs.y});
+      cell &lead = buffer_.at({abs.x - 1, abs.y});
       lead = cell{U' ', lead.st, 1};
     }
   }
@@ -401,7 +401,7 @@ private:
     }
   };
 
-  reloco::value_ptr<screen_buffer> buffer_;
+  screen_buffer &buffer_;
   reloco::value_ptr<const theme> theme_;
   point origin_{};
   rect clip_{};

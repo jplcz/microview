@@ -51,7 +51,7 @@ MICROVIEW_INLINE void concat_proxy::part::data_changed(const model_index &first,
 }
 
 MICROVIEW_INLINE void concat_proxy::part::header_changed(orientation o, std::size_t first, std::size_t last) noexcept {
-  if (const reloco::value_ptr<concat_proxy> p = owner_; p && p->first_.get() == this) {
+  if (const reloco::value_ptr<concat_proxy> p = owner_; p && p->parts_.front().as_ptr() == this) {
     p->emit_header_changed(o, first, last); // the titles are the first part's
   }
 }
@@ -136,7 +136,7 @@ MICROVIEW_INLINE void concat_proxy::part::model_gone() noexcept {
 // -----------------------------------------------------------------------------------------------------
 
 MICROVIEW_INLINE concat_proxy::~concat_proxy() {
-  for (reloco::value_ptr<part> p = first_; p; p = p->next_) {
+  for (reloco::optional<part &> p = parts_.front(); p; p = parts_.next(*p)) {
     p->owner_ = nullptr; // the parts stay with their models, attached to nothing
   }
 }
@@ -144,46 +144,30 @@ MICROVIEW_INLINE concat_proxy::~concat_proxy() {
 MICROVIEW_INLINE void concat_proxy::join(part &p) noexcept {
   begin_reset();
   p.number_ = next_number_++;
-  if (!first_) {
-    first_ = &p;
-  } else {
-    reloco::value_ptr<part> last = first_;
-    while (last->next_) {
-      last = last->next_;
-    }
-    last->next_ = &p;
-  }
+  parts_.push_back(p);
   end_reset();
 }
 
 MICROVIEW_INLINE void concat_proxy::leave(part &p) noexcept {
   begin_reset();
-  if (first_.get() == &p) {
-    first_ = p.next_;
-  } else {
-    for (reloco::value_ptr<part> q = first_; q; q = q->next_) {
-      if (q->next_.get() == &p) {
-        q->next_ = p.next_;
-        break;
-      }
-    }
+  if (parts_.contains(p)) {
+    parts_.remove(p);
   }
-  p.next_ = nullptr;
   p.owner_ = nullptr;
   end_reset();
 }
 
 MICROVIEW_INLINE std::size_t concat_proxy::offset_of(const part &p) const noexcept {
   std::size_t at = 0;
-  for (reloco::value_ptr<part> q = first_; q && q.get() != &p; q = q->next_) {
+  for (reloco::optional<part &> q = parts_.front(); q && q.as_ptr() != &p; q = parts_.next(*q)) {
     at += q->rows();
   }
   return at;
 }
 
-MICROVIEW_INLINE reloco::value_ptr<concat_proxy::part> concat_proxy::part_of(std::size_t row,
-                                                                             std::size_t &source_row) const noexcept {
-  for (reloco::value_ptr<part> p = first_; p; p = p->next_) {
+MICROVIEW_INLINE reloco::optional<concat_proxy::part &> concat_proxy::part_of(std::size_t row,
+                                                                              std::size_t &source_row) const noexcept {
+  for (reloco::optional<part &> p = parts_.front(); p; p = parts_.next(*p)) {
     const std::size_t n = p->rows();
     if (row < n) {
       source_row = row;
@@ -191,7 +175,7 @@ MICROVIEW_INLINE reloco::value_ptr<concat_proxy::part> concat_proxy::part_of(std
     }
     row -= n;
   }
-  return nullptr;
+  return reloco::nullopt;
 }
 
 MICROVIEW_INLINE model_index concat_proxy::map_to_source(const model_index &proxy) const noexcept {
@@ -199,7 +183,7 @@ MICROVIEW_INLINE model_index concat_proxy::map_to_source(const model_index &prox
     return {};
   }
   std::size_t row = 0;
-  const reloco::value_ptr<part> p = part_of(proxy.row(), row);
+  const reloco::optional<part &> p = part_of(proxy.row(), row);
   return p ? p->source()->index(row, proxy.column(), {}) : model_index{};
 }
 
@@ -218,7 +202,7 @@ MICROVIEW_INLINE std::size_t concat_proxy::row_count(const model_index &parent) 
     return 0;
   }
   std::size_t n = 0;
-  for (reloco::value_ptr<part> p = first_; p; p = p->next_) {
+  for (reloco::optional<part &> p = parts_.front(); p; p = parts_.next(*p)) {
     n += p->rows();
   }
   return n;
@@ -230,7 +214,7 @@ MICROVIEW_INLINE std::size_t concat_proxy::column_count(const model_index &paren
   }
   bool any = false;
   std::size_t least = 0;
-  for (reloco::value_ptr<part> p = first_; p; p = p->next_) {
+  for (reloco::optional<part &> p = parts_.front(); p; p = parts_.next(*p)) {
     if (const reloco::optional<item_model &> s = p->source()) {
       const std::size_t n = s->column_count({});
       least = any && least < n ? least : n;
@@ -254,7 +238,8 @@ MICROVIEW_INLINE result<reloco::any> concat_proxy::data(const model_index &at, i
 MICROVIEW_INLINE result<void> concat_proxy::set_data(const model_index &at, reloco::any value,
                                                      item_role role) noexcept {
   std::size_t row = 0;
-  const reloco::value_ptr<part> p = at.valid() && at.model().get() == this ? part_of(at.row(), row) : nullptr;
+  const reloco::optional<part &> p =
+      at.valid() && at.model().get() == this ? part_of(at.row(), row) : reloco::optional<part &>{};
   if (!p) {
     return reloco::unexpected(error::out_of_bounds);
   }
@@ -264,8 +249,8 @@ MICROVIEW_INLINE result<void> concat_proxy::set_data(const model_index &at, relo
 
 MICROVIEW_INLINE result<reloco::any> concat_proxy::header_data(std::size_t section, orientation o,
                                                                item_role role) const noexcept {
-  if (o == orientation::horizontal && first_ && first_->source()) {
-    return first_->source()->header_data(section, o, role);
+  if (o == orientation::horizontal && parts_.front() && parts_.front()->source()) {
+    return parts_.front()->source()->header_data(section, o, role);
   }
   return item_model::header_data(section, o, role);
 }
@@ -277,7 +262,8 @@ MICROVIEW_INLINE item_flags concat_proxy::flags(const model_index &at) const noe
 
 MICROVIEW_INLINE item_key concat_proxy::key(const model_index &at) const noexcept {
   std::size_t row = 0;
-  const reloco::value_ptr<part> p = at.valid() && at.model().get() == this ? part_of(at.row(), row) : nullptr;
+  const reloco::optional<part &> p =
+      at.valid() && at.model().get() == this ? part_of(at.row(), row) : reloco::optional<part &>{};
   if (!p) {
     return {};
   }
@@ -290,7 +276,7 @@ MICROVIEW_INLINE model_index concat_proxy::find(item_key k, const model_index &r
     return {};
   }
   std::size_t at = 0;
-  for (reloco::value_ptr<part> p = first_; p; p = p->next_) {
+  for (reloco::optional<part &> p = parts_.front(); p; p = parts_.next(*p)) {
     const reloco::optional<item_model &> s = p->source();
     const std::size_t n = p->rows();
     for (std::size_t r = 0; r < n; ++r) {
@@ -307,7 +293,7 @@ MICROVIEW_INLINE bool concat_proxy::can_fetch_more(const model_index &parent) co
   if (parent.valid()) {
     return false;
   }
-  for (reloco::value_ptr<part> p = first_; p; p = p->next_) {
+  for (reloco::optional<part &> p = parts_.front(); p; p = parts_.next(*p)) {
     if (const reloco::optional<item_model &> s = p->source(); s && s->can_fetch_more({})) {
       return true;
     }
@@ -319,7 +305,7 @@ MICROVIEW_INLINE result<void> concat_proxy::fetch_more(const model_index &parent
   if (parent.valid()) {
     return {};
   }
-  for (reloco::value_ptr<part> p = first_; p; p = p->next_) {
+  for (reloco::optional<part &> p = parts_.front(); p; p = parts_.next(*p)) {
     if (const reloco::optional<item_model &> s = p->source(); s && s->can_fetch_more({})) {
       return s->fetch_more({}); // the first that can: its rows come before the others'
     }

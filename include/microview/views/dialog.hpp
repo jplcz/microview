@@ -34,6 +34,12 @@ public:
     set_resizable(false);
     set_zoomable(false);
   }
+  /** @brief Closes the dialog if it is open, so its application does not keep pointing at it. */
+  ~dialog() override;
+  dialog(const dialog &) = delete;
+  dialog &operator=(const dialog &) = delete;
+  dialog(dialog &&) = delete;
+  dialog &operator=(dialog &&) = delete;
 
   /** @brief The command Enter sends when the focused control does not take it (0: none). */
   void set_default_command(command_id c) noexcept { default_command_ = c; }
@@ -58,9 +64,8 @@ public:
 
 private:
   friend class application; // keeps the stack of open dialogs in them
-
   end_handler on_end_{};
-  reloco::value_ptr<dialog> outer_{}; // the dialog that was modal before this one
+  reloco::pin_list_hook stack_hook_; // on its application's stack of modal dialogs
   bool open_{false};
   command_id default_command_{0};
   command_id result_{commands::cancel};

@@ -10,7 +10,9 @@
 #include <microview/backends/memory_backend.hpp>
 #include <microview/dialogs.hpp>
 #include <microview/testing.hpp>
+#include <microview/views/dialog.hpp>
 #include <microview/views/editor.hpp>
+#include <microview/views/popup.hpp>
 #include <microview/views/window.hpp>
 
 #include <array>
@@ -194,4 +196,49 @@ TEST(Toast, ShowsForAWhileAndGoes) {
   const std::string click = "click " + std::to_string(o.x + 1) + " " + std::to_string(o.y + 1);
   ASSERT_TRUE(run_input_script(f.app, f.screen, click));
   EXPECT_FALSE(note.shown());
+}
+
+// A dialog or popup destroyed while open takes itself off its application: before, the application kept pointing at
+// it and read it on the next event.
+TEST(Dialog, DestroyedWhileOpenLeavesItsApplication) {
+  memory_backend screen({40, 12});
+  application app(screen);
+  ASSERT_TRUE(app.start().has_value());
+  {
+    dialog d({2, 2, 20, 6}, "Gone");
+    app.open(d);
+    EXPECT_TRUE(d.is_open());
+  }
+  EXPECT_FALSE(app.desktop().first_child()); // off the desktop
+  event e{};
+  e.kind = event_kind::mouse;
+  e.pos = {1, 1};
+  ASSERT_TRUE(screen.push(e));
+  EXPECT_TRUE(app.pump(8).has_value());
+  dialog next({2, 2, 20, 6}, "Next"); // the stack still works
+  app.open(next);
+  EXPECT_TRUE(next.is_open());
+  app.close(next);
+  EXPECT_FALSE(next.is_open());
+}
+
+TEST(Popup, DestroyedWhileOpenLeavesItsHost) {
+  memory_backend screen({40, 12});
+  application app(screen);
+  ASSERT_TRUE(app.start().has_value());
+  {
+    popup p({0, 0, 6, 3});
+    app.open_popup(p, {3, 3}, {});
+    EXPECT_TRUE(p.is_open());
+  }
+  event e{};
+  e.kind = event_kind::mouse;
+  e.pos = {4, 4};
+  ASSERT_TRUE(screen.push(e));
+  EXPECT_TRUE(app.pump(8).has_value());
+  popup next({0, 0, 6, 3});
+  app.open_popup(next, {3, 3}, {});
+  EXPECT_TRUE(next.is_open());
+  app.close_popup(next);
+  EXPECT_FALSE(next.is_open());
 }

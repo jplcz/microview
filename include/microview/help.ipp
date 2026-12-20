@@ -141,15 +141,15 @@ MICROVIEW_INLINE void help_viewer::handle_mouse(event &e) noexcept {
 
 MICROVIEW_INLINE help_system::~help_system() {
   if (window_.is_open()) {
-    app_->close(window_);
+    app_.close(window_);
   }
-  app_->set_help(nullptr);
+  app_.clear_help();
 }
 
 MICROVIEW_INLINE void help_system::show_help(std::uint32_t topic) noexcept {
   if (!window_.is_open()) {
     viewer_.clear_history();
-    app_->open(window_);
+    app_.open(window_);
   }
   viewer_.show(topic);
 }

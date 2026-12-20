@@ -25,7 +25,7 @@ inline constexpr int page = 10;
 
 } // namespace detail::inspecting
 
-MICROVIEW_INLINE inspector::inspector(application &app) noexcept : app_(&app) { app.add_overlay(*this); }
+MICROVIEW_INLINE inspector::inspector(application &app) noexcept : app_(app) { app.add_overlay(*this); }
 
 MICROVIEW_INLINE void inspector::show() noexcept {
   if (shown_) {
@@ -37,29 +37,29 @@ MICROVIEW_INLINE void inspector::show() noexcept {
     const reloco::optional<view &> focused = top().focused_leaf(origin);
     selected_ = focused ? focused.as_ptr() : &top();
   }
-  app_->overlay_changed();
+  app_.overlay_changed();
 }
 
 MICROVIEW_INLINE void inspector::hide() noexcept {
   shown_ = false;
-  app_->overlay_changed();
+  app_.overlay_changed();
 }
 
 MICROVIEW_INLINE void inspector::set_damage_shown(bool on) noexcept {
   damage_ = on;
-  app_->overlay_changed();
+  app_.overlay_changed();
 }
 
 MICROVIEW_INLINE void inspector::select(view &v) noexcept {
   selected_ = &v;
-  app_->overlay_changed();
+  app_.overlay_changed();
 }
 
 MICROVIEW_INLINE void inspector::overlay_view_leaving(view &v) noexcept {
   for (reloco::optional<view &> w = selected(); w; w = w->owner()) {
     if (w.as_ptr() == &v) {
       selected_ = v.owner().as_ptr(); // its owner stays on screen
-      app_->overlay_changed();
+      app_.overlay_changed();
       return;
     }
   }
@@ -109,7 +109,7 @@ MICROVIEW_INLINE void inspector::step(std::size_t n, bool forward) noexcept {
   for (std::size_t i = 0; i < n && selected_; ++i) {
     selected_ = (forward ? next_of(*selected()) : previous_of(*selected())).as_ptr();
   }
-  app_->overlay_changed();
+  app_.overlay_changed();
 }
 
 MICROVIEW_INLINE void inspector::pick_at(point p) noexcept {
@@ -165,7 +165,7 @@ MICROVIEW_INLINE void inspector::overlay_event(event &e) noexcept {
     set_damage_shown(!damage_);
   } else if (detail::inspecting::is_char(e, U'p')) {
     panel_left_ = !panel_left_;
-    app_->overlay_changed();
+    app_.overlay_changed();
   }
   if (e.kind != event_kind::resize) {
     e.clear();

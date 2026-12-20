@@ -8,7 +8,7 @@
 
 namespace microview {
 
-MICROVIEW_INLINE scroller::~scroller() { set_scroll_bars(nullptr, nullptr); }
+MICROVIEW_INLINE scroller::~scroller() { set_scroll_bars(reloco::nullopt, reloco::nullopt); }
 
 MICROVIEW_INLINE void scroller::set_content(view &child) noexcept {
   if (const reloco::optional<view &> old = content()) {
@@ -55,17 +55,20 @@ MICROVIEW_INLINE void scroller::scroll_into_view(rect r) noexcept {
   }
 }
 
-MICROVIEW_INLINE void scroller::set_scroll_bars(reloco::value_ptr<scroll_bar> horizontal,
-                                                reloco::value_ptr<scroll_bar> vertical) noexcept {
-  unlink_bar(hbar_, horizontal.get());
-  unlink_bar(vbar_, vertical.get());
-  hbar_ = horizontal;
-  vbar_ = vertical;
-  if (hbar_) {
-    hbar_->set_client(this);
+MICROVIEW_INLINE void scroller::set_scroll_bars(reloco::optional<scroll_bar &> horizontal,
+                                                reloco::optional<scroll_bar &> vertical) noexcept {
+  unlink_bar(hbar_, horizontal.as_ptr());
+  unlink_bar(vbar_, vertical.as_ptr());
+  RELOCO_UNSAFE("a bar and its client unlink each other when either is destroyed (scroll_bar_gone, ~scroller): the bar "
+                "is null or live") {
+    hbar_ = horizontal.as_ptr();
+    vbar_ = vertical.as_ptr();
   }
-  if (vbar_) {
-    vbar_->set_client(this);
+  if (horizontal) {
+    horizontal->set_client(*this);
+  }
+  if (vertical) {
+    vertical->set_client(*this);
   }
   sync_bars();
 }
@@ -129,11 +132,11 @@ MICROVIEW_INLINE void scroller::sync_bars() noexcept {
   const extent c = v->size();
   if (vbar_) {
     const int most = c.height > size().height ? c.height - size().height : 0;
-    vbar_->set_params(offset_.y, 0, most, size().height > 1 ? size().height - 1 : 1);
+    vbar()->set_params(offset_.y, 0, most, size().height > 1 ? size().height - 1 : 1);
   }
   if (hbar_) {
     const int most = c.width > size().width ? c.width - size().width : 0;
-    hbar_->set_params(offset_.x, 0, most, size().width > 1 ? size().width - 1 : 1);
+    hbar()->set_params(offset_.x, 0, most, size().width > 1 ? size().width - 1 : 1);
   }
 }
 

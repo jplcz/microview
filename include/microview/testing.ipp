@@ -493,7 +493,7 @@ MICROVIEW_INLINE void recording_backend::record(const event &e) noexcept {
 }
 
 MICROVIEW_INLINE result<bool> recording_backend::poll_event(event &out, int timeout_ms) noexcept {
-  const result<bool> got = inner_->poll_event(out, timeout_ms);
+  const result<bool> got = inner_.poll_event(out, timeout_ms);
   if (!got) { // values, not got copied: gcc 11 and 12 may copy a result<bool> through its converting constructor
     return reloco::unexpected(got.error());
   }
@@ -504,7 +504,7 @@ MICROVIEW_INLINE result<bool> recording_backend::poll_event(event &out, int time
 }
 
 MICROVIEW_INLINE bool recording_backend::notify_input(input_notify notify) noexcept {
-  return inner_->notify_input(std::move(notify));
+  return inner_.notify_input(std::move(notify));
 }
 
 } // namespace microview

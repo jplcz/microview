@@ -448,7 +448,7 @@ MICROVIEW_INLINE table_view::~table_view() {
   editor_.close();
   if (const reloco::value_ptr<scroll_bar> bar = bar_) {
     bar_ = nullptr;
-    bar->set_client(nullptr);
+    bar->clear_client();
   }
 }
 

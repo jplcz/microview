@@ -135,7 +135,7 @@ public:
   /** @brief A session for @p view, which must outlive it. */
   explicit terminal_session(terminal_view &view RELOCO_LIFETIMEBOUND,
                             reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
-      : view_(&view), process_(alloc), timer_(view) {
+      : view_(view), process_(alloc), timer_(view) {
     timer_.on_expiry([this]() noexcept { (void)pump(); });
   }
   ~terminal_session() { stop(); }
@@ -168,7 +168,7 @@ public:
   pty_process &process() && = delete;
 
 private:
-  reloco::value_ptr<terminal_view> view_;
+  terminal_view &view_;
   pty_process process_;
   view_timer timer_;
   exit_fn exit_{};

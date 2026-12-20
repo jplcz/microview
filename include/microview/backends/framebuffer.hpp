@@ -146,7 +146,7 @@ public:
   explicit framebuffer_surface(const bitmap_font &font RELOCO_LIFETIMEBOUND,
                                pixel_format format = pixel_format::xrgb8888,
                                reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
-      : font_(&font), format_(format), bytes_(alloc), previous_(alloc) {}
+      : font_(font), format_(format), bytes_(alloc), previous_(alloc) {}
 
   /** @brief Resizes to @p width x @p height pixels (whole cells only); everything is drawn again next time. */
   [[nodiscard]] result<void> resize(int width, int height) noexcept;
@@ -159,7 +159,7 @@ public:
   /** @brief Bytes from one row of `bytes()` to the next. */
   [[nodiscard]] int pitch() const noexcept { return pixel_size_.width * bytes_per_pixel(format_); }
   // the caller's font, not the surface's.
-  [[nodiscard]] const bitmap_font &font() const noexcept { return *font_; }
+  [[nodiscard]] const bitmap_font &font() const noexcept { return font_; }
   void set_colors(const framebuffer_colors &c) noexcept { colors_ = c; }
 
   /** @brief Draws what changed in @p frame; returns false when nothing did. `dirty()` then says where. */
@@ -203,7 +203,7 @@ private:
   // Makes `dirty_` the pixels of the changed cells.
   void update_dirty() noexcept;
 
-  reloco::value_ptr<const bitmap_font> font_;
+  const bitmap_font &font_;
   pixel_format format_{pixel_format::xrgb8888};
   framebuffer_colors colors_{};
   reloco::vector<std::uint8_t> bytes_;

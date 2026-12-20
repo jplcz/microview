@@ -88,10 +88,20 @@ public:
 
   /** @brief Who hears about the user's changes. The previous client is told it lost the bar, and so is this one when
    * the bar is destroyed, so either side may go first. */
-  void set_client(reloco::value_ptr<scroll_client> c) noexcept {
-    const reloco::value_ptr<scroll_client> old = client_;
-    client_ = c;
-    if (old && old.get() != c.get()) {
+  void set_client(scroll_client &c) noexcept {
+    const reloco::optional<scroll_client &> old = client();
+    RELOCO_UNSAFE("clients and bars cannot move, and a client and its bar unlink each other when either is destroyed") {
+      client_ = &c;
+    }
+    if (old && old.as_ptr() != &c) {
+      old->scroll_bar_gone(*this);
+    }
+  }
+  /** @brief Takes the client off; it is told it lost the bar. */
+  void clear_client() noexcept {
+    const reloco::optional<scroll_client &> old = client();
+    client_ = nullptr;
+    if (old) {
       old->scroll_bar_gone(*this);
     }
   }
@@ -110,7 +120,14 @@ private:
     const int old = value_;
     set_value(v);
     if (value_ != old && client_) {
-      client_->scrolled(*this);
+      client()->scrolled(*this);
+    }
+  }
+
+  [[nodiscard]] reloco::optional<scroll_client &> client() const noexcept {
+    RELOCO_UNSAFE("clients and bars cannot move, and a client and its bar unlink each other when either is destroyed: "
+                  "client_ is null or live") {
+      return client_.as_mut();
     }
   }
 
@@ -214,10 +231,12 @@ public:
   void set_scroll_bar(scroll_bar &bar) noexcept {
     if (const reloco::value_ptr<scroll_bar> old = bar_; old && old.get() != &bar) {
       bar_ = nullptr;
-      old->set_client(nullptr);
+      old->clear_client();
     }
-    bar_ = &bar;
-    bar.set_client(this);
+    RELOCO_UNSAFE("clients and bars cannot move, and a client and its bar unlink each other when either is destroyed") {
+      bar_ = &bar;
+    }
+    bar.set_client(*this);
     sync_bar();
   }
 

@@ -278,9 +278,9 @@ MICROVIEW_INLINE void render_changes(pixel_buffer &out, const screen_buffer &pre
 }
 
 MICROVIEW_INLINE result<void> framebuffer_surface::resize(int width, int height) noexcept {
-  const extent cells{font_->width > 0 ? width / font_->width : 0, font_->height > 0 ? height / font_->height : 0};
-  const int w = cells.width * font_->width;
-  const int h = cells.height * font_->height;
+  const extent cells{font_.width > 0 ? width / font_.width : 0, font_.height > 0 ? height / font_.height : 0};
+  const int w = cells.width * font_.width;
+  const int h = cells.height * font_.height;
   bytes_.clear();
   const std::size_t size = to_size(w) * to_size(h) * to_size(bytes_per_pixel(format_));
   if (const auto r = bytes_.try_resize(size, std::uint8_t{0}); !r) {
@@ -310,16 +310,16 @@ MICROVIEW_INLINE result<bool> framebuffer_surface::render(const screen_buffer &f
   changed_.clear();
   pixel_buffer out = view_of(bytes_, pixel_size_, format_);
   if (previous_.contains(cursor_)) { // undo the cursor: redraw its cell
-    render_cell(out, cursor_, frame.at(cursor_), *font_, colors_);
+    render_cell(out, cursor_, frame.at(cursor_), font_, colors_);
     changed_.add({cursor_.x, cursor_.y, 1, 1});
   }
   cursor_ = {-1, -1};
   for_each_change(previous_, frame, [this, &out](point p, const cell &c) noexcept {
     image_spot spot;
     if (is_image_cell(c, spot)) {
-      detail::fb::render_image_cell(out, p, spot, images_.find(spot.id), *font_, colors_);
+      detail::fb::render_image_cell(out, p, spot, images_.find(spot.id), font_, colors_);
     } else {
-      render_cell(out, p, c, *font_, colors_);
+      render_cell(out, p, c, font_, colors_);
     }
     changed_.add({p.x, p.y, c.width == 2 ? 2 : 1, 1});
   });
@@ -367,7 +367,7 @@ MICROVIEW_INLINE void framebuffer_surface::update_dirty() noexcept {
   for (std::size_t i = 0; i < dirty_count_; ++i) {
     const rect c = cells[i];
     dirty_[i] =
-        rect{c.x * font_->width, c.y * font_->height, c.width * font_->width, c.height * font_->height}.intersect(all);
+        rect{c.x * font_.width, c.y * font_.height, c.width * font_.width, c.height * font_.height}.intersect(all);
   }
 }
 
@@ -378,11 +378,11 @@ MICROVIEW_INLINE void framebuffer_surface::draw_cursor(point at) noexcept {
   cursor_ = at;
   const std::uint32_t invert = format_ == pixel_format::xrgb8888 ? 0x00FFFFFFU : 0xFFFFU;
   pixel_buffer out = view_of(bytes_, pixel_size_, format_);
-  const int x0 = at.x * font_->width;
-  const int y0 = at.y * font_->height;
-  const int rows = font_->height / 8 > 1 ? font_->height / 8 : 2;
-  for (int y = font_->height - rows; y < font_->height; ++y) {
-    for (int x = 0; x < font_->width; ++x) {
+  const int x0 = at.x * font_.width;
+  const int y0 = at.y * font_.height;
+  const int rows = font_.height / 8 > 1 ? font_.height / 8 : 2;
+  for (int y = font_.height - rows; y < font_.height; ++y) {
+    for (int x = 0; x < font_.width; ++x) {
       detail::fb::store_pixel(out, x0 + x, y0 + y, pixel_at(x0 + x, y0 + y) ^ invert);
     }
   }

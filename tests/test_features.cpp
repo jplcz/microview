@@ -150,7 +150,7 @@ TEST(Editor, ScrollsWithTheWheelAndALinkedBar) {
   std::array<char, 256> buf{};
   editor ed({1, 1, 30, 3}, span_of(buf));
   scroll_bar vbar({31, 1, 1, 3});
-  ed.set_scroll_bars(nullptr, &vbar);
+  ed.set_scroll_bars(reloco::nullopt, vbar);
   w.insert(ed);
   w.insert(vbar);
   app.desktop().insert(w);
@@ -314,7 +314,7 @@ TEST(Scroller, MovesItsContentAndFollowsTheFocus) {
   content.insert(top);
   content.insert(far);
   sc.set_content(content);
-  sc.set_scroll_bars(nullptr, &vbar);
+  sc.set_scroll_bars(reloco::nullopt, vbar);
   w.insert(sc);
   w.insert(vbar);
   app.desktop().insert(w);

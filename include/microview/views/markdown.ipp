@@ -573,7 +573,7 @@ MICROVIEW_INLINE markdown_view::markdown_view(rect bounds, string_view text) noe
 MICROVIEW_INLINE markdown_view::~markdown_view() {
   if (const reloco::value_ptr<scroll_bar> bar = bar_) {
     bar_ = nullptr;
-    bar->set_client(nullptr);
+    bar->clear_client();
   }
 }
 
@@ -622,10 +622,10 @@ MICROVIEW_INLINE void markdown_view::sync_bar() noexcept {
 MICROVIEW_INLINE void markdown_view::set_scroll_bar(scroll_bar &bar) noexcept {
   if (const reloco::value_ptr<scroll_bar> old = bar_; old && old.get() != &bar) {
     bar_ = nullptr;
-    old->set_client(nullptr);
+    old->clear_client();
   }
-  bar_ = &bar;
-  bar.set_client(this);
+  RELOCO_UNSAFE("clients and bars cannot move, and a client and its bar unlink each other when either is destroyed") { bar_ = &bar; }
+  bar.set_client(*this);
   sync_bar();
 }
 
@@ -745,7 +745,7 @@ MICROVIEW_INLINE void markdown_view::draw(canvas &c) noexcept {
   class painter final : public detail::md::layout_visitor {
   public:
     painter(const canvas &c RELOCO_LIFETIMEBOUND, style body, int top, int link, bool focused) noexcept
-        : c_(c), linked_(c), body_(body), top_(top), bottom_(top + c.size().height), link_(link), focused_(focused) {}
+        : c_(c), body_(body), top_(top), bottom_(top + c.size().height), link_(link), focused_(focused) {}
 
     void line(int y, detail::md::role kind) noexcept override {
       if (kind == detail::md::role::code_block && y >= top_ && y < bottom_) {
@@ -763,10 +763,10 @@ MICROVIEW_INLINE void markdown_view::draw(canvas &c) noexcept {
       }
       // A web address links for the terminal too; one lookup in the frame's links for each link, not each character.
       if (g.link != linked_link_) {
-        linked_ = c_.linked(g.url);
+        linked_.emplace(c_.linked(g.url));
         linked_link_ = g.link;
       }
-      (void)linked_.put(p, g.ch, style_of(g));
+      (void)linked_->put(p, g.ch, style_of(g));
     }
     [[nodiscard]] bool wants(int y) const noexcept override { return y < bottom_; }
 
@@ -800,7 +800,7 @@ MICROVIEW_INLINE void markdown_view::draw(canvas &c) noexcept {
     }
 
     const canvas &c_;
-    canvas linked_;
+    reloco::optional<canvas> linked_; // the canvas drawing link linked_link_, made on its first glyph
     int linked_link_{-1};
     style body_;
     int top_{0};

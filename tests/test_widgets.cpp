@@ -138,7 +138,7 @@ TEST(ScrollBar, ArrowsTrackAndDrag) {
   application app(screen);
   scroll_bar bar({0, 0, 1, 10}); // straight on the desktop: 8 cells of track
   bar_watcher watcher;
-  bar.set_client(&watcher);
+  bar.set_client(watcher);
   bar.set_params(0, 0, 70, 10);
   app.desktop().insert(bar);
   ASSERT_TRUE(app.start());
@@ -158,7 +158,7 @@ TEST(ScrollBar, ArrowsTrackAndDrag) {
   bar.set_params(500, 0, 70, 10); // clamped; not the user's doing, so no notice
   EXPECT_EQ(bar.value(), 70);
   EXPECT_EQ(watcher.values.size(), 3U);
-  bar.set_client(nullptr);
+  bar.clear_client();
 }
 
 TEST(ListBox, MovesScrollsAndFollowsItsBar) {

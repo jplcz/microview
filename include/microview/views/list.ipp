@@ -8,7 +8,7 @@
 
 namespace microview {
 
-MICROVIEW_INLINE scroll_bar::~scroll_bar() { set_client(nullptr); }
+MICROVIEW_INLINE scroll_bar::~scroll_bar() { clear_client(); }
 
 MICROVIEW_INLINE void scroll_bar::set_params(int value, int minimum, int maximum, int page_step) noexcept {
   if (maximum < minimum) {
@@ -106,7 +106,7 @@ MICROVIEW_INLINE void list_box::describe(description &d) noexcept {
 MICROVIEW_INLINE list_box::~list_box() {
   if (const reloco::value_ptr<scroll_bar> bar = bar_) {
     bar_ = nullptr;
-    bar->set_client(nullptr);
+    bar->clear_client();
   }
 }
 

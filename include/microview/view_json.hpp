@@ -81,6 +81,7 @@
 #include <reloco/inline_string.hpp>
 #include <reloco/json.hpp>
 #include <reloco/json_serialize.hpp>
+#include <reloco/pin_list.hpp>
 #include <reloco/type_id.hpp>
 #include <reloco/unique_polymorphic_ptr.hpp>
 #include <reloco/unique_ptr.hpp>
@@ -157,56 +158,7 @@ template <typename T> constexpr view_type view_type::of() noexcept {
   return t;
 }
 
-class view_type_registration;
-
-/**
- * @brief Types documents can name, registered by the controls themselves (`view_type_registration`); `view_types()`
- * is the application's, which `view_set::load` looks in unless told another.
- *
- * Registering allocates nothing and cannot fail (registrations link themselves in, at start-up say, before any
- * allocator is chosen); the first lookup after registrations changed indexes them by name, with the registry's
- * allocator, and later lookups use the index. Without memory for it, lookups walk the registrations instead. A
- * registry is thread-safe: registrations and lookups take its lock (`reloco::guarded_mutex`). A type found must
- * stay registered while it is used, as it does when registered at start-up.
- */
-class RELOCO_OWNER MICROVIEW_API view_type_registry {
-public:
-  explicit view_type_registry(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
-      : state_(std::in_place, alloc) {}
-  view_type_registry(const view_type_registry &) = delete;
-  view_type_registry &operator=(const view_type_registry &) = delete;
-  view_type_registry(view_type_registry &&) = delete;
-  view_type_registry &operator=(view_type_registry &&) = delete;
-  ~view_type_registry() = default; // registrations must not outlive it (`view_types()` outlives them all)
-
-  /** @brief The type named @p name, the one registered last when several are; null when none is. */
-  [[nodiscard]] reloco::optional<const view_type &> find(string_view name) const & noexcept RELOCO_LIFETIMEBOUND;
-  reloco::optional<const view_type &> find(string_view name) const && = delete;
-  /** @brief The type that makes views of the class @p type (`view_type::type`), the one registered last. */
-  [[nodiscard]] reloco::optional<const view_type &> find(reloco::type_id type) const & noexcept RELOCO_LIFETIMEBOUND;
-  reloco::optional<const view_type &> find(reloco::type_id type) const && = delete;
-
-private:
-  friend class view_type_registration;
-  struct RELOCO_OWNER state {
-    explicit state(reloco::allocator_ref alloc) noexcept : index(alloc), by_class(alloc) {}
-    reloco::value_ptr<view_type_registration> first{};
-    reloco::flat_hash_map<string_view, reloco::value_ptr<const view_type>> index; // of first's list, if not stale
-    reloco::flat_hash_map<reloco::type_id, reloco::value_ptr<const view_type>> by_class; // by `view_type::type`
-    bool stale{true};
-    bool indexed{false}; // false: no memory for the index, lookups walk the list
-
-    void changed() noexcept {
-      stale = true;
-      index.clear(); // its entries point at registrations, one of which may be going
-      by_class.clear();
-    }
-    void reindex() noexcept;
-  };
-
-  // the lock, and the index a lookup rebuilds, change in const lookups.
-  mutable reloco::guarded_mutex<state> state_;
-};
+class view_type_registry;
 
 /** @brief The application's registry: the types controls registered themselves in. */
 [[nodiscard]] MICROVIEW_API view_type_registry &view_types() noexcept;
@@ -246,8 +198,57 @@ private:
   friend class view_type_registry;
   view_type type_;
   reloco::value_ptr<const view_type> self_{&type_}; // what `find` hands out
-  reloco::value_ptr<view_type_registry> registry_;
-  reloco::value_ptr<view_type_registration> next_{};
+  view_type_registry &registry_;
+  reloco::pin_list_hook hook_; // on registry_'s list, which ~view_type_registration leaves under its lock
+};
+
+/**
+ * @brief Types documents can name, registered by the controls themselves (`view_type_registration`); `view_types()`
+ * is the application's, which `view_set::load` looks in unless told another.
+ *
+ * Registering allocates nothing and cannot fail (registrations link themselves in, at start-up say, before any
+ * allocator is chosen); the first lookup after registrations changed indexes them by name, with the registry's
+ * allocator, and later lookups use the index. Without memory for it, lookups walk the registrations instead. A
+ * registry is thread-safe: registrations and lookups take its lock (`reloco::guarded_mutex`). A type found must
+ * stay registered while it is used, as it does when registered at start-up.
+ */
+class RELOCO_OWNER MICROVIEW_API view_type_registry {
+public:
+  explicit view_type_registry(reloco::allocator_ref alloc = reloco::default_allocator()) noexcept
+      : state_(std::in_place, alloc) {}
+  view_type_registry(const view_type_registry &) = delete;
+  view_type_registry &operator=(const view_type_registry &) = delete;
+  view_type_registry(view_type_registry &&) = delete;
+  view_type_registry &operator=(view_type_registry &&) = delete;
+  ~view_type_registry() = default; // registrations must not outlive it (`view_types()` outlives them all)
+
+  /** @brief The type named @p name, the one registered last when several are; null when none is. */
+  [[nodiscard]] reloco::optional<const view_type &> find(string_view name) const & noexcept RELOCO_LIFETIMEBOUND;
+  reloco::optional<const view_type &> find(string_view name) const && = delete;
+  /** @brief The type that makes views of the class @p type (`view_type::type`), the one registered last. */
+  [[nodiscard]] reloco::optional<const view_type &> find(reloco::type_id type) const & noexcept RELOCO_LIFETIMEBOUND;
+  reloco::optional<const view_type &> find(reloco::type_id type) const && = delete;
+
+private:
+  friend class view_type_registration;
+  struct RELOCO_OWNER state {
+    explicit state(reloco::allocator_ref alloc) noexcept : index(alloc), by_class(alloc) {}
+    reloco::pin_list<view_type_registration, &view_type_registration::hook_> registrations; // newest first
+    reloco::flat_hash_map<string_view, reloco::value_ptr<const view_type>> index; // of registrations, if not stale
+    reloco::flat_hash_map<reloco::type_id, reloco::value_ptr<const view_type>> by_class; // by `view_type::type`
+    bool stale{true};
+    bool indexed{false}; // false: no memory for the index, lookups walk the list
+
+    void changed() noexcept {
+      stale = true;
+      index.clear(); // its entries point at registrations, one of which may be going
+      by_class.clear();
+    }
+    void reindex() noexcept;
+  };
+
+  // the lock, and the index a lookup rebuilds, change in const lookups.
+  mutable reloco::guarded_mutex<state> state_;
 };
 
 /**

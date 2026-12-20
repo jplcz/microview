@@ -41,6 +41,12 @@ public:
     set_focusable(true);
     set_shadow(true);
   }
+  /** @brief Closes the popup if it is open, so its host does not keep pointing at it. */
+  ~popup() override;
+  popup(const popup &) = delete;
+  popup &operator=(const popup &) = delete;
+  popup(popup &&) = delete;
+  popup &operator=(popup &&) = delete;
 
   [[nodiscard]] bool done() const noexcept { return done_; }
   /** @brief What it finished with (0: cancelled). */
@@ -62,9 +68,8 @@ public:
 
 private:
   friend class application; // keeps the stack of open popups in them
-
   end_handler on_end_{};
-  reloco::value_ptr<popup> outer_{}; // the popup that was open before this one
+  reloco::pin_list_hook stack_hook_; // on its host's stack of open popups
   command_id result_{0};
   bool done_{false};
   bool open_{false};

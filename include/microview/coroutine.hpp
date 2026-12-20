@@ -86,10 +86,10 @@ private:
 class [[nodiscard]] RELOCO_POINTER dialog_wait : public detail::modal_wait<command_id> {
 public:
   dialog_wait(application &app RELOCO_LIFETIMEBOUND, dialog &d RELOCO_LIFETIMEBOUND, bool center) noexcept
-      : app_(&app), dialog_(&d), center_(center) {}
+      : app_(app), dialog_(d), center_(center) {}
   ~dialog_wait() {
     if (waiting_) {
-      app_->close(*dialog_);
+      app_.close(dialog_);
     }
   }
   dialog_wait(const dialog_wait &) = delete;
@@ -98,18 +98,18 @@ public:
   dialog_wait &operator=(dialog_wait &&) = delete;
 
   bool await_suspend(std::coroutine_handle<> h) noexcept {
-    if (dialog_->is_open()) {
+    if (dialog_.is_open()) {
       value_ = commands::cancel; // already shown by someone else: nothing to wait for
       return false;
     }
     suspend(h);
-    app_->open(*dialog_, [this](command_id c) noexcept { done(c); }, center_);
+    app_.open(dialog_, [this](command_id c) noexcept { done(c); }, center_);
     return true;
   }
 
 private:
-  reloco::value_ptr<application> app_;
-  reloco::value_ptr<dialog> dialog_;
+  application &app_;
+  dialog &dialog_;
   bool center_{true};
 };
 

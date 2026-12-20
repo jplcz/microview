@@ -105,7 +105,7 @@ public:
 private:
   void say(string_view text) noexcept;
 
-  reloco::value_ptr<editor> target_;
+  editor &target_;
   reloco::array<char, 128> find_bytes_{};
   reloco::array<char, 128> replace_bytes_{};
   detail::dialogs::fixed_text<40> message_{};
@@ -312,7 +312,7 @@ private:
 class RELOCO_POINTER MICROVIEW_API toast : public view {
 public:
   MICROVIEW_OBJECT(toast, view);
-  explicit toast(application &app RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept : view({0, 0, 1, 1}), app_(&app) {
+  explicit toast(application &app RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept : view({0, 0, 1, 1}), app_(app) {
     timer_.on_expiry([this]() noexcept { dismiss(); });
   }
   ~toast() override;
@@ -332,7 +332,7 @@ public:
   void handle_event(event &e) noexcept override;
 
 private:
-  reloco::value_ptr<application> app_;
+  application &app_;
   detail::dialogs::fixed_text<120> text_{};
   view_timer timer_{*this};
 };

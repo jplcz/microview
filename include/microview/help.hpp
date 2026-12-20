@@ -227,7 +227,7 @@ class RELOCO_POINTER MICROVIEW_API help_system final : public help_provider {
 public:
   help_system(application &app RELOCO_LIFETIMEBOUND,
               reloco::span<const help_topic> topics RELOCO_LIFETIME_CAPTURE_BY_THIS, extent size = {60, 18}) noexcept
-      : app_(&app), window_({0, 0, size.width, size.height}, "Help"),
+      : app_(app), window_({0, 0, size.width, size.height}, "Help"),
         viewer_({1, 1, size.width - 2, size.height - 2}, topics), topics_(topics) {
     viewer_.set_anchors(anchor::all);
     viewer_.on_topic([this](std::uint32_t id) noexcept {
@@ -235,7 +235,7 @@ public:
       window_.set_title(t ? t->title : string_view("Help"));
     });
     window_.insert(viewer_);
-    app.set_help(this);
+    app.set_help(*this);
   }
   ~help_system() override;
   help_system(const help_system &) = delete;
@@ -251,7 +251,7 @@ public:
   [[nodiscard]] help_viewer &viewer() & noexcept RELOCO_LIFETIMEBOUND { return viewer_; }
 
 private:
-  reloco::value_ptr<application> app_;
+  application &app_;
   dialog window_;
   help_viewer viewer_;
   reloco::span<const help_topic> topics_;

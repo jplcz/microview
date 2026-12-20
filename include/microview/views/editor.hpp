@@ -14,7 +14,7 @@
  * ed.set_undo_buffer(notes_undo.as_span()); // optional: Ctrl+Z and Ctrl+Y
  * ed.set_word_wrap(true);                   // optional: no sideways scrolling
  * microview::scroll_bar vbar({41, 1, 1, 10});
- * ed.set_scroll_bars(nullptr, &vbar); // no horizontal bar
+ * ed.set_scroll_bars(reloco::nullopt, vbar); // no horizontal bar
  * window.insert(ed);
  * window.insert(vbar);
  * @endcode
@@ -228,7 +228,7 @@ public:
 
   /** @brief Follows and moves @p horizontal and @p vertical (either may be null) until any of them is destroyed. */
   // the editor and its bars unlink each other when either is destroyed.
-  void set_scroll_bars(reloco::value_ptr<scroll_bar> horizontal, reloco::value_ptr<scroll_bar> vertical) noexcept;
+  void set_scroll_bars(reloco::optional<scroll_bar &> horizontal, reloco::optional<scroll_bar &> vertical) noexcept;
 
   void scrolled(scroll_bar &bar) noexcept override;
   void scroll_bar_gone(scroll_bar &bar) noexcept override;
@@ -283,6 +283,18 @@ private:
 
   text_buffer buffer_;
   edit_history history_;
+  [[nodiscard]] reloco::optional<scroll_bar &> hbar() const noexcept {
+    RELOCO_UNSAFE("a bar and its client unlink each other when either is destroyed (scroll_bar_gone, ~editor): the bar "
+                  "is null or live") {
+      return hbar_.as_mut();
+    }
+  }
+  [[nodiscard]] reloco::optional<scroll_bar &> vbar() const noexcept {
+    RELOCO_UNSAFE("a bar and its client unlink each other when either is destroyed (scroll_bar_gone, ~editor): the bar "
+                  "is null or live") {
+      return vbar_.as_mut();
+    }
+  }
   reloco::value_ptr<scroll_bar> hbar_{};
   reloco::value_ptr<scroll_bar> vbar_{};
   std::size_t pos_{0};

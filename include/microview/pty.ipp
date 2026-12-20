@@ -293,11 +293,11 @@ MICROVIEW_INLINE void pty_process::stop() noexcept {
 
 MICROVIEW_INLINE result<void> terminal_session::start(reloco::span<const char *const> argv,
                                                       const pty_options &options) noexcept {
-  if (const auto r = process_.start(argv, view_->size(), options); !r) {
+  if (const auto r = process_.start(argv, view_.size(), options); !r) {
     return r;
   }
-  view_->on_send([this](string_view bytes) noexcept { (void)process_.write(bytes); });
-  view_->on_resize([this](extent size) noexcept { process_.resize(size); });
+  view_.on_send([this](string_view bytes) noexcept { (void)process_.write(bytes); });
+  view_.on_resize([this](extent size) noexcept { process_.resize(size); });
   reported_ = false;
   if (interval_ms_ > 0) {
     (void)timer_.start(interval_ms_, true);
@@ -323,7 +323,7 @@ MICROVIEW_INLINE bool terminal_session::pump() noexcept {
     if (!n || *n == 0) {
       break;
     }
-    view_->write(string_view(buffer_.data(), *n));
+    view_.write(string_view(buffer_.data(), *n));
     total += *n;
   }
   if (!process_.ended()) {

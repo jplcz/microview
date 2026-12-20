@@ -16,11 +16,11 @@ namespace microview {
 
 MICROVIEW_INLINE live_document::live_document(group &place, const view_load_options &options,
                                               reloco::allocator_ref alloc) noexcept
-    : place_(&place), options_(options), sets_{{view_set(alloc), view_set(alloc)}} {}
+    : place_(place), options_(options), sets_{{view_set(alloc), view_set(alloc)}} {}
 
 MICROVIEW_INLINE live_document::~live_document() {
   if (root_) {
-    place_->remove(*root_); // before the set that owns it goes
+    place_.remove(*root_); // before the set that owns it goes
   }
 }
 
@@ -41,7 +41,7 @@ MICROVIEW_INLINE void live_document::focus_id(string_view id) noexcept {
     return;
   }
   // Each group on the way up focuses the child that leads to the target.
-  for (reloco::optional<view &> v = target; v && v.as_ptr() != place_.get(); v = v->owner()) {
+  for (reloco::optional<view &> v = target; v && v.as_ptr() != &place_; v = v->owner()) {
     if (const reloco::optional<group &> owner = v->owner()) {
       owner->focus(*v);
     }
@@ -65,12 +65,12 @@ MICROVIEW_INLINE result<void> live_document::apply(const reloco::json &doc) noex
   focus_.clear();
   (void)focus_.try_assign(focused_id());
   if (root_) {
-    place_->remove(*root_);
+    place_.remove(*root_);
   }
   sets_[current_].clear();
   current_ = 1 - current_;
   root_ = &made.value();
-  place_->insert(*root_);
+  place_.insert(*root_);
   focus_id(focus_.view());
   return {};
 }
