@@ -264,8 +264,14 @@ MICROVIEW_INLINE result<void> data_bindings::set(string_view pointer, const relo
       }
       std::size_t i = 0;
       if (node->is_object()) {
-        result<reloco::json &> next = last ? node->try_set(key, std::move(*copy)) : node->try_at(key);
-        if (!next && !last) {
+        if (last) { // the value goes in, and the walk ends with it (Rust: a move in a loop must leave it)
+          if (const result<reloco::json &> set = node->try_set(key, std::move(*copy)); !set) {
+            return reloco::unexpected(set.error());
+          }
+          break;
+        }
+        result<reloco::json &> next = node->try_at(key);
+        if (!next) {
           next = node->try_set(key, reloco::json(nullptr));
         }
         if (!next) {
@@ -279,6 +285,7 @@ MICROVIEW_INLINE result<void> data_bindings::set(string_view pointer, const relo
         }
         if (last) {
           *next = std::move(*copy);
+          break;
         }
         node = next.value();
       } else {

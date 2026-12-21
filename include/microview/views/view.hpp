@@ -569,7 +569,10 @@ public:
     while (v) {
       if (v->visible_ && v->focusable_) {
         if (pending && !inside(*v, *pending)) {
-          f(*pending);
+          RELOCO_UNSAFE("each stop is handed out once, and the walk does not change the tree, so the views f may "
+                        "keep are distinct (Rust's IterMut)") {
+            f(*pending);
+          }
         }
         pending = reloco::nullopt;
         const reloco::optional<group &> g = v->as_group();
@@ -578,7 +581,10 @@ public:
           v = g->first_child();
           continue;
         }
-        f(*v);
+        RELOCO_UNSAFE("each stop is handed out once, and the walk does not change the tree, so the views f may keep "
+                      "are distinct (Rust's IterMut)") {
+          f(*v);
+        }
       }
       while (v && !v->next_sibling()) { // past the last child: on after its group
         v = v->owner().as_ptr() == this ? reloco::nullopt : reloco::optional<view &>(v->owner());
@@ -588,7 +594,10 @@ public:
       }
     }
     if (pending) {
-      f(*pending);
+      RELOCO_UNSAFE("each stop is handed out once, and the walk does not change the tree, so the views f may keep "
+                    "are distinct (Rust's IterMut)") {
+        f(*pending);
+      }
     }
   }
 
