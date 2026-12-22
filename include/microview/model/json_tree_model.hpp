@@ -58,10 +58,10 @@ public:
    * @brief Shows @p document (a reset); it must outlive the model, or be replaced or cleared first. Fails when its
    * table cannot be had, and then shows nothing.
    */
-  [[nodiscard]] result<void> set_document(const reloco::json &document RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  [[nodiscard]] result<void> set_document(const reloco::json &document RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept;
 
   /** @brief Shows nothing (a reset). */
-  void clear() noexcept;
+  void clear() const noexcept;
 
   /** @brief The value row @p at names (column ignored); none for an invalid index. */
   RELOCO_LT_RETURN(document)
@@ -73,7 +73,7 @@ public:
   [[nodiscard]] std::size_t row_count(const model_index &parent) const noexcept override;
   [[nodiscard]] std::size_t column_count(const model_index &parent) const noexcept override;
   [[nodiscard]] bool has_children(const model_index &parent) const noexcept override;
-  [[nodiscard]] result<item_value> data(const model_index &at, item_role role) const noexcept override;
+  [[nodiscard]] result<item_ref> data(const model_index &at, item_role role) const noexcept override;
   [[nodiscard]] result<item_value> header_data(std::size_t section, orientation o,
                                                item_role role) const noexcept override;
   [[nodiscard]] item_key key(const model_index &at) const noexcept override;
@@ -94,11 +94,11 @@ private:
     std::uint64_t key = 0;
   };
 
-  [[nodiscard]] result<void> build(const reloco::json &document) noexcept;
+  [[nodiscard]] result<void> build(const reloco::json &document) const noexcept;
   // The entry @p at names; `none` when it names none of this model's rows.
   [[nodiscard]] std::size_t entry_of(const model_index &at) const noexcept;
 
-  reloco::vector<entry> entries_ RELOCO_LT(document);
+  reloco::ref_cell<reloco::vector<entry>> entries_ RELOCO_LT(document){};
 };
 
 } // namespace microview

@@ -97,14 +97,14 @@ TEST(Autocomplete, FollowsTypingAndPutsTheCompletionIn) {
   EXPECT_EQ(f.screen.cursor(), (point{f.line.screen_origin().x + 2, f.line.screen_origin().y}));
 
   f.type("p"); // the line still gets the typing
-  EXPECT_EQ(f.line.text(), "ap");
+  EXPECT_EQ(*f.line.text(), "ap");
   EXPECT_EQ(f.names->candidates().size(), 2U);
   f.send(event::key_press(key::down));
   f.send(event::key_press(key::enter));
   EXPECT_FALSE(f.names->is_open());
-  EXPECT_EQ(f.line.text(), "apricot");
+  EXPECT_EQ(*f.line.text(), "apricot");
   f.send(event::character(U'z', modifiers::ctrl)); // the completion is one edit
-  EXPECT_EQ(f.line.text(), "ap");
+  EXPECT_EQ(*f.line.text(), "ap");
   f.app.stop();
 }
 
@@ -115,17 +115,17 @@ TEST(Autocomplete, ClosesWhenNothingMatchesAndOnEscape) {
   ASSERT_TRUE(f.names->is_open());
   f.type("x");
   EXPECT_FALSE(f.names->is_open());
-  EXPECT_EQ(f.line.text(), "bx");
+  EXPECT_EQ(*f.line.text(), "bx");
   f.send(event::key_press(key::backspace)); // the line has the keys again
-  EXPECT_EQ(f.line.text(), "b");
+  EXPECT_EQ(*f.line.text(), "b");
   ASSERT_TRUE(f.names->is_open());
   f.send(event::key_press(key::escape));
   EXPECT_FALSE(f.names->is_open());
-  EXPECT_EQ(f.line.text(), "b");
+  EXPECT_EQ(*f.line.text(), "b");
   f.send(event::key_press(key::down)); // opens it without typing
   ASSERT_TRUE(f.names->is_open());
   f.send(event::key_press(key::tab));
-  EXPECT_EQ(f.line.text(), "banana");
+  EXPECT_EQ(*f.line.text(), "banana");
   f.app.stop();
 }
 
@@ -156,7 +156,7 @@ TEST(Autocomplete, EitherCanGoFirst) {
     f.names.reset(); // closes its list and leaves the line
     EXPECT_FALSE(f.line.completion());
     f.type("p");
-    EXPECT_EQ(f.line.text(), "ap");
+    EXPECT_EQ(*f.line.text(), "ap");
     f.app.stop();
   }
   std::array<char, 64> found_text{};

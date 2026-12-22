@@ -27,35 +27,35 @@ namespace microview {
 MICROVIEW_INLINE model_listener::~model_listener() = default; // link_ takes it off its model's listeners
 
 MICROVIEW_INLINE void model_listener::data_changed(const model_index & /*first*/,
-                                                   const model_index & /*last*/) noexcept {}
+                                                   const model_index & /*last*/) const noexcept {}
 MICROVIEW_INLINE void model_listener::header_changed(orientation /*o*/, std::size_t /*first*/,
-                                                     std::size_t /*last*/) noexcept {}
+                                                     std::size_t /*last*/) const noexcept {}
 MICROVIEW_INLINE void model_listener::rows_inserting(const model_index & /*parent*/, std::size_t /*first*/,
-                                                     std::size_t /*last*/) noexcept {}
+                                                     std::size_t /*last*/) const noexcept {}
 MICROVIEW_INLINE void model_listener::rows_inserted(const model_index & /*parent*/, std::size_t /*first*/,
-                                                    std::size_t /*last*/) noexcept {}
+                                                    std::size_t /*last*/) const noexcept {}
 MICROVIEW_INLINE void model_listener::rows_removing(const model_index & /*parent*/, std::size_t /*first*/,
-                                                    std::size_t /*last*/) noexcept {}
+                                                    std::size_t /*last*/) const noexcept {}
 MICROVIEW_INLINE void model_listener::rows_removed(const model_index & /*parent*/, std::size_t /*first*/,
-                                                   std::size_t /*last*/) noexcept {}
+                                                   std::size_t /*last*/) const noexcept {}
 MICROVIEW_INLINE void model_listener::columns_inserting(const model_index & /*parent*/, std::size_t /*first*/,
-                                                        std::size_t /*last*/) noexcept {}
+                                                        std::size_t /*last*/) const noexcept {}
 MICROVIEW_INLINE void model_listener::columns_inserted(const model_index & /*parent*/, std::size_t /*first*/,
-                                                       std::size_t /*last*/) noexcept {}
+                                                       std::size_t /*last*/) const noexcept {}
 MICROVIEW_INLINE void model_listener::columns_removing(const model_index & /*parent*/, std::size_t /*first*/,
-                                                       std::size_t /*last*/) noexcept {}
+                                                       std::size_t /*last*/) const noexcept {}
 MICROVIEW_INLINE void model_listener::columns_removed(const model_index & /*parent*/, std::size_t /*first*/,
-                                                      std::size_t /*last*/) noexcept {}
-MICROVIEW_INLINE void model_listener::model_resetting() noexcept {}
-MICROVIEW_INLINE void model_listener::model_reset() noexcept {}
-MICROVIEW_INLINE void model_listener::model_gone() noexcept {}
+                                                      std::size_t /*last*/) const noexcept {}
+MICROVIEW_INLINE void model_listener::model_resetting() const noexcept {}
+MICROVIEW_INLINE void model_listener::model_reset() const noexcept {}
+MICROVIEW_INLINE void model_listener::model_gone() const noexcept {}
 
 // ---- item_model -------------------------------------------------------------------------------------------------
 
 MICROVIEW_INLINE item_model::~item_model() {
-  while (const reloco::optional<model_listener &> l = listeners_.front()) {
+  while (const reloco::optional<const model_listener &> l = listeners_.front()) {
     listeners_.remove(*l);
-    l->model_ = nullptr;
+    l->model_.set(nullptr);
     l->model_gone();
   }
 }
@@ -65,7 +65,7 @@ MICROVIEW_INLINE bool item_model::has_children(const model_index &parent) const 
 }
 
 MICROVIEW_INLINE result<void> item_model::set_data(const model_index & /*index*/, item_value /*value*/,
-                                                   item_role /*role*/) noexcept {
+                                                   item_role /*role*/) const noexcept {
   return reloco::unexpected(error::unsupported_operation);
 }
 
@@ -88,13 +88,13 @@ MICROVIEW_INLINE item_key item_model::key(const model_index &index) const noexce
   if (!index.valid()) {
     return {};
   }
-  if (const result<item_value> held = data(index, item_role::key); held) {
-    if (held->is_unsigned()) {
-      return item_key{held->unsigned_integer().value()};
+  if (const result<item_ref> held = data(index, item_role::key); held) {
+    if ((*held)->is_unsigned()) {
+      return item_key{(*held)->unsigned_integer().value()};
     }
-    if (held->is_signed()) {
+    if ((*held)->is_signed()) {
       // the bits are kept as they are; a key is a name, not a number.
-      return item_key{static_cast<std::uint64_t>(held->integer().value())};
+      return item_key{static_cast<std::uint64_t>((*held)->integer().value())};
     }
   }
   if (index.internal_id() != 0) {
@@ -137,115 +137,115 @@ MICROVIEW_INLINE model_index item_model::find(item_key k, const model_index &roo
   return {};
 }
 
-MICROVIEW_INLINE result<void> item_model::sort(std::size_t /*column*/, bool /*ascending*/) noexcept {
+MICROVIEW_INLINE result<void> item_model::sort(std::size_t /*column*/, bool /*ascending*/) const noexcept {
   return reloco::unexpected(error::unsupported_operation);
 }
 
 MICROVIEW_INLINE bool item_model::can_fetch_more(const model_index & /*parent*/) const noexcept { return false; }
 
-MICROVIEW_INLINE result<void> item_model::fetch_more(const model_index & /*parent*/) noexcept { return {}; }
+MICROVIEW_INLINE result<void> item_model::fetch_more(const model_index & /*parent*/) const noexcept { return {}; }
 
-MICROVIEW_INLINE void item_model::rows_shown(std::size_t /*first*/, std::size_t /*end*/) noexcept {}
+MICROVIEW_INLINE void item_model::rows_shown(std::size_t /*first*/, std::size_t /*end*/) const noexcept {}
 
 MICROVIEW_INLINE bool item_model::write_text(const model_index &index, const reloco::sink &out,
                                              item_role role) const noexcept {
-  const result<item_value> value = data(index, role);
-  return value && write_value(*value, out);
+  const result<item_ref> value = data(index, role);
+  return value && write_value(**value, out);
 }
 
-MICROVIEW_INLINE void item_model::listen(model_listener &l) noexcept {
+MICROVIEW_INLINE void item_model::listen(const model_listener &l) const noexcept {
   if (listeners_.contains(l)) {
     return;
   }
   listeners_.push_front(l); // off the list of the model it followed
   RELOCO_UNSAFE("~item_model takes every listener off, clearing model_, and a listener leaves as it goes: model_ is "
                 "null or live") {
-    l.model_ = this;
+    l.model_.set(reloco::value_ptr<const item_model>(this));
   }
 }
 
-MICROVIEW_INLINE void item_model::unlisten(model_listener &l) noexcept {
+MICROVIEW_INLINE void item_model::unlisten(const model_listener &l) const noexcept {
   if (!listeners_.contains(l)) {
     return;
   }
   listeners_.remove(l);
-  l.model_ = nullptr;
+  l.model_.set(nullptr);
 }
 
 MICROVIEW_INLINE void item_model::begin(change c, const model_index &parent, std::size_t first,
-                                        std::size_t last) noexcept {
-  RELOCO_ASSERT(pending_ == change::none, "item_model: a change began before the last one ended");
-  pending_ = c;
-  pending_parent_ = parent;
-  pending_first_ = first;
-  pending_last_ = last;
+                                        std::size_t last) const noexcept {
+  RELOCO_ASSERT(pending_.get() == change::none, "item_model: a change began before the last one ended");
+  pending_.set(c);
+  pending_parent_.set(parent);
+  pending_first_.set(first);
+  pending_last_.set(last);
 }
 
-MICROVIEW_INLINE void item_model::end(change c) noexcept {
-  RELOCO_ASSERT(pending_ == c, "item_model: a change ended that had not begun");
-  pending_ = change::none;
+MICROVIEW_INLINE void item_model::end(change c) const noexcept {
+  RELOCO_ASSERT(pending_.get() == c, "item_model: a change ended that had not begun");
+  pending_.set(change::none);
 }
 
 MICROVIEW_INLINE void item_model::begin_insert_rows(const model_index &parent, std::size_t first,
-                                                    std::size_t last) noexcept {
+                                                    std::size_t last) const noexcept {
   begin(change::insert_rows, parent, first, last);
-  notify([&parent, first, last](model_listener &l) noexcept { l.rows_inserting(parent, first, last); });
+  notify([&parent, first, last](const model_listener &l) noexcept { l.rows_inserting(parent, first, last); });
 }
 
-MICROVIEW_INLINE void item_model::end_insert_rows() noexcept {
+MICROVIEW_INLINE void item_model::end_insert_rows() const noexcept {
   end(change::insert_rows);
-  notify([this](model_listener &l) noexcept { l.rows_inserted(pending_parent_, pending_first_, pending_last_); });
+  notify([this](const model_listener &l) noexcept { l.rows_inserted(pending_parent_.get(), pending_first_.get(), pending_last_.get()); });
 }
 
 MICROVIEW_INLINE void item_model::begin_remove_rows(const model_index &parent, std::size_t first,
-                                                    std::size_t last) noexcept {
+                                                    std::size_t last) const noexcept {
   begin(change::remove_rows, parent, first, last);
-  notify([&parent, first, last](model_listener &l) noexcept { l.rows_removing(parent, first, last); });
+  notify([&parent, first, last](const model_listener &l) noexcept { l.rows_removing(parent, first, last); });
 }
 
-MICROVIEW_INLINE void item_model::end_remove_rows() noexcept {
+MICROVIEW_INLINE void item_model::end_remove_rows() const noexcept {
   end(change::remove_rows);
-  notify([this](model_listener &l) noexcept { l.rows_removed(pending_parent_, pending_first_, pending_last_); });
+  notify([this](const model_listener &l) noexcept { l.rows_removed(pending_parent_.get(), pending_first_.get(), pending_last_.get()); });
 }
 
 MICROVIEW_INLINE void item_model::begin_insert_columns(const model_index &parent, std::size_t first,
-                                                       std::size_t last) noexcept {
+                                                       std::size_t last) const noexcept {
   begin(change::insert_columns, parent, first, last);
-  notify([&parent, first, last](model_listener &l) noexcept { l.columns_inserting(parent, first, last); });
+  notify([&parent, first, last](const model_listener &l) noexcept { l.columns_inserting(parent, first, last); });
 }
 
-MICROVIEW_INLINE void item_model::end_insert_columns() noexcept {
+MICROVIEW_INLINE void item_model::end_insert_columns() const noexcept {
   end(change::insert_columns);
-  notify([this](model_listener &l) noexcept { l.columns_inserted(pending_parent_, pending_first_, pending_last_); });
+  notify([this](const model_listener &l) noexcept { l.columns_inserted(pending_parent_.get(), pending_first_.get(), pending_last_.get()); });
 }
 
 MICROVIEW_INLINE void item_model::begin_remove_columns(const model_index &parent, std::size_t first,
-                                                       std::size_t last) noexcept {
+                                                       std::size_t last) const noexcept {
   begin(change::remove_columns, parent, first, last);
-  notify([&parent, first, last](model_listener &l) noexcept { l.columns_removing(parent, first, last); });
+  notify([&parent, first, last](const model_listener &l) noexcept { l.columns_removing(parent, first, last); });
 }
 
-MICROVIEW_INLINE void item_model::end_remove_columns() noexcept {
+MICROVIEW_INLINE void item_model::end_remove_columns() const noexcept {
   end(change::remove_columns);
-  notify([this](model_listener &l) noexcept { l.columns_removed(pending_parent_, pending_first_, pending_last_); });
+  notify([this](const model_listener &l) noexcept { l.columns_removed(pending_parent_.get(), pending_first_.get(), pending_last_.get()); });
 }
 
-MICROVIEW_INLINE void item_model::begin_reset() noexcept {
+MICROVIEW_INLINE void item_model::begin_reset() const noexcept {
   begin(change::reset, {}, 0, 0);
-  notify([](model_listener &l) noexcept { l.model_resetting(); });
+  notify([](const model_listener &l) noexcept { l.model_resetting(); });
 }
 
-MICROVIEW_INLINE void item_model::end_reset() noexcept {
+MICROVIEW_INLINE void item_model::end_reset() const noexcept {
   end(change::reset);
-  notify([](model_listener &l) noexcept { l.model_reset(); });
+  notify([](const model_listener &l) noexcept { l.model_reset(); });
 }
 
-MICROVIEW_INLINE void item_model::emit_data_changed(const model_index &first, const model_index &last) noexcept {
-  notify([&first, &last](model_listener &l) noexcept { l.data_changed(first, last); });
+MICROVIEW_INLINE void item_model::emit_data_changed(const model_index &first, const model_index &last) const noexcept {
+  notify([&first, &last](const model_listener &l) noexcept { l.data_changed(first, last); });
 }
 
-MICROVIEW_INLINE void item_model::emit_header_changed(orientation o, std::size_t first, std::size_t last) noexcept {
-  notify([o, first, last](model_listener &l) noexcept { l.header_changed(o, first, last); });
+MICROVIEW_INLINE void item_model::emit_header_changed(orientation o, std::size_t first, std::size_t last) const noexcept {
+  notify([o, first, last](const model_listener &l) noexcept { l.header_changed(o, first, last); });
 }
 
 // ---- write_value ------------------------------------------------------------------------------------------------
@@ -487,12 +487,16 @@ MICROVIEW_INLINE result<item_value> value_from_text(const item_value &like, stri
   return item_value(text);
 }
 
-MICROVIEW_INLINE result<void> toggle_checked(item_model &model, const model_index &index) noexcept {
+MICROVIEW_INLINE result<void> toggle_checked(const item_model &model, const model_index &index) noexcept {
   if (!model.flags(index).contains(item_flag::checkable)) {
     return reloco::unexpected(error::unsupported_operation);
   }
-  const result<item_value> now = model.data(index, item_role::checked);
-  const bool on = now && now->boolean().value_or(false);
+  bool on = false;
+  {
+    // The value borrows the model: it ends before the model is written.
+    const result<item_ref> now = model.data(index, item_role::checked);
+    on = now && (*now)->boolean().value_or(false);
+  }
   return model.set_data(index, item_value(!on), item_role::checked);
 }
 

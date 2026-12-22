@@ -23,7 +23,7 @@ class event_view : public view {
 public:
   explicit event_view(rect r) noexcept : view(r) { set_focusable(true); }
 
-  void draw(canvas &c) noexcept override {
+  void draw(canvas &c) const noexcept override {
     const style &st = c.colors().window_body;
     c.fill(c.bounds(), U' ', st);
     (void)c.print({0, 0}, st, "events seen: {}", count_);
@@ -37,7 +37,7 @@ public:
     }
   }
 
-  void handle_event(event &e) noexcept override {
+  void handle_event(event &e) const noexcept override {
     if (e.kind == event_kind::key || e.kind == event_kind::mouse) {
       last_ = e;
       ++count_;
@@ -115,7 +115,7 @@ protected:
       if (open_dialog.set_directory(".")) {
         application::open(open_dialog, [this](command_id c) noexcept {
           if (c == commands::ok) {
-            picked.set_text(open_dialog.selected_path());
+            picked.set_text(*open_dialog.selected_path());
           }
         });
       }
@@ -137,7 +137,7 @@ private:
     reply_len_ = 0;
     append(accepted ? "Hello, " : "Cancelled");
     if (accepted) {
-      append(name.text());
+      append(*name.text());
       append(remember.checked() ? " (remembered)" : "");
     }
     answer.set_text(string_view(reply_.data(), reply_len_));

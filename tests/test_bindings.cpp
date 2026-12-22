@@ -22,6 +22,7 @@ namespace {
 constexpr command_id save_command = commands::user_commands + 1;
 
 std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 // Counts the save commands that reach it, and the keys nobody took.
 class counting_app : public application {

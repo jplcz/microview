@@ -44,37 +44,37 @@ public:
   hex_view &operator=(hex_view &&) = delete;
 
   /** @brief Shows @p data instead (it must outlive the view); forgets the undo history. */
-  void set_data(reloco::span<std::uint8_t> data RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  void set_data(reloco::span<std::uint8_t> data RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept;
 
   /** @brief Whether typing changes nothing. */
-  void set_read_only(bool r) noexcept { read_only_ = r; }
-  [[nodiscard]] bool read_only() const noexcept { return read_only_; }
+  void set_read_only(bool r) const noexcept { read_only_.set(r); }
+  [[nodiscard]] bool read_only() const noexcept { return read_only_.get(); }
 
   /** @brief The address the first byte is shown at. */
-  void set_base_address(std::uint64_t a) noexcept {
-    base_ = a;
+  void set_base_address(std::uint64_t a) const noexcept {
+    base_.set(a);
     invalidate();
   }
 
   /** @brief The byte the cursor is on. */
-  [[nodiscard]] std::size_t offset() const noexcept { return offset_; }
+  [[nodiscard]] std::size_t offset() const noexcept { return offset_.get(); }
 
   /** @brief Moves the cursor to byte @p offset (clamped) and scrolls it into view. */
-  void set_offset(std::size_t offset) noexcept;
+  void set_offset(std::size_t offset) const noexcept;
 
   /** @brief Whether the cursor is in the text column (else the hex one). */
-  [[nodiscard]] bool in_text() const noexcept { return in_text_; }
+  [[nodiscard]] bool in_text() const noexcept { return in_text_.get(); }
 
   /** @brief Bytes per row at the current width: 16, 8 or 4. */
   [[nodiscard]] std::size_t bytes_per_row() const noexcept;
 
   /** @brief Takes back the last change, or makes the last one taken back again; false if there is none. */
-  bool undo() noexcept;
-  bool redo() noexcept;
+  bool undo() const noexcept;
+  bool redo() const noexcept;
 
-  void draw(canvas &c) noexcept override;
-  void handle_event(event &e) noexcept override;
-  void describe(description &d) noexcept override;
+  void draw(canvas &c) const noexcept override;
+  void handle_event(event &e) const noexcept override;
+  void describe(description &d) const noexcept override;
   [[nodiscard]] reloco::optional<point> cursor() const noexcept override;
 
 private:
@@ -88,24 +88,24 @@ private:
   [[nodiscard]] int text_x(std::size_t column) const noexcept; // and in text
   [[nodiscard]] std::size_t rows() const noexcept;
   // Records the change; @p merge folds it into the last one at the same offset (a byte's second hex digit).
-  void write(std::size_t offset, std::uint8_t value, bool merge = false) noexcept;
-  bool handle_key(const event &e) noexcept;
-  void handle_mouse(event &e) noexcept;
-  void scroll_to_cursor() noexcept;
+  void write(std::size_t offset, std::uint8_t value, bool merge = false) const noexcept;
+  bool handle_key(const event &e) const noexcept;
+  void handle_mouse(event &e) const noexcept;
+  void scroll_to_cursor() const noexcept;
 
   static constexpr std::size_t history_size = 64;
 
-  reloco::span<std::uint8_t> data_;
-  reloco::array<change, history_size> history_{};
-  std::uint64_t base_{0};
-  std::size_t offset_{0};
-  std::size_t top_{0};     // the first row shown
-  std::size_t changes_{0}; // in history_: how many are kept (oldest first, from first_)
-  std::size_t first_{0};   // ring start
-  std::size_t undone_{0};  // of the newest, how many are taken back
-  bool in_text_{false};
-  bool low_nibble_{false}; // the next hex digit is the byte's low half
-  bool read_only_{false};
+  reloco::cell<reloco::span<std::uint8_t>> data_{};
+  reloco::ref_cell<reloco::array<change, history_size>> history_{};
+  reloco::cell<std::uint64_t> base_{0};
+  reloco::cell<std::size_t> offset_{0};
+  reloco::cell<std::size_t> top_{0};     // the first row shown
+  reloco::cell<std::size_t> changes_{0}; // in history_: how many are kept (oldest first, from first_)
+  reloco::cell<std::size_t> first_{0};   // ring start
+  reloco::cell<std::size_t> undone_{0};  // of the newest, how many are taken back
+  reloco::cell<bool> in_text_{false};
+  reloco::cell<bool> low_nibble_{false}; // the next hex digit is the byte's low half
+  reloco::cell<bool> read_only_{false};
 };
 
 } // namespace microview

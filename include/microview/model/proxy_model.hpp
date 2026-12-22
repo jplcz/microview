@@ -39,13 +39,13 @@ public:
 
   /** @brief Shows @p source (a reset). */
   // the proxy and the source unlink each other when either goes.
-  void set_source(item_model &source) noexcept;
+  void set_source(const item_model &source) const noexcept;
 
   /** @brief Shows nothing (a reset). */
-  void clear_source() noexcept;
+  void clear_source() const noexcept;
 
   /** @brief The model shown; none when it shows none. */
-  [[nodiscard]] reloco::optional<item_model &> source() const noexcept { return follower_.listened(); }
+  [[nodiscard]] reloco::optional<const item_model &> source() const noexcept { return follower_.listened(); }
 
   /** @brief The source's index for proxy index @p proxy; invalid for an invalid one. */
   [[nodiscard]] virtual model_index map_to_source(const model_index &proxy) const noexcept = 0;
@@ -53,29 +53,29 @@ public:
   /** @brief The proxy's index for source index @p source; invalid when the proxy does not show it. */
   [[nodiscard]] virtual model_index map_from_source(const model_index &source) const noexcept = 0;
 
-  [[nodiscard]] result<item_value> data(const model_index &index, item_role role) const noexcept override;
-  [[nodiscard]] result<void> set_data(const model_index &index, item_value value, item_role role) noexcept override;
+  [[nodiscard]] result<item_ref> data(const model_index &index, item_role role) const noexcept override;
+  [[nodiscard]] result<void> set_data(const model_index &index, item_value value, item_role role) const noexcept override;
   [[nodiscard]] result<item_value> header_data(std::size_t section, orientation o,
                                                item_role role) const noexcept override;
   [[nodiscard]] item_flags flags(const model_index &index) const noexcept override;
   [[nodiscard]] item_key key(const model_index &index) const noexcept override;
   [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept RELOCO_LIFETIMEBOUND override;
   [[nodiscard]] bool can_fetch_more(const model_index &parent) const noexcept override;
-  [[nodiscard]] result<void> fetch_more(const model_index &parent) noexcept override;
+  [[nodiscard]] result<void> fetch_more(const model_index &parent) const noexcept override;
 
 protected:
   /** @brief Makes the mapping anew from the source (or for none); called within a reset. */
-  virtual void rebuild() noexcept = 0;
+  virtual void rebuild() const noexcept = 0;
 
   /** @brief Rebuilds within a reset of the proxy: for a change of the proxy's own (a new filter, a new order). */
-  void refresh() noexcept;
+  void refresh() const noexcept;
 
 private:
   // Hears the source and turns each of its changes into a reset of the proxy.
   class RELOCO_POINTER follower final : public model_listener {
   public:
     // the proxy owns its follower, so outlives it.
-    explicit follower(proxy_model &owner RELOCO_LIFETIMEBOUND) noexcept : owner_(&owner) {}
+    explicit follower(const proxy_model &owner RELOCO_LIFETIMEBOUND) noexcept : owner_(&owner) {}
     ~follower() override;
     follower(const follower &) = delete;
     follower &operator=(const follower &) = delete;
@@ -83,32 +83,32 @@ private:
     follower &operator=(follower &&) = delete;
 
   private:
-    void data_changed(const model_index &first, const model_index &last) noexcept override;
-    void header_changed(orientation o, std::size_t first, std::size_t last) noexcept override;
-    void rows_inserting(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void rows_inserted(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void rows_removing(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void rows_removed(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void columns_inserting(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void columns_inserted(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void columns_removing(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void columns_removed(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void model_resetting() noexcept override;
-    void model_reset() noexcept override;
-    void model_gone() noexcept override;
+    void data_changed(const model_index &first, const model_index &last) const noexcept override;
+    void header_changed(orientation o, std::size_t first, std::size_t last) const noexcept override;
+    void rows_inserting(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void rows_inserted(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void rows_removing(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void rows_removed(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void columns_inserting(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void columns_inserted(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void columns_removing(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void columns_removed(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void model_resetting() const noexcept override;
+    void model_reset() const noexcept override;
+    void model_gone() const noexcept override;
 
     // The proxy this follower is a member of.
-    [[nodiscard]] proxy_model &owner() const noexcept {
+    [[nodiscard]] const proxy_model &owner() const noexcept {
       RELOCO_UNSAFE("owner_ is the proxy this follower is a member of: it lives as long as the follower") {
         return *owner_;
       }
     }
 
-    reloco::value_ptr<proxy_model> owner_;
+    reloco::value_ptr<const proxy_model> owner_;
   };
 
-  void source_changing() noexcept;
-  void source_changed() noexcept;
+  void source_changing() const noexcept;
+  void source_changed() const noexcept;
 
   follower follower_;
 };

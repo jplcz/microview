@@ -87,25 +87,29 @@ template <std::size_t N> struct fixed_text {
 class RELOCO_OWNER MICROVIEW_API find_replace_dialog : public dialog {
 public:
   MICROVIEW_OBJECT(find_replace_dialog, dialog);
-  find_replace_dialog(editor &target RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS, bool with_replace) noexcept;
+  find_replace_dialog(const editor &target RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS, bool with_replace) noexcept;
 
   /** @brief What to find; the selected text when it is one line is a good start. */
-  void set_needle(string_view needle) noexcept { (void)find_.set_text(needle); }
-  [[nodiscard]] string_view needle() const noexcept { return find_.text(); }
-  [[nodiscard]] string_view replacement() const noexcept { return replace_.text(); }
+  void set_needle(string_view needle) const noexcept { (void)find_.set_text(needle); }
+  [[nodiscard]] reloco::cell_ref<string_view> needle() const noexcept RELOCO_LIFETIMEBOUND { return find_.text(); }
+  [[nodiscard]] reloco::cell_ref<string_view> replacement() const noexcept RELOCO_LIFETIMEBOUND {
+    return replace_.text();
+  }
   [[nodiscard]] find_options options() const noexcept;
   /** @brief The last outcome shown, such as "Not found" or "3 replaced"; empty before any. */
-  [[nodiscard]] string_view message() const noexcept RELOCO_LIFETIMEBOUND { return message_.view(); }
+  [[nodiscard]] reloco::cell_ref<string_view> message() const noexcept RELOCO_LIFETIMEBOUND {
+    return message_.borrow().map([](const auto &t) noexcept { return t.view(); });
+  }
 
-  void handle_event(event &e) noexcept override;
+  void handle_event(event &e) const noexcept override;
 
 private:
-  void say(string_view text) noexcept;
+  void say(string_view text) const noexcept;
 
-  editor &target_;
+  const editor &target_;
   reloco::array<char, 128> find_bytes_{};
   reloco::array<char, 128> replace_bytes_{};
-  detail::dialogs::fixed_text<40> message_{};
+  reloco::ref_cell<detail::dialogs::fixed_text<40>> message_{};
   label find_label_;
   input_line find_;
   label replace_label_;
@@ -113,7 +117,7 @@ private:
   check_box match_case_;
   check_box whole_words_;
   check_box backwards_;
-  label status_;
+  copied_text status_; // a copy: message_ changes in its cell
   button find_next_;
   button replace_one_;
   button replace_all_;
@@ -189,28 +193,28 @@ public:
   MICROVIEW_OBJECT(date_picker, view);
   explicit date_picker(point at) noexcept : view({at.x, at.y, 20, 8}) { set_focusable(true); }
 
-  [[nodiscard]] microview::date date() const noexcept { return date_; }
+  [[nodiscard]] microview::date date() const noexcept { return date_.get(); }
   /** @brief Sets the current day (its day clamped to its month). */
-  void set_date(microview::date d) noexcept;
-  void set_week_starts_sunday(bool sunday) noexcept {
-    sunday_first_ = sunday;
+  void set_date(microview::date d) const noexcept;
+  void set_week_starts_sunday(bool sunday) const noexcept {
+    sunday_first_.set(sunday);
     invalidate();
   }
   /** @brief The command Enter or a double click sends (0: none). */
-  void set_select_command(command_id c) noexcept { select_command_ = c; }
+  void set_select_command(command_id c) const noexcept { select_command_.set(c); }
 
-  void draw(canvas &c) noexcept override;
-  void handle_event(event &e) noexcept override;
+  void draw(canvas &c) const noexcept override;
+  void handle_event(event &e) const noexcept override;
 
 private:
   // The column (0..6) of weekday @p wd (0: Monday).
-  [[nodiscard]] int column_of(int wd) const noexcept { return sunday_first_ ? (wd + 1) % 7 : wd; }
+  [[nodiscard]] int column_of(int wd) const noexcept { return sunday_first_.get() ? (wd + 1) % 7 : wd; }
   [[nodiscard]] reloco::optional<int> day_at(point p) const noexcept;
-  void move_days(int days) noexcept;
+  void move_days(int days) const noexcept;
 
-  microview::date date_{2000, 1, 1};
-  command_id select_command_{0};
-  bool sunday_first_{false};
+  reloco::cell<microview::date> date_{microview::date{2000, 1, 1}};
+  reloco::cell<command_id> select_command_{0};
+  reloco::cell<bool> sunday_first_{false};
 };
 
 /** @brief A modal `date_picker` with OK and Cancel. */
@@ -232,7 +236,7 @@ public:
     insert(cancel_);
     set_default_command(commands::ok);
   }
-  [[nodiscard]] date_picker &picker() & noexcept RELOCO_LIFETIMEBOUND { return picker_; }
+  [[nodiscard]] const date_picker &picker() const & noexcept RELOCO_LIFETIMEBOUND { return picker_; }
 
 private:
   date_picker picker_;
@@ -246,9 +250,9 @@ public:
   MICROVIEW_OBJECT(color_picker, view);
   explicit color_picker(point at) noexcept : view({at.x, at.y, 24, 3}) { set_focusable(true); }
 
-  [[nodiscard]] color value() const noexcept { return color::indexed(index_); }
+  [[nodiscard]] color value() const noexcept { return color::indexed(index_.get()); }
   /** @brief Picks @p c if it is one of the 16; otherwise leaves the choice alone and returns false. */
-  bool set_value(color c) noexcept {
+  bool set_value(color c) const noexcept {
     for (std::uint8_t i = 0; i < 16; ++i) {
       if (color::indexed(i) == c) {
         set_index(i);
@@ -258,24 +262,24 @@ public:
     return false;
   }
   /** @brief The command Enter or a double click sends (0: none). */
-  void set_select_command(command_id c) noexcept { select_command_ = c; }
+  void set_select_command(command_id c) const noexcept { select_command_.set(c); }
   /** @brief "black", "light red" and so on. */
   [[nodiscard]] static string_view name_of(std::uint8_t index) noexcept;
 
-  void draw(canvas &c) noexcept override;
-  void handle_event(event &e) noexcept override;
+  void draw(canvas &c) const noexcept override;
+  void handle_event(event &e) const noexcept override;
 
 private:
-  void set_index(int i) noexcept {
-    const std::uint8_t at = reloco::checked_cast<std::uint8_t>(i).unwrap_or(index_);
-    if (at != index_ && at < 16) {
-      index_ = at;
+  void set_index(int i) const noexcept {
+    const std::uint8_t at = reloco::checked_cast<std::uint8_t>(i).unwrap_or(index_.get());
+    if (at != index_.get() && at < 16) {
+      index_.set(at);
       invalidate();
     }
   }
 
-  std::uint8_t index_{0};
-  command_id select_command_{0};
+  reloco::cell<std::uint8_t> index_{0};
+  reloco::cell<command_id> select_command_{0};
 };
 
 /** @brief A modal `color_picker` with OK and Cancel. */
@@ -297,7 +301,7 @@ public:
     insert(cancel_);
     set_default_command(commands::ok);
   }
-  [[nodiscard]] color_picker &picker() & noexcept RELOCO_LIFETIMEBOUND { return picker_; }
+  [[nodiscard]] const color_picker &picker() const & noexcept RELOCO_LIFETIMEBOUND { return picker_; }
 
 private:
   color_picker picker_;
@@ -320,18 +324,20 @@ public:
   toast &operator=(toast &&) = delete;
 
   /** @brief Shows @p text (copied) for @p ms milliseconds, replacing any note shown. */
-  void show(string_view text, int ms = 3000) noexcept;
+  void show(string_view text, int ms = 3000) const noexcept;
   /** @brief Takes the note away now. */
-  void dismiss() noexcept;
+  void dismiss() const noexcept;
   [[nodiscard]] bool shown() const noexcept { return static_cast<bool>(owner()); }
-  [[nodiscard]] string_view text() const noexcept RELOCO_LIFETIMEBOUND { return text_.view(); }
+  [[nodiscard]] reloco::cell_ref<string_view> text() const noexcept RELOCO_LIFETIMEBOUND {
+    return text_.borrow().map([](const auto &t) noexcept { return t.view(); });
+  }
 
-  void draw(canvas &c) noexcept override;
-  void handle_event(event &e) noexcept override;
+  void draw(canvas &c) const noexcept override;
+  void handle_event(event &e) const noexcept override;
 
 private:
   application &app_;
-  detail::dialogs::fixed_text<120> text_{};
+  reloco::ref_cell<detail::dialogs::fixed_text<120>> text_{};
   view_timer timer_{*this};
 };
 

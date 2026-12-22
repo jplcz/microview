@@ -55,7 +55,7 @@ public:
 
   /** @brief Adds @p page (it becomes a child) after the others; the first page added is shown. */
   // a child, unlinked by the group when either is destroyed.
-  void add_page(tab_page &page) noexcept;
+  void add_page(const tab_page &page) const noexcept;
 
   /** @brief The number of pages. */
   [[nodiscard]] std::size_t pages() const noexcept {
@@ -68,31 +68,31 @@ public:
   [[nodiscard]] std::size_t current_page() const noexcept;
 
   /** @brief Shows page @p index (ignored when there is no such page) and focuses it, unless the strip has the focus. */
-  void show_page(std::size_t index) noexcept;
+  void show_page(std::size_t index) const noexcept;
 
   /** @brief Whether the strip of tabs has the focus, not the page: then Left and Right change the page. */
   [[nodiscard]] bool on_tab_strip() const noexcept { return !current(); }
 
   /** @brief Tab comes in on the strip (Shift+Tab on the page's last control). */
-  [[nodiscard]] bool enter_focus(bool forward) noexcept override;
+  [[nodiscard]] bool enter_focus(bool forward) const noexcept override;
 
   /** @brief From the strip into the page; through the page; back from its first control onto the strip. */
-  [[nodiscard]] bool step_focus(bool forward) noexcept override;
+  [[nodiscard]] bool step_focus(bool forward) const noexcept override;
 
-  void describe(description &d) noexcept override;
+  void describe(description &d) const noexcept override;
 
   [[nodiscard]] reloco::optional<point> cursor() const noexcept override;
 
-  void handle_event(event &e) noexcept override;
+  void handle_event(event &e) const noexcept override;
 
-  void handle_hotkey(event &e) noexcept override;
+  void handle_hotkey(event &e) const noexcept override;
 
 protected:
-  void draw_background(canvas &c) noexcept override;
+  void draw_background(canvas &c) const noexcept override;
 
 private:
   // Alt with a tab's hotkey shows its page.
-  bool tab_hotkey(event &e) noexcept;
+  bool tab_hotkey(event &e) const noexcept;
 
   using group::insert; // pages go in through add_page only
 
@@ -102,11 +102,11 @@ private:
     return page ? page->title() : string_view{};
   }
 
-  [[nodiscard]] reloco::optional<view &> page(std::size_t index) noexcept;
+  [[nodiscard]] reloco::optional<const view &> page(std::size_t index) const noexcept;
 
   // Focuses the shown page's first stop; false if it has none.
-  bool enter_page() noexcept {
-    const reloco::optional<view &> p = page(current_page());
+  bool enter_page() const noexcept {
+    const reloco::optional<const view &> p = page(current_page());
     if (p && p->enter_focus(true)) {
       focus(*p);
       return true;
@@ -117,7 +117,7 @@ private:
   // Where tab @p index starts on the strip.
   [[nodiscard]] int x_of_tab(std::size_t index) const noexcept;
 
-  [[nodiscard]] std::size_t tab_at(int column) noexcept;
+  [[nodiscard]] std::size_t tab_at(int column) const noexcept;
 
   /**
    * @brief How far the strip is scrolled, in cells: when the titles are wider than the view, enough to show the

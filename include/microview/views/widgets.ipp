@@ -11,25 +11,25 @@
 
 namespace microview {
 
-MICROVIEW_INLINE void status_line::draw(canvas &c) noexcept {
+MICROVIEW_INLINE void status_line::draw(canvas &c) const noexcept {
   const style &normal = c.colors().status;
   const style &hot = c.colors().status_hotkey;
   c.fill(c.bounds(), U' ', normal);
-  const int end = 1 + c.hotkey_text({1, 0}, text_, normal, hot);
-  if (!hint_.empty()) {
+  const int end = 1 + c.hotkey_text({1, 0}, text_.get(), normal, hot);
+  if (!hint_.get().empty()) {
     const int x = end + 1;
     (void)c.put({x, 0}, U'│', normal);
-    (void)c.text({x + 2, 0}, hint_, normal);
+    (void)c.text({x + 2, 0}, hint_.get(), normal);
   }
-  if (const reloco::optional<std::pair<int, int>> h = hint_at(pointer_)) {
+  if (const reloco::optional<std::pair<int, int>> h = hint_at(pointer_.get())) {
     c.tint({h->first, 0, h->second - h->first, 1}, c.colors().hover);
   }
 }
 
-MICROVIEW_INLINE void status_line::set_pointer(int x) noexcept {
-  const reloco::optional<std::pair<int, int>> was = hint_at(pointer_);
-  pointer_ = x;
-  const reloco::optional<std::pair<int, int>> now = hint_at(pointer_);
+MICROVIEW_INLINE void status_line::set_pointer(int x) const noexcept {
+  const reloco::optional<std::pair<int, int>> was = hint_at(pointer_.get());
+  pointer_.set(x);
+  const reloco::optional<std::pair<int, int>> now = hint_at(pointer_.get());
   if (was.has_value() != now.has_value() || (was && was->first != now->first)) {
     invalidate();
   }
@@ -44,8 +44,8 @@ MICROVIEW_INLINE reloco::optional<std::pair<int, int>> status_line::hint_at(int 
   int start = -1;    // the hint being walked
   int last_end = -1; // past its last character other than a space
   bool in_key = false;
-  for (std::size_t i = 0; i < text_.size();) {
-    if (text_[i] == '~') {
+  for (std::size_t i = 0; i < text_.get().size();) {
+    if (text_.get()[i] == '~') {
       if (!in_key) {
         if (start >= 0 && x >= start && x < last_end) {
           return std::pair<int, int>{start, last_end};
@@ -57,10 +57,10 @@ MICROVIEW_INLINE reloco::optional<std::pair<int, int>> status_line::hint_at(int 
       ++i;
       continue;
     }
-    const reloco::utf_decoded d = reloco::decode_utf8(text_, i);
+    const reloco::utf_decoded d = reloco::decode_utf8(text_.get(), i);
     const int w = char_width(d.valid ? d.code_point : U'?');
     col += w;
-    if (text_[i] != ' ') {
+    if (text_.get()[i] != ' ') {
       last_end = col;
     }
     i += d.length > 0 ? d.length : 1;
@@ -71,7 +71,7 @@ MICROVIEW_INLINE reloco::optional<std::pair<int, int>> status_line::hint_at(int 
   return reloco::nullopt;
 }
 
-MICROVIEW_INLINE void status_line::handle_event(event &e) noexcept {
+MICROVIEW_INLINE void status_line::handle_event(event &e) const noexcept {
   if (e.kind != event_kind::mouse || e.button != mouse_button::left) {
     return;
   }
@@ -97,8 +97,8 @@ MICROVIEW_INLINE reloco::optional<event> status_line::key_at(int x) const noexce
   int hit_offset = -1;
   bool hit = false;
   bool seen = false; // a hint has begun
-  for (std::size_t i = 0; i < text_.size();) {
-    if (text_[i] == '~') {
+  for (std::size_t i = 0; i < text_.get().size();) {
+    if (text_.get()[i] == '~') {
       if (!in_key) {
         if (seen && hit) {
           break; // the clicked hint ended here
@@ -113,12 +113,12 @@ MICROVIEW_INLINE reloco::optional<event> status_line::key_at(int x) const noexce
       ++i;
       continue;
     }
-    const reloco::utf_decoded d = reloco::decode_utf8(text_, i);
+    const reloco::utf_decoded d = reloco::decode_utf8(text_.get(), i);
     const int w = char_width(d.valid ? d.code_point : U'?');
     if (seen && x >= col && x < col + w) {
       hit = true;
       hit_from = key_from;
-      hit_to = in_key ? text_.size() : key_to; // still inside the key: it ends at the next `~`
+      hit_to = in_key ? text_.get().size() : key_to; // still inside the key: it ends at the next `~`
       hit_offset = in_key ? col - key_col : -1;
     }
     col += w;
@@ -127,7 +127,7 @@ MICROVIEW_INLINE reloco::optional<event> status_line::key_at(int x) const noexce
   if (!hit) {
     return reloco::nullopt;
   }
-  string_view keys = text_.substr(hit_from, hit_to - hit_from);
+  string_view keys = text_.get().substr(hit_from, hit_to - hit_from);
   if (const std::size_t close = keys.find('~'); close != string_view::npos) {
     keys = keys.substr(0, close);
   }
@@ -161,37 +161,66 @@ MICROVIEW_INLINE reloco::optional<event> status_line::key_at(int x) const noexce
   }
 }
 
-MICROVIEW_INLINE void label::draw(canvas &c) noexcept {
+MICROVIEW_INLINE void label::draw(canvas &c) const noexcept {
   const style &st = body_style(c.colors());
   c.fill(c.bounds(), U' ', st);
-  (void)c.hotkey_text({0, 0}, text_, st, c.colors().hot(st));
+  (void)c.hotkey_text({0, 0}, text_.get(), st, c.colors().hot(st));
 }
 
-MICROVIEW_INLINE void label::handle_event(event &e) noexcept {
-  if (link_.get() && e.kind == event_kind::mouse && e.action == mouse_action::press && e.button == mouse_button::left) {
+MICROVIEW_INLINE void label::handle_event(event &e) const noexcept {
+  const auto link = link_.borrow();
+  if (link->get() && e.kind == event_kind::mouse && e.action == mouse_action::press && e.button == mouse_button::left) {
     focus_link();
     e.clear();
   }
 }
 
-MICROVIEW_INLINE void label::handle_hotkey(event &e) noexcept {
-  if (link_.get() && hotkey_ != 0 && e.is_char(hotkey_, modifiers::alt)) {
+MICROVIEW_INLINE void label::handle_hotkey(event &e) const noexcept {
+  const auto link = link_.borrow();
+  if (link->get() && hotkey_.get() != 0 && e.is_char(hotkey_.get(), modifiers::alt)) {
     focus_link();
     e.clear();
   }
 }
 
-MICROVIEW_INLINE void static_text::draw(canvas &c) noexcept {
+MICROVIEW_INLINE void static_text::draw(canvas &c) const noexcept {
   const style &st = body_style(c.colors());
   c.fill(c.bounds(), U' ', st);
   int y = 0;
-  for_each_wrapped_line(text_, size().width,
+  for_each_wrapped_line(text_.get(), size().width,
+                        [&c, &st, &y](string_view line) noexcept { (void)c.text({0, y++}, line, st); });
+}
+
+MICROVIEW_INLINE void copied_text::set_text(string_view t) const noexcept {
+  {
+    const auto copy = text_.borrow_mut();
+    copy->size = t.size() < capacity ? t.size() : capacity;
+    for (std::size_t i = 0; i < copy->size; ++i) {
+      copy->bytes[i] = t[i];
+    }
+  }
+  invalidate();
+}
+
+MICROVIEW_INLINE reloco::cell_ref<string_view> copied_text::text() const noexcept {
+  return text_.borrow().map([](const copy &c) noexcept { return string_view(c.bytes.data(), c.size); });
+}
+
+MICROVIEW_INLINE void copied_text::describe(description &d) const noexcept { d.add(*text()); }
+
+MICROVIEW_INLINE void copied_text::draw(canvas &c) const noexcept {
+  const style &st = body_style(c.colors());
+  c.fill(c.bounds(), U' ', st);
+  const auto shown = text();
+  int y = 0;
+  for_each_wrapped_line(*shown, size().width,
                         [&c, &st, &y](string_view line) noexcept { (void)c.text({0, y++}, line, st); });
 }
 
 MICROVIEW_INLINE desktop::~desktop() = default;
 
 MICROVIEW_INLINE MICROVIEW_IMPL(label) MICROVIEW_INLINE MICROVIEW_IMPL(static_text) MICROVIEW_INLINE
+    MICROVIEW_IMPL(copied_text) MICROVIEW_INLINE
     MICROVIEW_IMPL(desktop) MICROVIEW_INLINE MICROVIEW_IMPL(status_line)
 
 } // namespace microview

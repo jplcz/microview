@@ -80,13 +80,13 @@ struct RELOCO_POINTER table_column {
   text_align align{text_align::left};
   int min_width{3};
   bool sortable{true};
-  reloco::optional<cell_painter &> painter{}; ///< It must outlive the table.
+  reloco::optional<const cell_painter &> painter{}; ///< It must outlive the table.
 };
 
 class MICROVIEW_API table_view : public view, public scroll_client, private model_client {
 public:
   MICROVIEW_OBJECT(table_view, view);
-  void describe(description &d) noexcept override;
+  void describe(description &d) const noexcept override;
   using cell_fn = function<void(std::size_t, std::size_t, const reloco::sink &)>;
   using sort_fn = function<void(std::size_t, bool)>;
 
@@ -102,158 +102,159 @@ public:
   table_view &operator=(table_view &&) = delete;
 
   /** @brief Writes the text of cell (row, column) to the sink it is given. */
-  template <typename F> void on_cell(F &&f) noexcept {
-    cell_ = std::forward<F>(f);
+  template <typename F> void on_cell(F &&f) const noexcept {
+    const auto cell = cell_.borrow_mut();
+    (*cell) = std::forward<F>(f);
     invalidate();
   }
   /** @brief Called with a column and the direction (true: ascending) when the user sorts by it. */
-  template <typename F> void on_sort(F &&f) noexcept { sort_ = std::forward<F>(f); }
+  template <typename F> void on_sort(F &&f) const noexcept { const auto sort = sort_.borrow_mut(); (*sort) = std::forward<F>(f); }
 
   /**
    * @brief Shows @p model's top-level rows, instead of the cell callback; see the file comment. The model must
    * outlive the table or be destroyed first (the table then shows no rows).
    */
   // the table and the model unlink each other when either goes.
-  void set_model(item_model &model) noexcept;
+  void set_model(const item_model &model) const noexcept;
 
   /** @brief Stops showing a model: no rows until a model or a row count is set. */
-  void clear_model() noexcept;
+  void clear_model() const noexcept;
 
   /** @brief The model shown; none when it shows none. */
-  [[nodiscard]] reloco::optional<item_model &> model() const noexcept { return link_.model(); }
+  [[nodiscard]] reloco::optional<const item_model &> model() const noexcept { return link_.model(); }
 
   /** @brief Opens the editor over the current cell; false when it is not a model's editable cell. */
-  bool edit_current() noexcept;
+  bool edit_current() const noexcept;
 
   /** @brief Activates the current cell, as Space does; false when nothing happened. */
-  bool activate_current() noexcept;
+  bool activate_current() const noexcept;
 
   /** @brief Whether the last edit was taken by the model (and why not). */
-  [[nodiscard]] result<void> last_edit() const noexcept { return last_edit_; }
+  [[nodiscard]] result<void> last_edit() const noexcept { return last_edit_.get(); }
 
   /**
    * @brief Lets several of a model's rows be selected, kept by key in @p selection (the caller's: it must outlive the
    * table, or be cleared with `clear_selection`); see the file comment.
    */
-  void set_selection(key_selection &selection RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    selection_ = selection;
-    anchor_ = row_;
+  void set_selection(key_selection &selection RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept {
+    selection_.set(selection);
+    anchor_.set(row_.get());
     invalidate();
   }
   /** @brief Turns multiple selection off. */
-  void clear_selection() noexcept {
-    selection_.reset();
+  void clear_selection() const noexcept {
+    selection_.get().reset();
     invalidate();
   }
-  [[nodiscard]] bool multiple_selection() const noexcept { return selection_ && link_.model(); }
+  [[nodiscard]] bool multiple_selection() const noexcept { return selection_.get() && link_.model(); }
   /** @brief Whether row @p row is selected. */
   [[nodiscard]] bool marked(std::size_t row) const noexcept;
   /** @brief Selects or deselects row @p row. */
-  void set_marked(std::size_t row, bool m) noexcept;
+  void set_marked(std::size_t row, bool m) const noexcept;
   /** @brief Selects rows @p from to @p to (in either order), and with @p only, deselects the rest. */
-  void mark_range(std::size_t from, std::size_t to, bool only = true) noexcept;
+  void mark_range(std::size_t from, std::size_t to, bool only = true) const noexcept;
 
   [[nodiscard]] reloco::span<table_column> columns() const noexcept { return columns_; }
   /** @brief The number of rows; the current row stays if it still exists. */
-  void set_row_count(std::size_t rows) noexcept;
-  [[nodiscard]] std::size_t row_count() const noexcept { return rows_; }
+  void set_row_count(std::size_t rows) const noexcept;
+  [[nodiscard]] std::size_t row_count() const noexcept { return rows_.get(); }
 
-  [[nodiscard]] std::size_t current_row() const noexcept { return row_; }
-  [[nodiscard]] std::size_t current_column() const noexcept { return col_; }
+  [[nodiscard]] std::size_t current_row() const noexcept { return row_.get(); }
+  [[nodiscard]] std::size_t current_column() const noexcept { return col_.get(); }
   /** @brief Makes cell (@p row, @p column) current (each clamped) and scrolls it into view. */
-  void set_current(std::size_t row, std::size_t column) noexcept;
+  void set_current(std::size_t row, std::size_t column) const noexcept;
   /** @brief The first row shown. */
-  [[nodiscard]] std::size_t top_row() const noexcept { return top_; }
+  [[nodiscard]] std::size_t top_row() const noexcept { return top_.get(); }
 
   /** @brief Shows ▲ (ascending) or ▼ by column @p column's title, without calling the sort callback. */
-  void set_sort_indicator(std::size_t column, bool ascending) noexcept {
-    sort_column_ = column;
-    ascending_ = ascending;
-    sorted_ = column < columns_.size();
+  void set_sort_indicator(std::size_t column, bool ascending) const noexcept {
+    sort_column_.set(column);
+    ascending_.set(ascending);
+    sorted_.set(column < columns_.size());
     invalidate();
   }
-  [[nodiscard]] bool sorted() const noexcept { return sorted_; }
-  [[nodiscard]] std::size_t sort_column() const noexcept { return sort_column_; }
-  [[nodiscard]] bool sort_ascending() const noexcept { return ascending_; }
+  [[nodiscard]] bool sorted() const noexcept { return sorted_.get(); }
+  [[nodiscard]] std::size_t sort_column() const noexcept { return sort_column_.get(); }
+  [[nodiscard]] bool sort_ascending() const noexcept { return ascending_.get(); }
 
   /** @brief The command Enter or a double click sends (0: none). */
-  void set_select_command(command_id c) noexcept { select_command_ = c; }
+  void set_select_command(command_id c) const noexcept { select_command_.set(c); }
 
   /** @brief Follows @p bar (the rows) and moves it along, until either is destroyed. */
-  [[nodiscard]] reloco::optional<scroll_bar &> attached_scroll_bar() const noexcept {
+  [[nodiscard]] reloco::optional<const scroll_bar &> attached_scroll_bar() const noexcept {
     RELOCO_UNSAFE("the view and its bar unlink each other when either is destroyed: bar_ is null or live") {
-      return bar_.as_mut();
+      return bar_.get().as_mut();
     }
   }
   // the table and the bar unlink each other when either is destroyed.
-  void set_scroll_bar(scroll_bar &bar) noexcept {
-    if (const reloco::optional<scroll_bar &> old = attached_scroll_bar(); old && old.as_ptr() != &bar) {
-      bar_ = nullptr;
+  void set_scroll_bar(const scroll_bar &bar) const noexcept {
+    if (const reloco::optional<const scroll_bar &> old = attached_scroll_bar(); old && old.as_ptr() != &bar) {
+      bar_.set(nullptr);
       old->clear_client();
     }
     RELOCO_UNSAFE("clients and bars cannot move, and a client and its bar unlink each other when either is destroyed") {
-      bar_ = &bar;
+      bar_.set(&bar);
     }
     bar.set_client(*this);
     sync_bar();
   }
-  void scroll_bar_gone(scroll_bar &bar) noexcept override;
-  void scrolled(scroll_bar &bar) noexcept override { set_current(to_size(bar.value()), col_); }
+  void scroll_bar_gone(const scroll_bar &bar) const noexcept override;
+  void scrolled(const scroll_bar &bar) const noexcept override { set_current(to_size(bar.value()), col_.get()); }
 
   /** @brief The x (in the view) where column @p column starts, given the sideways scroll. */
   [[nodiscard]] int column_x(std::size_t column) const noexcept;
 
-  void draw(canvas &c) noexcept override;
-  void handle_event(event &e) noexcept override;
+  void draw(canvas &c) const noexcept override;
+  void handle_event(event &e) const noexcept override;
 
 protected:
   /** @brief How many cells at the start of a model's cell (@p row, @p column) a subclass draws itself: 0 by default. */
   [[nodiscard]] virtual int model_cell_indent(std::size_t row, std::size_t column) const noexcept;
 
   /** @brief Draws the first `model_cell_indent` cells of a model's cell into @p area: nothing by default. */
-  virtual void draw_model_indent(const canvas &area, std::size_t row, std::size_t column, const style &st) noexcept;
+  virtual void draw_model_indent(canvas &area, std::size_t row, std::size_t column, const style &st) const noexcept;
 
 private:
   [[nodiscard]] int body_rows() const noexcept { return size().height > 1 ? size().height - 1 : 0; }
-  void draw_cell(const canvas &c, std::size_t row, std::size_t col, int x, const style &st) noexcept;
-  void draw_header(const canvas &c) noexcept;
-  void handle_mouse(event &e) noexcept;
-  bool handle_key(const event &e) noexcept;
-  void sort_by(std::size_t column) noexcept;
+  void draw_cell(canvas &c, std::size_t row, std::size_t col, int x, const style &st) const noexcept;
+  void draw_header(canvas &c) const noexcept;
+  void handle_mouse(event &e) const noexcept;
+  bool handle_key(const event &e) const noexcept;
+  void sort_by(std::size_t column) const noexcept;
   // The column whose right edge (the line after it) is at @p x, if any.
   [[nodiscard]] reloco::optional<std::size_t> edge_at(int x) const noexcept;
   [[nodiscard]] reloco::optional<std::size_t> column_at(int x) const noexcept;
-  void sync_bar() noexcept;
+  void sync_bar() const noexcept;
 
   [[nodiscard]] reloco::optional<std::size_t> model_current_row() const noexcept override;
-  void model_rows_changed(reloco::optional<std::size_t> current) noexcept override;
-  void model_values_changed() noexcept override;
-  void model_detached() noexcept override;
+  void model_rows_changed(reloco::optional<std::size_t> current) const noexcept override;
+  void model_values_changed() const noexcept override;
+  void model_detached() const noexcept override;
   // The editor ended with @p c: puts its text into the cell it was opened on.
-  void finish_edit(command_id c) noexcept;
+  void finish_edit(command_id c) const noexcept;
 
   reloco::span<table_column> columns_;
-  cell_fn cell_{};
-  sort_fn sort_{};
-  reloco::value_ptr<scroll_bar> bar_{};
-  std::size_t rows_{0};
-  std::size_t row_{0};
-  std::size_t col_{0};
-  std::size_t top_{0};
-  int left_{0}; // cells scrolled sideways
-  std::size_t sort_column_{0};
-  command_id select_command_{0};
-  std::size_t resizing_{0}; // the column being resized, while resizing_active_
-  bool resizing_active_{false};
-  bool sorted_{false};
-  bool ascending_{true};
+  reloco::ref_cell<cell_fn> cell_{};
+  reloco::ref_cell<sort_fn> sort_{};
+  reloco::cell<reloco::value_ptr<const scroll_bar>> bar_{};
+  reloco::cell<std::size_t> rows_{0};
+  reloco::cell<std::size_t> row_{0};
+  reloco::cell<std::size_t> col_{0};
+  reloco::cell<std::size_t> top_{0};
+  reloco::cell<int> left_{0}; // cells scrolled sideways
+  reloco::cell<std::size_t> sort_column_{0};
+  reloco::cell<command_id> select_command_{0};
+  reloco::cell<std::size_t> resizing_{0}; // the column being resized, while resizing_active_
+  reloco::cell<bool> resizing_active_{false};
+  reloco::cell<bool> sorted_{false};
+  reloco::cell<bool> ascending_{true};
   model_link link_{*this, *this};
   cell_editor editor_;
-  item_key edit_key_{};        // the row being edited
-  std::size_t edit_column_{0}; // and its column
-  result<void> last_edit_{};
-  reloco::optional<key_selection &> selection_{};
-  std::size_t anchor_{0}; // where a Shift selection started
+  reloco::cell<item_key> edit_key_{};        // the row being edited
+  reloco::cell<std::size_t> edit_column_{0}; // and its column
+  reloco::cell<result<void>> last_edit_{};
+  reloco::cell<reloco::optional<key_selection &>> selection_{};
+  reloco::cell<std::size_t> anchor_{0}; // where a Shift selection started
 };
 
 } // namespace microview

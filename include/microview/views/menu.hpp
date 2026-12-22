@@ -50,7 +50,7 @@ struct RELOCO_POINTER menu_item {
 class RELOCO_POINTER MICROVIEW_API menu_box : public view {
 public:
   MICROVIEW_OBJECT(menu_box, view);
-  void describe(description &d) noexcept override;
+  void describe(description &d) const noexcept override;
   static constexpr std::size_t none = ~std::size_t{0};
 
   menu_box() noexcept : view({}) { set_shadow(true); }
@@ -66,25 +66,25 @@ public:
     return {width + 4, to_int(items.size()) + 2};
   }
 
-  void set_items(reloco::span<const menu_item> items RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    items_ = items;
-    current_ = none;
+  void set_items(reloco::span<const menu_item> items RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept {
+    items_.set(items);
+    current_.set(none);
     move(true);
     invalidate();
   }
-  [[nodiscard]] reloco::span<const menu_item> items() const noexcept { return items_; }
+  [[nodiscard]] reloco::span<const menu_item> items() const noexcept { return items_.get(); }
 
   /** @brief The highlighted item, or `none`. */
-  [[nodiscard]] std::size_t current() const noexcept { return current_; }
-  void set_current(std::size_t i) noexcept {
-    if (i != current_ && (i == none || selectable(i))) {
-      current_ = i;
+  [[nodiscard]] std::size_t current() const noexcept { return current_.get(); }
+  void set_current(std::size_t i) const noexcept {
+    if (i != current_.get() && (i == none || selectable(i))) {
+      current_.set(i);
       invalidate();
     }
   }
 
   /** @brief Highlights the next (or previous) item, skipping separators and wrapping around. */
-  void move(bool down) noexcept;
+  void move(bool down) const noexcept;
 
   /** @brief The item at @p local (in the menu's coordinates), or `none` for the frame and separators. */
   [[nodiscard]] std::size_t item_at(point local) const noexcept {
@@ -92,16 +92,16 @@ public:
       return none;
     }
     const std::size_t i = to_size(local.y - 1);
-    return i < items_.size() && selectable(i) ? i : none;
+    return i < items_.get().size() && selectable(i) ? i : none;
   }
 
-  void draw(canvas &c) noexcept override;
+  void draw(canvas &c) const noexcept override;
 
 private:
-  [[nodiscard]] bool selectable(std::size_t i) const noexcept { return i < items_.size() && !items_[i].title.empty(); }
+  [[nodiscard]] bool selectable(std::size_t i) const noexcept { return i < items_.get().size() && !items_.get()[i].title.empty(); }
 
-  reloco::span<const menu_item> items_{};
-  std::size_t current_{none};
+  reloco::cell<reloco::span<const menu_item>> items_{};
+  reloco::cell<std::size_t> current_{none};
 };
 
 class RELOCO_POINTER MICROVIEW_API menu_bar : public view {
@@ -114,43 +114,43 @@ public:
       : view(bounds), menus_(menus) {}
 
   /** @brief The open menu's current item, as its pull-down describes it. */
-  void describe(description &d) noexcept override;
+  void describe(description &d) const noexcept override;
 
   /** @brief The menus, each with its pull-down's items. */
   [[nodiscard]] reloco::span<const menu_item> menus() const noexcept { return menus_; }
 
   /** @brief Whether a menu is open (it then takes all input). */
-  [[nodiscard]] bool active() const noexcept { return open_ != none; }
+  [[nodiscard]] bool active() const noexcept { return open_.get() != none; }
   /** @brief The open menu, or `none`. */
-  [[nodiscard]] std::size_t open_menu() const noexcept { return open_; }
+  [[nodiscard]] std::size_t open_menu() const noexcept { return open_.get(); }
   [[nodiscard]] const menu_box &pull_down() const & noexcept RELOCO_LIFETIMEBOUND { return popup_; }
   const menu_box &pull_down() const && = delete;
 
   /** @brief Opens menu @p i; its pull-down goes into the bar's owner, on top of everything. */
-  void open(std::size_t i) noexcept;
+  void open(std::size_t i) const noexcept;
 
   /** @brief Closes the open menu. */
-  void close() noexcept {
-    if (open_ != none) {
-      open_ = none;
+  void close() const noexcept {
+    if (open_.get() != none) {
+      open_.set(none);
       invalidate();
     }
     hide_popup();
   }
 
-  void draw(canvas &c) noexcept override;
+  void draw(canvas &c) const noexcept override;
 
   /** @brief F10, or Alt and a menu's hotkey, when nothing else took the key. */
-  void handle_hotkey(event &e) noexcept override;
+  void handle_hotkey(event &e) const noexcept override;
 
   /** @brief A click on the bar while no menu is open (the position in the bar's coordinates). */
-  void handle_event(event &e) noexcept override;
+  void handle_event(event &e) const noexcept override;
 
   /**
    * @brief Every key and mouse event while a menu is open, mouse positions in the owner's coordinates. Takes them
    * all; picking an item turns the event into the item's command.
    */
-  void handle_menu_event(event &e) noexcept {
+  void handle_menu_event(event &e) const noexcept {
     if (e.kind == event_kind::mouse) {
       menu_mouse(e);
     } else if (e.kind == event_kind::key) {
@@ -190,7 +190,7 @@ private:
   }
 
   // Opens menu i, or sends its command at once when it has no items.
-  void activate(std::size_t i, event &e) noexcept {
+  void activate(std::size_t i, event &e) const noexcept {
     if (menus_[i].items.empty()) {
       close();
       send(menus_[i].command, e);
@@ -200,7 +200,7 @@ private:
     }
   }
 
-  void send(command_id c, event &e) noexcept {
+  void send(command_id c, event &e) const noexcept {
     if (c != 0) {
       e = event::make_command(c);
     } else {
@@ -208,26 +208,26 @@ private:
     }
   }
 
-  void pick(std::size_t item, event &e) noexcept {
+  void pick(std::size_t item, event &e) const noexcept {
     const reloco::span<const menu_item> items = popup_.items();
     const command_id c = items[item].command;
     close();
     send(c, e);
   }
 
-  void hide_popup() noexcept {
+  void hide_popup() const noexcept {
     if (const auto o = popup_.owner()) {
       o->remove(popup_);
     }
   }
 
-  void menu_key(event &e) noexcept;
+  void menu_key(event &e) const noexcept;
 
-  void menu_mouse(event &e) noexcept;
+  void menu_mouse(event &e) const noexcept;
 
   reloco::span<const menu_item> menus_;
   menu_box popup_{};
-  std::size_t open_{none};
+  reloco::cell<std::size_t> open_{none};
 };
 
 } // namespace microview

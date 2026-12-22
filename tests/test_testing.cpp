@@ -32,6 +32,7 @@ std::string screen_text(const memory_backend &m) {
 }
 
 std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 struct form {
   memory_backend screen{{24, 6}};

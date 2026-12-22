@@ -28,7 +28,7 @@ namespace microview {
 class RELOCO_POINTER MICROVIEW_API dialog : public window {
 public:
   MICROVIEW_OBJECT(dialog, window);
-  void describe(description &d) noexcept override;
+  void describe(description &d) const noexcept override;
   dialog(rect bounds, string_view title RELOCO_LIFETIMEBOUND) noexcept : window(bounds, title) {
     set_dialog_look(true);
     set_resizable(false);
@@ -42,34 +42,34 @@ public:
   dialog &operator=(dialog &&) = delete;
 
   /** @brief The command Enter sends when the focused control does not take it (0: none). */
-  void set_default_command(command_id c) noexcept { default_command_ = c; }
+  void set_default_command(command_id c) const noexcept { default_command_.set(c); }
 
-  [[nodiscard]] bool ended() const noexcept { return ended_; }
+  [[nodiscard]] bool ended() const noexcept { return ended_.get(); }
   /** @brief The command that ended the dialog. */
-  [[nodiscard]] command_id result() const noexcept { return result_; }
+  [[nodiscard]] command_id result() const noexcept { return result_.get(); }
   /** @brief Ends the dialog with @p c (the handler given to `application::open` gets it). */
-  void end(command_id c) noexcept {
-    result_ = c;
-    ended_ = true;
+  void end(command_id c) const noexcept {
+    result_.set(c);
+    ended_.set(true);
   }
   /** @brief Makes the dialog ready to run again. */
-  void restart() noexcept { ended_ = false; }
+  void restart() const noexcept { ended_.set(false); }
 
   /** @brief Whether an application shows it modally (between `open` and its end). */
-  [[nodiscard]] bool is_open() const noexcept { return open_; }
+  [[nodiscard]] bool is_open() const noexcept { return open_.get(); }
 
-  void close() noexcept override { end(commands::cancel); }
+  void close() const noexcept override { end(commands::cancel); }
 
-  void handle_event(event &e) noexcept override;
+  void handle_event(event &e) const noexcept override;
 
 private:
   friend class application; // keeps the stack of open dialogs in them
-  end_handler on_end_{};
+  reloco::cell<end_handler> on_end_{};
   reloco::pin_list_hook stack_hook_; // on its application's stack of modal dialogs
-  bool open_{false};
-  command_id default_command_{0};
-  command_id result_{commands::cancel};
-  bool ended_{false};
+  reloco::cell<bool> open_{false};
+  reloco::cell<command_id> default_command_{0};
+  reloco::cell<command_id> result_{commands::cancel};
+  reloco::cell<bool> ended_{false};
 };
 
 } // namespace microview

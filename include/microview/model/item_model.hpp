@@ -28,9 +28,9 @@
  * struct planets final : microview::table_model {
  *   std::size_t rows() const noexcept override { return 8; }
  *   std::size_t columns() const noexcept override { return 2; }
- *   result<item_value> data(const model_index &i, item_role role) const noexcept override {
- *     if (role != item_role::display) return item_value{};
- *     return i.column() == 0 ? make_value(names[i.row()]) : make_value(moons[i.row()]);
+ *   result<item_ref> data(const model_index &i, item_role role) const noexcept override {
+ *     if (role != item_role::display) return lend(item_value{});
+ *     return lend(i.column() == 0 ? make_value(names[i.row()]) : make_value(moons[i.row()]));
  *   }
  * };
  * ```
@@ -42,6 +42,7 @@
 
 #include <reloco/allocator.hpp>
 #include <reloco/any.hpp>
+#include <reloco/cell.hpp>
 #include <reloco/default_allocator.hpp>
 #include <reloco/fmt.hpp>
 #include <reloco/optional.hpp>
@@ -54,6 +55,12 @@
 #include <utility>
 
 namespace microview {
+
+/**
+ * @brief A value a model lends (`item_model::data`): the `item_value` with the borrow of the model's cell it was read
+ * from, as Rust's `Ref<'_, T>`. `*v` reads it; the model's rows cannot change while it is held.
+ */
+using item_ref = reloco::cell_ref<item_value>;
 
 namespace detail {
 
@@ -77,44 +84,44 @@ public:
   virtual ~model_listener();
 
   /** @brief The model this listener follows; none when it follows none. */
-  [[nodiscard]] reloco::optional<item_model &> listened() const noexcept {
+  [[nodiscard]] reloco::optional<const item_model &> listened() const noexcept {
     RELOCO_UNSAFE(
         "a model unlinks its listeners when it is destroyed, and a listener its model: model_ is null or live") {
-      return model_.as_mut();
+      return model_.get().as_mut();
     }
   }
 
   /** @brief Values changed in the rectangle of cells from @p first to @p last (same parent). */
-  virtual void data_changed(const model_index &first, const model_index &last) noexcept;
+  virtual void data_changed(const model_index &first, const model_index &last) const noexcept;
   /** @brief Header sections @p first to @p last of orientation @p o changed. */
-  virtual void header_changed(orientation o, std::size_t first, std::size_t last) noexcept;
+  virtual void header_changed(orientation o, std::size_t first, std::size_t last) const noexcept;
   /** @brief Rows @p first to @p last are about to be added under @p parent; the model does not have them yet. */
-  virtual void rows_inserting(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  virtual void rows_inserting(const model_index &parent, std::size_t first, std::size_t last) const noexcept;
   /** @brief Rows @p first to @p last were added under @p parent. */
-  virtual void rows_inserted(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  virtual void rows_inserted(const model_index &parent, std::size_t first, std::size_t last) const noexcept;
   /** @brief Rows @p first to @p last under @p parent are about to go; they can still be read. */
-  virtual void rows_removing(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  virtual void rows_removing(const model_index &parent, std::size_t first, std::size_t last) const noexcept;
   /** @brief Rows @p first to @p last under @p parent went. */
-  virtual void rows_removed(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  virtual void rows_removed(const model_index &parent, std::size_t first, std::size_t last) const noexcept;
   /** @brief Columns @p first to @p last are about to be added under @p parent. */
-  virtual void columns_inserting(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  virtual void columns_inserting(const model_index &parent, std::size_t first, std::size_t last) const noexcept;
   /** @brief Columns @p first to @p last were added under @p parent. */
-  virtual void columns_inserted(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  virtual void columns_inserted(const model_index &parent, std::size_t first, std::size_t last) const noexcept;
   /** @brief Columns @p first to @p last under @p parent are about to go. */
-  virtual void columns_removing(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  virtual void columns_removing(const model_index &parent, std::size_t first, std::size_t last) const noexcept;
   /** @brief Columns @p first to @p last under @p parent went. */
-  virtual void columns_removed(const model_index &parent, std::size_t first, std::size_t last) noexcept;
+  virtual void columns_removed(const model_index &parent, std::size_t first, std::size_t last) const noexcept;
   /** @brief Everything is about to change: forget what was kept about the rows (keep `item_key`s). */
-  virtual void model_resetting() noexcept;
+  virtual void model_resetting() const noexcept;
   /** @brief Everything changed: read the model again. */
-  virtual void model_reset() noexcept;
+  virtual void model_reset() const noexcept;
   /** @brief The model is being destroyed; this listener no longer follows it. */
-  virtual void model_gone() noexcept;
+  virtual void model_gone() const noexcept;
 
 private:
   friend class item_model;
 
-  reloco::value_ptr<item_model> model_{};
+  reloco::cell<reloco::value_ptr<const item_model>> model_{};
   reloco::pin_list_hook link_; // on model_'s listeners; it takes itself off as it goes
 };
 
@@ -153,15 +160,18 @@ public:
 
   // ---- content ---------------------------------------------------------------------------------------------------
 
-  /** @brief The value of cell @p index for @p role; none when it has none. It borrows the model. */
-  [[nodiscard]] virtual result<item_value> data(const model_index &index,
-                                                item_role role) const noexcept RELOCO_LIFETIMEBOUND = 0;
+  /**
+   * @brief The value of cell @p index for @p role, lent with the borrow of the model's rows (`*v` reads it); an
+   * empty value when it has none. It borrows the model.
+   */
+  [[nodiscard]] virtual result<item_ref> data(const model_index &index,
+                                              item_role role) const noexcept RELOCO_LIFETIMEBOUND = 0;
 
   /**
    * @brief Sets the value of cell @p index for @p role, and announces it (`emit_data_changed`). @p value may borrow
    * (the text being edited): a model keeps a copy. By default nothing can be set: `error::unsupported_operation`.
    */
-  [[nodiscard]] virtual result<void> set_data(const model_index &index, item_value value, item_role role) noexcept;
+  [[nodiscard]] virtual result<void> set_data(const model_index &index, item_value value, item_role role) const noexcept;
 
   /**
    * @brief The title of header section @p section of orientation @p o for @p role. By default, for
@@ -197,7 +207,7 @@ public:
    * current row). By default the model keeps its order: `error::unsupported_operation`. Views call it when the user
    * sorts by a column; a sort proxy implements it over any model.
    */
-  [[nodiscard]] virtual result<void> sort(std::size_t column, bool ascending) noexcept;
+  [[nodiscard]] virtual result<void> sort(std::size_t column, bool ascending) const noexcept;
 
   // ---- lazy loading ----------------------------------------------------------------------------------------------
 
@@ -205,13 +215,13 @@ public:
   [[nodiscard]] virtual bool can_fetch_more(const model_index &parent) const noexcept;
 
   /** @brief Loads more rows under @p parent, announcing them as inserted; by default does nothing. */
-  [[nodiscard]] virtual result<void> fetch_more(const model_index &parent) noexcept;
+  [[nodiscard]] virtual result<void> fetch_more(const model_index &parent) const noexcept;
 
   /**
    * @brief A hint: a view shows top-level rows [@p first, @p end). Nothing by default; a model that loads lazily may
    * start loading what those rows need (a tree proxy loads more rows under an open node whose last row shows).
    */
-  virtual void rows_shown(std::size_t first, std::size_t end) noexcept;
+  virtual void rows_shown(std::size_t first, std::size_t end) const noexcept;
 
   // ---- helpers ---------------------------------------------------------------------------------------------------
 
@@ -228,6 +238,25 @@ public:
    */
   [[nodiscard]] result<item_value> make_value(string_view text RELOCO_LIFETIMEBOUND) const noexcept {
     return item_value(text);
+  }
+
+  /**
+   * @brief Lends @p value, read while @p guard (a `borrow()` of the model's cell) was held, with that borrow (Rust's
+   * `Ref::map`): what `data` returns.
+   */
+  template <typename Guard>
+  [[nodiscard]] static result<item_ref> lend(Guard guard, result<item_value> value) noexcept {
+    if (!value) {
+      return reloco::unexpected(value.error());
+    }
+    return std::move(guard).map([&value](const auto & /*rows*/) noexcept { return std::move(*value); });
+  }
+  /** @brief Lends @p value, which comes from no cell (an empty value, or one from data outside any cell). */
+  [[nodiscard]] static result<item_ref> lend(result<item_value> value) noexcept {
+    if (!value) {
+      return reloco::unexpected(value.error());
+    }
+    return item_ref::unborrowed(std::move(*value));
   }
   [[nodiscard]] result<item_value> make_value(const reloco::string &text RELOCO_LIFETIMEBOUND) const noexcept {
     return item_value(text.view()); // the model keeps it: lent
@@ -251,10 +280,10 @@ public:
   }
 
   /** @brief Makes @p l follow this model (leaving the model it followed). */
-  void listen(model_listener &l) noexcept;
+  void listen(const model_listener &l) const noexcept;
 
   /** @brief Makes @p l stop following this model (nothing when it does not). */
-  void unlisten(model_listener &l) noexcept;
+  void unlisten(const model_listener &l) const noexcept;
 
 protected:
   /** @brief A valid index of this model: @p row, @p column, and the model's own @p id for the node. */
@@ -263,34 +292,34 @@ protected:
     return model_index(row, column, id, *this);
   }
 
-  void begin_insert_rows(const model_index &parent, std::size_t first, std::size_t last) noexcept;
-  void end_insert_rows() noexcept;
-  void begin_remove_rows(const model_index &parent, std::size_t first, std::size_t last) noexcept;
-  void end_remove_rows() noexcept;
-  void begin_insert_columns(const model_index &parent, std::size_t first, std::size_t last) noexcept;
-  void end_insert_columns() noexcept;
-  void begin_remove_columns(const model_index &parent, std::size_t first, std::size_t last) noexcept;
-  void end_remove_columns() noexcept;
-  void begin_reset() noexcept;
-  void end_reset() noexcept;
-  void emit_data_changed(const model_index &first, const model_index &last) noexcept;
-  void emit_header_changed(orientation o, std::size_t first, std::size_t last) noexcept;
+  void begin_insert_rows(const model_index &parent, std::size_t first, std::size_t last) const noexcept;
+  void end_insert_rows() const noexcept;
+  void begin_remove_rows(const model_index &parent, std::size_t first, std::size_t last) const noexcept;
+  void end_remove_rows() const noexcept;
+  void begin_insert_columns(const model_index &parent, std::size_t first, std::size_t last) const noexcept;
+  void end_insert_columns() const noexcept;
+  void begin_remove_columns(const model_index &parent, std::size_t first, std::size_t last) const noexcept;
+  void end_remove_columns() const noexcept;
+  void begin_reset() const noexcept;
+  void end_reset() const noexcept;
+  void emit_data_changed(const model_index &first, const model_index &last) const noexcept;
+  void emit_header_changed(orientation o, std::size_t first, std::size_t last) const noexcept;
 
 private:
   enum class change : std::uint8_t { none, insert_rows, remove_rows, insert_columns, remove_columns, reset };
 
-  void begin(change c, const model_index &parent, std::size_t first, std::size_t last) noexcept;
-  void end(change c) noexcept;
+  void begin(change c, const model_index &parent, std::size_t first, std::size_t last) const noexcept;
+  void end(change c) const noexcept;
 
   // Calls @p f with each listener; @p f may make that listener leave.
-  template <typename F> void notify(F &&f) noexcept { listeners_.for_each(f); }
+  template <typename F> void notify(F &&f) const noexcept { listeners_.for_each(f); }
 
   reloco::allocator_ref alloc_;
   reloco::pin_list<model_listener, &model_listener::link_> listeners_;
-  change pending_ = change::none;
-  model_index pending_parent_{};
-  std::size_t pending_first_ = 0;
-  std::size_t pending_last_ = 0;
+  reloco::cell<change> pending_{change::none};
+  reloco::cell<model_index> pending_parent_{};
+  reloco::cell<std::size_t> pending_first_{0};
+  reloco::cell<std::size_t> pending_last_{0};
 };
 
 /**
@@ -321,7 +350,7 @@ private:
  * @brief Flips @p index's `item_role::checked` value (a `bool`; none counts as false) through `set_data`;
  * `error::unsupported_operation` when it is not `item_flag::checkable`.
  */
-[[nodiscard]] MICROVIEW_API result<void> toggle_checked(item_model &model, const model_index &index) noexcept;
+[[nodiscard]] MICROVIEW_API result<void> toggle_checked(const item_model &model, const model_index &index) noexcept;
 
 } // namespace microview
 

@@ -74,27 +74,27 @@ struct recorder final : model_listener {
     return at(parent) + " " + std::to_string(first) + ".." + std::to_string(last) + ";";
   }
 
-  void data_changed(const model_index &first, const model_index &last) noexcept override {
+  void data_changed(const model_index &first, const model_index &last) const noexcept override {
     log += "changed " + at(first) + " " + at(last) + ";";
   }
-  void rows_inserting(const model_index &p, std::size_t first, std::size_t last) noexcept override {
+  void rows_inserting(const model_index &p, std::size_t first, std::size_t last) const noexcept override {
     log += "inserting " + range(p, first, last);
   }
-  void rows_inserted(const model_index &p, std::size_t first, std::size_t last) noexcept override {
+  void rows_inserted(const model_index &p, std::size_t first, std::size_t last) const noexcept override {
     log += "inserted " + range(p, first, last);
     if (leave_on_insert && listened()) {
       listened()->unlisten(*this);
     }
   }
-  void rows_removing(const model_index &p, std::size_t first, std::size_t last) noexcept override {
+  void rows_removing(const model_index &p, std::size_t first, std::size_t last) const noexcept override {
     log += "removing " + range(p, first, last);
   }
-  void rows_removed(const model_index &p, std::size_t first, std::size_t last) noexcept override {
+  void rows_removed(const model_index &p, std::size_t first, std::size_t last) const noexcept override {
     log += "removed " + range(p, first, last);
   }
-  void model_resetting() noexcept override { log += "resetting;"; }
-  void model_reset() noexcept override { log += "reset;"; }
-  void model_gone() noexcept override { log += "gone;"; }
+  void model_resetting() const noexcept override { log += "resetting;"; }
+  void model_reset() const noexcept override { log += "reset;"; }
+  void model_gone() const noexcept override { log += "gone;"; }
 };
 
 const reloco::array<string_view, 3> fruit{{"apple", "pear", "plum"}};
@@ -160,22 +160,22 @@ struct small_tree final : item_model {
     return n;
   }
   std::size_t column_count(const model_index & /*parent*/) const noexcept override { return 1; }
-  result<item_value> data(const model_index &i, item_role role) const noexcept override {
+  result<item_ref> data(const model_index &i, item_role role) const noexcept override {
     if (role != item_role::display || !i.valid()) {
-      return item_value{};
+      return lend(item_value{});
     }
-    return make_value(static_cast<int>(node_of(i)));
+    return lend(make_value(static_cast<int>(node_of(i))));
   }
 };
 
 struct grid final : table_model {
   std::size_t rows() const noexcept override { return 3; }
   std::size_t columns() const noexcept override { return 2; }
-  result<item_value> data(const model_index &i, item_role role) const noexcept override {
+  result<item_ref> data(const model_index &i, item_role role) const noexcept override {
     if (role != item_role::display) {
-      return item_value{};
+      return lend(item_value{});
     }
-    return make_value(static_cast<int>(i.row() * 10 + i.column()));
+    return lend(make_value(static_cast<int>(i.row() * 10 + i.column())));
   }
 };
 
@@ -236,21 +236,21 @@ TEST(Model, AStringListHoldsAndEditsItsRows) {
   EXPECT_TRUE(list.flags(list.index(0, 0, {})).contains(item_flag::editable));
   ASSERT_TRUE(list.insert(1, "fig"));
   ASSERT_TRUE(list.append("kiwi"));
-  EXPECT_EQ(list.text(0), "apple");
-  EXPECT_EQ(list.text(1), "fig");
-  EXPECT_EQ(list.text(4), "kiwi");
-  EXPECT_EQ(list.text(9), "");
+  EXPECT_EQ(*list.text(0), "apple");
+  EXPECT_EQ(*list.text(1), "fig");
+  EXPECT_EQ(*list.text(4), "kiwi");
+  EXPECT_EQ(*list.text(9), "");
   EXPECT_EQ(list.insert(9, "x").error(), error::out_of_bounds);
   ASSERT_TRUE(list.set_data(list.index(0, 0, {}), value_of(string_view("apricot")), item_role::edit));
-  EXPECT_EQ(list.text(0), "apricot");
+  EXPECT_EQ(*list.text(0), "apricot");
   ASSERT_TRUE(list.set_data(list.index(0, 0, {}), value_of(owned("avocado")), item_role::edit));
-  EXPECT_EQ(list.text(0), "avocado");
+  EXPECT_EQ(*list.text(0), "avocado");
   EXPECT_EQ(list.set_data(list.index(0, 0, {}), value_of(5), item_role::edit).error(), error::invalid_argument);
   EXPECT_EQ(list.set_data(list.index(0, 0, {}), item_value{}, item_role::tooltip).error(),
             error::unsupported_operation);
   list.remove(1, 2); // fig, pear
   EXPECT_EQ(list.rows(), 3U);
-  EXPECT_EQ(list.text(1), "plum");
+  EXPECT_EQ(*list.text(1), "plum");
   list.remove(2, 99); // clipped
   EXPECT_EQ(list.rows(), 2U);
   list.remove(5);
@@ -444,7 +444,7 @@ TEST(Model, AVectorTableReadsAndWritesItsRowsThroughItsColumns) {
   EXPECT_TRUE(planets.flags(planets.index(0, 1, {})).contains(item_flag::editable));
   r.log.clear();
   ASSERT_TRUE(planets.set_data(planets.index(1, 1, {}), value_of(5), item_role::edit));
-  EXPECT_EQ(planets.row(1).moons, 5);
+  EXPECT_EQ(planets.row(1)->moons, 5);
   EXPECT_EQ(planets.set_data(planets.index(1, 1, {}), value_of(string_view("x")), item_role::edit).error(),
             error::invalid_argument);
   EXPECT_EQ(planets.set_data(planets.index(1, 0, {}), value_of(string_view("x")), item_role::edit).error(),

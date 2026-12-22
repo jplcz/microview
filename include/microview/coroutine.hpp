@@ -85,7 +85,7 @@ private:
 /** @brief Awaitable of `show(application&, dialog&)`. */
 class [[nodiscard]] RELOCO_POINTER dialog_wait : public detail::modal_wait<command_id> {
 public:
-  dialog_wait(application &app RELOCO_LIFETIMEBOUND, dialog &d RELOCO_LIFETIMEBOUND, bool center) noexcept
+  dialog_wait(application &app RELOCO_LIFETIMEBOUND, const dialog &d RELOCO_LIFETIMEBOUND, bool center) noexcept
       : app_(app), dialog_(d), center_(center) {}
   ~dialog_wait() {
     if (waiting_) {
@@ -109,7 +109,7 @@ public:
 
 private:
   application &app_;
-  dialog &dialog_;
+  const dialog &dialog_;
   bool center_{true};
 };
 
@@ -132,7 +132,7 @@ protected:
   }
 
   // The popup the host showed, null when it showed none (the wait then ends at once with `none`).
-  bool shown(reloco::optional<popup &> p RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
+  bool shown(reloco::optional<const popup &> p RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     if (!p) {
       return false;
     }
@@ -146,13 +146,13 @@ protected:
   }
 
   reloco::optional<view_host &> host_;
-  reloco::optional<popup &> shown_{};
+  reloco::optional<const popup &> shown_{};
 };
 
 /** @brief Awaitable of `show_popup(view_host&, popup&, point)`. */
 class [[nodiscard]] RELOCO_POINTER own_popup_wait : public popup_wait<command_id> {
 public:
-  own_popup_wait(view_host &host RELOCO_LIFETIMEBOUND, popup &p RELOCO_LIFETIMEBOUND, point at) noexcept
+  own_popup_wait(view_host &host RELOCO_LIFETIMEBOUND, const popup &p RELOCO_LIFETIMEBOUND, point at) noexcept
       : popup_wait(host, 0), popup_(p), at_(at) {}
 
   bool await_suspend(std::coroutine_handle<> h RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
@@ -165,7 +165,7 @@ public:
   }
 
 private:
-  popup &popup_;
+  const popup &popup_;
   point at_;
 };
 
@@ -181,7 +181,7 @@ public:
       return false;
     }
     arm(h);
-    const reloco::optional<popup &> p = host_->open_menu(items_, at_, [this](command_id c) noexcept { finish(c); });
+    const reloco::optional<const popup &> p = host_->open_menu(items_, at_, [this](command_id c) noexcept { finish(c); });
     if (!p) {
       waiting_ = false;
     }
@@ -202,7 +202,7 @@ public:
 
   bool await_suspend(std::coroutine_handle<> h RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     arm(h);
-    const reloco::optional<popup &> p =
+    const reloco::optional<const popup &> p =
         host_->open_list(items_, width_, rows_, current_, at_, [this](std::size_t i) noexcept { finish(i); });
     if (!p) {
       waiting_ = false;
@@ -222,7 +222,7 @@ private:
  * @brief `co_await`: shows @p d (centred unless @p center is false) and gives the command that ended it, `cancel`
  * if the application stopped first or if @p d was already open.
  */
-inline dialog_wait show(application &app RELOCO_LIFETIMEBOUND, dialog &d RELOCO_LIFETIMEBOUND,
+inline dialog_wait show(application &app RELOCO_LIFETIMEBOUND, const dialog &d RELOCO_LIFETIMEBOUND,
                         bool center = true) noexcept {
   return {app, d, center};
 }
@@ -231,7 +231,7 @@ inline dialog_wait show(application &app RELOCO_LIFETIMEBOUND, dialog &d RELOCO_
  * @brief `co_await`: shows @p box with @p title, @p text and @p buttons (see `message_box_dialog`) and gives the button
  * pressed, `cancel` if the application stopped first or if @p box was already open.
  */
-inline dialog_wait show_message(application &app RELOCO_LIFETIMEBOUND, message_box_dialog &box RELOCO_LIFETIMEBOUND,
+inline dialog_wait show_message(application &app RELOCO_LIFETIMEBOUND, const message_box_dialog &box RELOCO_LIFETIMEBOUND,
                                 string_view title RELOCO_LIFETIME_CAPTURE_BY(box),
                                 string_view text RELOCO_LIFETIME_CAPTURE_BY(box),
                                 message_buttons buttons = message_buttons::ok) noexcept {
@@ -240,7 +240,7 @@ inline dialog_wait show_message(application &app RELOCO_LIFETIMEBOUND, message_b
 }
 
 /** @brief `co_await`: shows @p p at @p screen_pos and gives its result: 0 if it was already open, or on stop. */
-inline own_popup_wait show_popup(view_host &host RELOCO_LIFETIMEBOUND, popup &p RELOCO_LIFETIMEBOUND,
+inline own_popup_wait show_popup(view_host &host RELOCO_LIFETIMEBOUND, const popup &p RELOCO_LIFETIMEBOUND,
                                  point screen_pos) noexcept {
   return {host, p, screen_pos};
 }
@@ -249,7 +249,7 @@ inline own_popup_wait show_popup(view_host &host RELOCO_LIFETIMEBOUND, popup &p 
  * @brief `co_await`: pops up a menu of @p items at @p local in @p from and gives the command picked: 0 for none,
  * or when @p from is not on a screen or the host's menu is already open. @p items must outlive the wait.
  */
-inline menu_wait show_menu(view &from, point local, reloco::span<const menu_item> items RELOCO_LIFETIMEBOUND) noexcept {
+inline menu_wait show_menu(const view &from, point local, reloco::span<const menu_item> items RELOCO_LIFETIMEBOUND) noexcept {
   return {from.host(), items, from.screen_origin() + local};
 }
 

@@ -57,26 +57,27 @@ public:
   tree_table &operator=(tree_table &&) = delete;
 
   /** @brief The nodes it shows without a model. */
-  [[nodiscard]] reloco::span<const tree_node> nodes() const noexcept { return nodes_; }
+  [[nodiscard]] reloco::span<const tree_node> nodes() const noexcept { return nodes_.get(); }
 
   /** @brief The text of cells by node (hides `table_view::on_cell`, which goes by row). */
-  template <typename F> void on_cell(F &&f) noexcept {
-    node_cell_ = std::forward<F>(f);
+  template <typename F> void on_cell(F &&f) const noexcept {
+    const auto node_cell = node_cell_.borrow_mut();
+    (*node_cell) = std::forward<F>(f);
     invalidate();
   }
 
   /** @brief Shows @p nodes instead (they must outlive the view). */
-  void set_nodes(reloco::span<tree_node> nodes RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  void set_nodes(reloco::span<tree_node> nodes RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept;
 
   /** @brief Shows tree model @p tree instead of the nodes; @p tree must outlive the view or be cleared. */
-  void set_model(item_model &tree) noexcept;
+  void set_model(const item_model &tree) const noexcept;
 
   /** @brief Shows the nodes again. */
-  void clear_model() noexcept;
+  void clear_model() const noexcept;
 
   /** @brief The rows a model is shown through: which nodes are open, `open_all`, ... */
-  [[nodiscard]] tree_rows_proxy &outline() & noexcept RELOCO_LIFETIMEBOUND { return outline_; }
-  tree_rows_proxy &outline() && = delete;
+  [[nodiscard]] const tree_rows_proxy &outline() const & noexcept RELOCO_LIFETIMEBOUND { return outline_; }
+  const tree_rows_proxy &outline() && = delete;
 
   /** @brief The model's node on the current row (column 0); invalid with no model or no rows. */
   [[nodiscard]] model_index current_index() const noexcept {
@@ -87,11 +88,11 @@ public:
   [[nodiscard]] std::size_t current_node() const noexcept { return node_at(current_row()); }
 
   [[nodiscard]] bool has_children(std::size_t i) const noexcept {
-    return i + 1 < nodes_.size() && nodes_[i + 1].depth > nodes_[i].depth;
+    return i + 1 < nodes_.get().size() && nodes_.get()[i + 1].depth > nodes_.get()[i].depth;
   }
 
   /** @brief Opens or closes node @p i; the current row stays on its node, or goes to @p i if that is now hidden. */
-  void set_open(std::size_t i, bool open) noexcept;
+  void set_open(std::size_t i, bool open) const noexcept;
 
   /** @brief The parent of node @p i, or `none`. */
   [[nodiscard]] std::size_t parent_of(std::size_t i) const noexcept;
@@ -102,20 +103,20 @@ public:
   /** @brief The row node @p node is on, or `none` when it is inside a closed node. */
   [[nodiscard]] std::size_t row_of(std::size_t node) const noexcept;
 
-  void handle_event(event &e) noexcept override;
-  void describe(description &d) noexcept override;
+  void handle_event(event &e) const noexcept override;
+  void describe(description &d) const noexcept override;
 
 protected:
   [[nodiscard]] int model_cell_indent(std::size_t row, std::size_t column) const noexcept override;
-  void draw_model_indent(const canvas &area, std::size_t row, std::size_t column, const style &st) noexcept override;
+  void draw_model_indent(canvas &area, std::size_t row, std::size_t column, const style &st) const noexcept override;
 
 private:
   // The node after @p i on screen: its first child when open, else the next node not inside it.
   [[nodiscard]] std::size_t next_shown(std::size_t i) const noexcept;
-  void write_cell(std::size_t row, std::size_t column, const reloco::sink &out) noexcept;
-  void sync_rows() noexcept;
+  void write_cell(std::size_t row, std::size_t column, const reloco::sink &out) const noexcept;
+  void sync_rows() const noexcept;
   // Tree keys and clicks; true if one was.
-  bool handle_tree_event(const event &e) noexcept;
+  bool handle_tree_event(const event &e) const noexcept;
 
   // Row by row, for the nodes or a model alike.
   [[nodiscard]] bool showing_model() const noexcept { return static_cast<bool>(outline_.source()); }
@@ -125,11 +126,11 @@ private:
   [[nodiscard]] bool row_is_open(std::size_t row) const noexcept;
   [[nodiscard]] std::size_t row_parent(std::size_t row) const noexcept;
   // Opens or closes row @p row; the current row stays on its node, or goes to @p row if that is now hidden.
-  void open_row(std::size_t row, bool open) noexcept;
+  void open_row(std::size_t row, bool open) const noexcept;
 
-  reloco::span<tree_node> nodes_;
+  reloco::cell<reloco::span<tree_node>> nodes_{};
   tree_rows_proxy outline_;
-  node_cell_fn node_cell_{};
+  reloco::ref_cell<node_cell_fn> node_cell_{};
 };
 
 } // namespace microview

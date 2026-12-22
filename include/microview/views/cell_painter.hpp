@@ -87,17 +87,17 @@ public:
   virtual ~cell_painter();
 
   /** @brief Draws @p cell into @p area: one line, as wide as the cell inside its padding. */
-  virtual void paint(const canvas &area, const painted_cell &cell) noexcept = 0;
+  virtual void paint(canvas &area, const painted_cell &cell) const noexcept = 0;
 
   /** @brief Acts on cell @p at (Space, or a click on it); false, the default, when the painter does nothing. */
-  virtual bool activate(item_model &model, const model_index &at) noexcept;
+  virtual bool activate(const item_model &model, const model_index &at) const noexcept;
 };
 
 /** @brief `[x]` or `[ ]` from `item_role::checked`, then the display text; activating it toggles the value. */
 class MICROVIEW_API check_painter final : public cell_painter {
 public:
-  void paint(const canvas &area, const painted_cell &cell) noexcept override;
-  bool activate(item_model &model, const model_index &at) noexcept override;
+  void paint(canvas &area, const painted_cell &cell) const noexcept override;
+  bool activate(const item_model &model, const model_index &at) const noexcept override;
   MICROVIEW_OBJECT(check_painter, cell_painter);
 };
 
@@ -106,7 +106,7 @@ class MICROVIEW_API progress_painter final : public cell_painter {
 public:
   explicit progress_painter(std::int64_t maximum = 100) noexcept : maximum_(maximum > 0 ? maximum : 1) {}
 
-  void paint(const canvas &area, const painted_cell &cell) noexcept override;
+  void paint(canvas &area, const painted_cell &cell) const noexcept override;
   MICROVIEW_OBJECT(progress_painter, cell_painter);
   [[nodiscard]] std::int64_t maximum() const noexcept { return maximum_; }
 
@@ -119,17 +119,17 @@ class RELOCO_POINTER MICROVIEW_API styled_text_painter final : public cell_paint
 public:
   using style_fn = function<style(const item_model &, const model_index &, const style &)>;
 
-  template <typename F> explicit styled_text_painter(F &&pick) noexcept : pick_(std::forward<F>(pick)) {}
+  template <typename F> explicit styled_text_painter(F &&pick) noexcept : pick_(std::in_place, std::forward<F>(pick)) {}
 
-  void paint(const canvas &area, const painted_cell &cell) noexcept override;
+  void paint(canvas &area, const painted_cell &cell) const noexcept override;
   MICROVIEW_OBJECT(styled_text_painter, cell_painter);
 
 private:
-  style_fn pick_;
+  reloco::ref_cell<style_fn> pick_; // called through an exclusive borrow, as an FnMut
 };
 
 /** @brief Writes the display text of @p cell into @p area with its alignment and @p st: the default cell. */
-MICROVIEW_API void paint_cell_text(const canvas &area, const painted_cell &cell, const style &st) noexcept;
+MICROVIEW_API void paint_cell_text(canvas &area, const painted_cell &cell, const style &st) noexcept;
 
 } // namespace microview
 

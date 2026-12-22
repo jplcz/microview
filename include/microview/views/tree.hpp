@@ -51,7 +51,7 @@ struct RELOCO_POINTER tree_node {
 class RELOCO_OWNER MICROVIEW_API tree_view : public list_box {
 public:
   MICROVIEW_OBJECT(tree_view, list_box);
-  void describe(description &d) noexcept override;
+  void describe(description &d) const noexcept override;
   static constexpr std::size_t none = ~std::size_t{0};
 
   /** @brief @p nodes must outlive the view. */
@@ -67,21 +67,21 @@ public:
   tree_view &operator=(tree_view &&) = delete;
 
   /** @brief Shows @p nodes instead (they must outlive the view). */
-  void set_nodes(reloco::span<tree_node> nodes RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    nodes_ = nodes;
+  void set_nodes(reloco::span<tree_node> nodes RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept {
+    nodes_.set(nodes);
     forget();
     items_changed();
   }
 
   /** @brief Shows tree model @p tree (column 0), instead of the nodes; @p tree must outlive the view or be cleared. */
-  void set_model(item_model &tree) noexcept;
+  void set_model(const item_model &tree) const noexcept;
 
   /** @brief Shows the nodes again. */
-  void clear_model() noexcept;
+  void clear_model() const noexcept;
 
   /** @brief The rows a model is shown through: which nodes are open, `open_all`, ... */
-  [[nodiscard]] tree_rows_proxy &outline() & noexcept RELOCO_LIFETIMEBOUND { return outline_; }
-  tree_rows_proxy &outline() && = delete;
+  [[nodiscard]] const tree_rows_proxy &outline() const & noexcept RELOCO_LIFETIMEBOUND { return outline_; }
+  const tree_rows_proxy &outline() && = delete;
 
   /** @brief The model's node on the current row (column 0); invalid with no model or no rows. */
   [[nodiscard]] model_index current_index() const noexcept {
@@ -90,16 +90,16 @@ public:
 
   /** @brief The node of the current row, or `none` when there are no nodes. */
   /** @brief The nodes it shows without a model. */
-  [[nodiscard]] reloco::span<const tree_node> nodes() const noexcept { return nodes_; }
+  [[nodiscard]] reloco::span<const tree_node> nodes() const noexcept { return nodes_.get(); }
   [[nodiscard]] std::size_t current_node() const noexcept { return node_at(current()); }
 
   /** @brief Whether node @p i has children. */
   [[nodiscard]] bool has_children(std::size_t i) const noexcept {
-    return i + 1 < nodes_.size() && nodes_[i + 1].depth > nodes_[i].depth;
+    return i + 1 < nodes_.get().size() && nodes_.get()[i + 1].depth > nodes_.get()[i].depth;
   }
 
   /** @brief Opens or closes node @p i; the current row stays on the same node. */
-  void set_open(std::size_t i, bool open) noexcept;
+  void set_open(std::size_t i, bool open) const noexcept;
 
   /** @brief The parent of node @p i, or `none` for a top-level node. */
   [[nodiscard]] std::size_t parent_of(std::size_t i) const noexcept;
@@ -113,7 +113,7 @@ public:
   /** @brief The row node @p node shows on, or `none` when it is inside a closed node. */
   [[nodiscard]] std::size_t row_of(std::size_t node) const noexcept {
     std::size_t r = 0;
-    for (std::size_t i = 0; i < nodes_.size(); i = next_shown(i), ++r) {
+    for (std::size_t i = 0; i < nodes_.get().size(); i = next_shown(i), ++r) {
       if (i == node) {
         return r;
       }
@@ -121,26 +121,26 @@ public:
     return none;
   }
 
-  [[nodiscard]] string_view item_text(std::size_t index) noexcept RELOCO_LIFETIMEBOUND override;
+  [[nodiscard]] reloco::cell_ref<string_view> item_text(std::size_t index) const noexcept RELOCO_LIFETIMEBOUND override;
 
-  void draw_item(canvas &row, std::size_t index, const style &st) noexcept override;
+  void draw_item(canvas &row, std::size_t index, const style &st) const noexcept override;
 
-  void handle_event(event &e) noexcept override;
+  void handle_event(event &e) const noexcept override;
 
 private:
   // From node @p node shown on row @p row, the node on row @p target (`none` past the end).
   [[nodiscard]] std::size_t walk(std::size_t row, std::size_t node, std::size_t target) const noexcept {
-    while (node < nodes_.size() && row < target) {
+    while (node < nodes_.get().size() && row < target) {
       node = next_shown(node);
       ++row;
     }
-    return node < nodes_.size() ? node : none;
+    return node < nodes_.get().size() ? node : none;
   }
 
   // The node after @p i on screen: its first child when open, else the next node not inside it.
   [[nodiscard]] std::size_t next_shown(std::size_t i) const noexcept;
 
-  void forget() noexcept { cache_row_ = none; }
+  void forget() const noexcept { cache_row_.set(none); }
 
   // Row by row, for the nodes or a model alike.
   [[nodiscard]] bool showing_model() const noexcept { return static_cast<bool>(outline_.source()); }
@@ -150,12 +150,12 @@ private:
   [[nodiscard]] bool row_is_open(std::size_t row) const noexcept;
   [[nodiscard]] std::size_t row_parent(std::size_t row) const noexcept;
   // Opens or closes row @p row; the current row stays on its node, or goes to @p row if that is now hidden.
-  void open_row(std::size_t row, bool open) noexcept;
+  void open_row(std::size_t row, bool open) const noexcept;
 
-  reloco::span<tree_node> nodes_;
+  reloco::cell<reloco::span<tree_node>> nodes_{};
   tree_rows_proxy outline_;
-  std::size_t cache_row_{none}; // the row draw_item drew last, to make drawing in order cheap
-  std::size_t cache_node_{0};
+  reloco::cell<std::size_t> cache_row_{none}; // the row draw_item drew last, to make drawing in order cheap
+  reloco::cell<std::size_t> cache_node_{0};
 };
 
 } // namespace microview

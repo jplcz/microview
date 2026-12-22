@@ -44,7 +44,7 @@ public:
   class RELOCO_POINTER MICROVIEW_API part final : public model_listener {
   public:
     /** @brief Shows @p source's rows after those of the parts made before (a reset of @p owner). */
-    part(concat_proxy &owner RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS, item_model &source) noexcept;
+    part(const concat_proxy &owner RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS, const item_model &source) noexcept;
     ~part() override;
     part(const part &) = delete;
     part &operator=(const part &) = delete;
@@ -52,33 +52,33 @@ public:
     part &operator=(part &&) = delete;
 
     /** @brief The model shown; none once it went. */
-    [[nodiscard]] reloco::optional<item_model &> source() const noexcept { return listened(); }
+    [[nodiscard]] reloco::optional<const item_model &> source() const noexcept { return listened(); }
     /** @brief How many rows it shows. */
     [[nodiscard]] std::size_t rows() const noexcept;
 
   private:
     friend class concat_proxy;
 
-    void data_changed(const model_index &first, const model_index &last) noexcept override;
-    void header_changed(orientation o, std::size_t first, std::size_t last) noexcept override;
-    void rows_inserting(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void rows_inserted(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void rows_removing(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void rows_removed(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void columns_inserting(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void columns_inserted(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void columns_removing(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void columns_removed(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-    void model_resetting() noexcept override;
-    void model_reset() noexcept override;
-    void model_gone() noexcept override;
+    void data_changed(const model_index &first, const model_index &last) const noexcept override;
+    void header_changed(orientation o, std::size_t first, std::size_t last) const noexcept override;
+    void rows_inserting(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void rows_inserted(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void rows_removing(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void rows_removed(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void columns_inserting(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void columns_inserted(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void columns_removing(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void columns_removed(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+    void model_resetting() const noexcept override;
+    void model_reset() const noexcept override;
+    void model_gone() const noexcept override;
 
     // A change below the top level: not shown, so not passed on.
     [[nodiscard]] static bool hidden(const model_index &parent) noexcept { return parent.valid(); }
 
-    reloco::optional<concat_proxy &> owner_; // none once the proxy went
+    reloco::cell<reloco::optional<const concat_proxy &>> owner_; // none once the proxy went
     reloco::pin_list_hook hook_;             // on owner_'s parts
-    std::uint64_t number_ = 0;
+    reloco::cell<std::uint64_t> number_{0};
   };
 
   explicit concat_proxy(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
@@ -90,7 +90,7 @@ public:
   ~concat_proxy() override;
 
   /** @brief The part row @p row comes from, and in @p source_row its row there; none past the end. */
-  [[nodiscard]] reloco::optional<part &> part_of(std::size_t row, std::size_t &source_row) const noexcept;
+  [[nodiscard]] reloco::optional<const part &> part_of(std::size_t row, std::size_t &source_row) const noexcept;
 
   /** @brief The source cell behind @p proxy (invalid for none). */
   [[nodiscard]] model_index map_to_source(const model_index &proxy) const noexcept;
@@ -101,25 +101,25 @@ public:
   [[nodiscard]] std::size_t row_count(const model_index &parent) const noexcept override;
   [[nodiscard]] std::size_t column_count(const model_index &parent) const noexcept override;
   [[nodiscard]] bool has_children(const model_index &parent) const noexcept override;
-  [[nodiscard]] result<item_value> data(const model_index &at, item_role role) const noexcept override;
-  [[nodiscard]] result<void> set_data(const model_index &at, item_value value, item_role role) noexcept override;
+  [[nodiscard]] result<item_ref> data(const model_index &at, item_role role) const noexcept override;
+  [[nodiscard]] result<void> set_data(const model_index &at, item_value value, item_role role) const noexcept override;
   [[nodiscard]] result<item_value> header_data(std::size_t section, orientation o,
                                                item_role role) const noexcept override;
   [[nodiscard]] item_flags flags(const model_index &at) const noexcept override;
   [[nodiscard]] item_key key(const model_index &at) const noexcept override;
   [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept RELOCO_LIFETIMEBOUND override;
   [[nodiscard]] bool can_fetch_more(const model_index &parent) const noexcept override;
-  [[nodiscard]] result<void> fetch_more(const model_index &parent) noexcept override;
+  [[nodiscard]] result<void> fetch_more(const model_index &parent) const noexcept override;
 
 private:
   // The first row of part @p p.
   [[nodiscard]] std::size_t offset_of(const part &p) const noexcept;
   // a part links itself in and out, and leaves before it goes.
-  void join(part &p) noexcept;
-  void leave(part &p) noexcept;
+  void join(const part &p) const noexcept;
+  void leave(const part &p) const noexcept;
 
   reloco::pin_list<part, &part::hook_> parts_; // in the order they show
-  std::uint64_t next_number_ = 1;
+  reloco::cell<std::uint64_t> next_number_{1};
 };
 
 } // namespace microview

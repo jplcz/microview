@@ -78,7 +78,7 @@ class RELOCO_POINTER MICROVIEW_API completion_caret final : public view {
 public:
   MICROVIEW_OBJECT(completion_caret, view);
   completion_caret() noexcept : view({}) { set_focusable(true); }
-  void draw(canvas &c) noexcept override;
+  void draw(canvas &c) const noexcept override;
   [[nodiscard]] reloco::optional<point> cursor() const noexcept override;
 };
 
@@ -96,13 +96,13 @@ public:
   ~completion_popup() override = default;
 
   /** @brief Shows @p items (they must outlive the list), @p width wide and at most @p rows tall. */
-  void configure(reloco::span<const string_view> items RELOCO_LIFETIME_CAPTURE_BY_THIS, int width, int rows) noexcept;
+  void configure(reloco::span<const string_view> items RELOCO_LIFETIME_CAPTURE_BY_THIS, int width, int rows) const noexcept;
   [[nodiscard]] std::size_t current() const noexcept { return list_.current(); }
-  void set_current(std::size_t i) noexcept { list_.set_current(i); }
+  void set_current(std::size_t i) const noexcept { list_.set_current(i); }
   /** @brief The line it completes; null once the line is gone. */
-  RELOCO_LT_RETURN(owner) [[nodiscard]] reloco::optional<input_line &> line() const noexcept;
+  RELOCO_LT_RETURN(owner) [[nodiscard]] reloco::optional<const input_line &> line() const noexcept;
 
-  void handle_popup_event(event &e) noexcept override;
+  void handle_popup_event(event &e) const noexcept override;
 
 private:
   // The autocomplete this popup is a member of.
@@ -124,7 +124,7 @@ public:
   using source = function<void(string_view text, completions &out)>;
 
   /** @brief Completes @p line (it must outlive this object) with completions kept in @p storage. */
-  autocomplete(input_line &line RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS,
+  autocomplete(const input_line &line RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS,
                completions &storage RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
   ~autocomplete();
   autocomplete(const autocomplete &) = delete;
@@ -149,7 +149,7 @@ public:
   [[nodiscard]] reloco::span<const string_view> candidates() const noexcept { return list_.entries(); }
   /** @brief Puts completion @p i in the line. */
   void accept(std::size_t i) noexcept;
-  [[nodiscard]] reloco::optional<input_line &> line() const noexcept {
+  [[nodiscard]] reloco::optional<const input_line &> line() const noexcept {
     RELOCO_UNSAFE("a line tells its autocomplete (line_gone) when it is destroyed: line_ is null or live") {
       return line_.as_mut();
     }
@@ -165,7 +165,7 @@ private:
   bool ask() noexcept;
   void line_gone() noexcept;
 
-  reloco::value_ptr<input_line> line_;
+  reloco::value_ptr<const input_line> line_;
   completions &list_;
   source source_{};
   int rows_{8};

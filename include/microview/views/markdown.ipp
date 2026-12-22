@@ -572,71 +572,71 @@ MICROVIEW_INLINE markdown_view::markdown_view(rect bounds, string_view text) noe
 }
 
 MICROVIEW_INLINE markdown_view::~markdown_view() {
-  if (const reloco::optional<scroll_bar &> bar = attached_scroll_bar()) {
-    bar_ = nullptr;
+  if (const reloco::optional<const scroll_bar &> bar = attached_scroll_bar()) {
+    bar_.set(nullptr);
     bar->clear_client();
   }
 }
 
-MICROVIEW_INLINE void markdown_view::set_text(string_view text) noexcept {
-  text_ = text;
-  top_ = 0;
-  link_ = -1;
+MICROVIEW_INLINE void markdown_view::set_text(string_view text) const noexcept {
+  text_.set(text);
+  top_.set(0);
+  link_.set(-1);
   reflow();
   invalidate();
 }
 
-MICROVIEW_INLINE void markdown_view::reflow() noexcept {
+MICROVIEW_INLINE void markdown_view::reflow() const noexcept {
   detail::md::counter count;
-  const detail::md::layout_totals t = detail::md::lay_out(text_, size().width, count);
-  lines_ = t.lines;
-  links_ = t.links;
-  link_ = link_ < links_ ? link_ : -1;
-  scroll_to(top_);
+  const detail::md::layout_totals t = detail::md::lay_out(text_.get(), size().width, count);
+  lines_.set(t.lines);
+  links_.set(t.links);
+  link_.set(link_.get() < links_.get() ? link_.get() : -1);
+  scroll_to(top_.get());
 }
 
-MICROVIEW_INLINE void markdown_view::resized(extent old_size) noexcept {
+MICROVIEW_INLINE void markdown_view::resized(extent old_size) const noexcept {
   (void)old_size;
   reflow();
   invalidate();
 }
 
-MICROVIEW_INLINE void markdown_view::scroll_to(int line) noexcept {
-  const int most = lines_ - size().height;
+MICROVIEW_INLINE void markdown_view::scroll_to(int line) const noexcept {
+  const int most = lines_.get() - size().height;
   line = line > most ? most : line;
   line = line < 0 ? 0 : line;
-  if (line != top_) {
-    top_ = line;
+  if (line != top_.get()) {
+    top_.set(line);
     invalidate();
   }
   sync_bar();
 }
 
-MICROVIEW_INLINE void markdown_view::sync_bar() noexcept {
-  if (const reloco::optional<scroll_bar &> bar = attached_scroll_bar()) {
+MICROVIEW_INLINE void markdown_view::sync_bar() const noexcept {
+  if (const reloco::optional<const scroll_bar &> bar = attached_scroll_bar()) {
     const int h = size().height;
-    const int most = lines_ - h;
-    bar->set_params(top_, 0, most > 0 ? most : 0, h > 0 ? h : 1);
+    const int most = lines_.get() - h;
+    bar->set_params(top_.get(), 0, most > 0 ? most : 0, h > 0 ? h : 1);
   }
 }
 
-MICROVIEW_INLINE void markdown_view::set_scroll_bar(scroll_bar &bar) noexcept {
-  if (const reloco::optional<scroll_bar &> old = attached_scroll_bar(); old && old.as_ptr() != &bar) {
-    bar_ = nullptr;
+MICROVIEW_INLINE void markdown_view::set_scroll_bar(const scroll_bar &bar) const noexcept {
+  if (const reloco::optional<const scroll_bar &> old = attached_scroll_bar(); old && old.as_ptr() != &bar) {
+    bar_.set(nullptr);
     old->clear_client();
   }
   RELOCO_UNSAFE("clients and bars cannot move, and a client and its bar unlink each other when either is destroyed") {
-    bar_ = &bar;
+    bar_.set(&bar);
   }
   bar.set_client(*this);
   sync_bar();
 }
 
-MICROVIEW_INLINE void markdown_view::scrolled(scroll_bar &bar) noexcept { scroll_to(bar.value()); }
+MICROVIEW_INLINE void markdown_view::scrolled(const scroll_bar &bar) const noexcept { scroll_to(bar.value()); }
 
-MICROVIEW_INLINE void markdown_view::scroll_bar_gone(scroll_bar &bar) noexcept {
-  if (bar_.get() == &bar) {
-    bar_ = nullptr;
+MICROVIEW_INLINE void markdown_view::scroll_bar_gone(const scroll_bar &bar) const noexcept {
+  if (bar_.get().get() == &bar) {
+    bar_.set(nullptr);
   }
 }
 
@@ -680,43 +680,44 @@ private:
 
 MICROVIEW_INLINE int markdown_view::line_of_link(int i) const noexcept {
   detail::md::finder f(i, {-1, -1});
-  (void)detail::md::lay_out(text_, size().width, f);
+  (void)detail::md::lay_out(text_.get(), size().width, f);
   return f.line();
 }
 
 MICROVIEW_INLINE int markdown_view::link_at(point p) const noexcept {
-  detail::md::finder f(-1, {p.x, p.y + top_});
-  (void)detail::md::lay_out(text_, size().width, f);
+  detail::md::finder f(-1, {p.x, p.y + top_.get()});
+  (void)detail::md::lay_out(text_.get(), size().width, f);
   return f.hit();
 }
 
 MICROVIEW_INLINE string_view markdown_view::link_url(int i) const noexcept {
-  if (i < 0 || i >= links_) {
+  if (i < 0 || i >= links_.get()) {
     return {};
   }
   detail::md::finder f(i, {-1, -1});
-  (void)detail::md::lay_out(text_, size().width, f);
+  (void)detail::md::lay_out(text_.get(), size().width, f);
   return f.url();
 }
 
-MICROVIEW_INLINE void markdown_view::set_current_link(int i) noexcept {
-  link_ = i >= 0 && i < links_ ? i : -1;
-  if (link_ >= 0) {
-    const int line = line_of_link(link_);
-    if (line < top_) {
+MICROVIEW_INLINE void markdown_view::set_current_link(int i) const noexcept {
+  link_.set(i >= 0 && i < links_.get() ? i : -1);
+  if (link_.get() >= 0) {
+    const int line = line_of_link(link_.get());
+    if (line < top_.get()) {
       scroll_to(line);
-    } else if (line >= top_ + size().height) {
+    } else if (line >= top_.get() + size().height) {
       scroll_to(line - size().height + 1);
     }
   }
   invalidate();
 }
 
-MICROVIEW_INLINE void markdown_view::follow_link(int i) noexcept {
+MICROVIEW_INLINE void markdown_view::follow_link(int i) const noexcept {
+  const auto on_link = on_link_.borrow_mut();
   const string_view url = link_url(i);
-  if (i >= 0 && i < links_ && on_link_) {
+  if (i >= 0 && i < links_.get() && (*on_link)) {
     // the URL is in the caller's text, which the handler cannot change here.
-    on_link_(url);
+    (*on_link)(url);
   }
 }
 
@@ -740,26 +741,26 @@ namespace detail::md {
 
 } // namespace detail::md
 
-MICROVIEW_INLINE void markdown_view::draw(canvas &c) noexcept {
+MICROVIEW_INLINE void markdown_view::draw(canvas &c) const noexcept {
   const theme &t = c.colors();
   const style body = body_style(t); // a copy: the painter below changes itself while it lays the text out
   c.fill(rect::at({}, size()), U' ', body);
 
   class painter final : public detail::md::layout_visitor {
   public:
-    painter(const canvas &c RELOCO_LIFETIMEBOUND, style body, int top, int link, bool focused) noexcept
+    painter(canvas &c RELOCO_LIFETIMEBOUND, style body, int top, int link, bool focused) noexcept
         : c_(c), body_(body), top_(top), bottom_(top + c.size().height), link_(link), focused_(focused) {}
 
     void line(int y, detail::md::role kind) noexcept override {
-      if (kind == detail::md::role::code_block && y >= top_ && y < bottom_) {
-        c_.fill({0, y - top_, c_.size().width, 1}, U' ', c_.colors().input);
+      if (kind == detail::md::role::code_block && y >= top_.get() && y < bottom_) {
+        c_.fill({0, y - top_.get(), c_.size().width, 1}, U' ', c_.colors().input);
       }
     }
     void put(point at, const detail::md::glyph &g) noexcept override {
-      if (at.y < top_ || at.y >= bottom_) {
+      if (at.y < top_.get() || at.y >= bottom_) {
         return;
       }
-      const point p{at.x, at.y - top_};
+      const point p{at.x, at.y - top_.get()};
       if (g.link < 0 || !detail::md::has_scheme(g.url)) {
         (void)c_.put(p, g.ch, style_of(g));
         return;
@@ -776,7 +777,7 @@ MICROVIEW_INLINE void markdown_view::draw(canvas &c) noexcept {
   private:
     [[nodiscard]] style style_of(const detail::md::glyph &g) const noexcept {
       const theme &t = c_.colors();
-      if (g.link >= 0 && g.link == link_ && focused_) {
+      if (g.link >= 0 && g.link == link_.get() && focused_) {
         return t.selection;
       }
       style st = g.code || g.kind == detail::md::role::code_block ? t.input : body_;
@@ -802,24 +803,24 @@ MICROVIEW_INLINE void markdown_view::draw(canvas &c) noexcept {
       return st;
     }
 
-    const canvas &c_;
+    canvas &c_;
     reloco::optional<canvas> linked_; // the canvas drawing link linked_link_, made on its first glyph
     int linked_link_{-1};
     style body_;
-    int top_{0};
+    reloco::cell<int> top_{0};
     int bottom_{0};
-    int link_{-1};
+    reloco::cell<int> link_{-1};
     bool focused_{false};
   };
 
-  painter p(c, body, top_, link_, focused());
-  (void)detail::md::lay_out(text_, size().width, p);
+  painter p(c, body, top_.get(), link_.get(), focused());
+  (void)detail::md::lay_out(text_.get(), size().width, p);
 }
 
-MICROVIEW_INLINE void markdown_view::handle_event(event &e) noexcept {
+MICROVIEW_INLINE void markdown_view::handle_event(event &e) const noexcept {
   if (e.kind == event_kind::mouse) {
     if (e.button == mouse_button::wheel_up || e.button == mouse_button::wheel_down) {
-      scroll_to(top_ + (e.button == mouse_button::wheel_up ? -3 : 3));
+      scroll_to(top_.get() + (e.button == mouse_button::wheel_up ? -3 : 3));
       e.clear();
     } else if (e.button == mouse_button::left && e.action == mouse_action::press) {
       if (const int i = link_at(e.pos); i >= 0) {
@@ -835,34 +836,34 @@ MICROVIEW_INLINE void markdown_view::handle_event(event &e) noexcept {
   }
   const int page = size().height > 1 ? size().height - 1 : 1;
   if (e.is_key(key::up)) {
-    scroll_to(top_ - 1);
+    scroll_to(top_.get() - 1);
   } else if (e.is_key(key::down)) {
-    scroll_to(top_ + 1);
+    scroll_to(top_.get() + 1);
   } else if (e.is_key(key::page_up)) {
-    scroll_to(top_ - page);
+    scroll_to(top_.get() - page);
   } else if (e.is_key(key::page_down)) {
-    scroll_to(top_ + page);
+    scroll_to(top_.get() + page);
   } else if (e.is_key(key::home)) {
     scroll_to(0);
   } else if (e.is_key(key::end)) {
-    scroll_to(lines_);
-  } else if (e.is_key(key::tab) && link_ + 1 < links_) {
-    set_current_link(link_ + 1); // past the last link, Tab moves the focus on
-  } else if (e.code == key::back_tab && link_ > 0) {
-    set_current_link(link_ - 1);
-  } else if (e.is_key(key::enter) && link_ >= 0) {
-    follow_link(link_);
+    scroll_to(lines_.get());
+  } else if (e.is_key(key::tab) && link_.get() + 1 < links_.get()) {
+    set_current_link(link_.get() + 1); // past the last link, Tab moves the focus on
+  } else if (e.code == key::back_tab && link_.get() > 0) {
+    set_current_link(link_.get() - 1);
+  } else if (e.is_key(key::enter) && link_.get() >= 0) {
+    follow_link(link_.get());
   } else {
     return;
   }
   e.clear();
 }
 
-MICROVIEW_INLINE void markdown_view::describe(description &d) noexcept {
+MICROVIEW_INLINE void markdown_view::describe(description &d) const noexcept {
   d.add("document");
-  if (link_ >= 0) {
+  if (link_.get() >= 0) {
     d.add("link");
-    d.add(link_url(link_));
+    d.add(link_url(link_.get()));
   }
 }
 

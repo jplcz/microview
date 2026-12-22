@@ -57,54 +57,67 @@ public:
 
   /** @brief Compares @p left with @p right (both must outlive the view); `out_of_memory` leaves the view empty. */
   [[nodiscard]] result<void> set_texts(string_view left RELOCO_LIFETIME_CAPTURE_BY_THIS,
-                                       string_view right RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+                                       string_view right RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept;
 
   /** @brief The rows, in order. */
-  [[nodiscard]] reloco::span<const diff_row> rows() const & noexcept RELOCO_LIFETIMEBOUND {
-    return {rows_.data(), rows_.size()};
+  [[nodiscard]] reloco::cell_ref<reloco::span<const diff_row>> rows() const & noexcept RELOCO_LIFETIMEBOUND {
+    return rows_.borrow().map([](const reloco::vector<diff_row> &rows) noexcept {
+      return reloco::span<const diff_row>(rows.data(), rows.size());
+    });
   }
   reloco::span<const diff_row> rows() const && = delete;
 
   /** @brief Line @p i of the left text (right: `right_line`). */
   [[nodiscard]] string_view left_line(std::size_t i) const noexcept {
-    return i < left_.size() ? left_[i] : string_view{};
+    const auto left = left_.borrow();
+    if (i >= left->size()) {
+      return {};
+    }
+    const string_view line = (*left)[i]; // a copy: it views the text given, not the cell
+    return line;
   }
   [[nodiscard]] string_view right_line(std::size_t i) const noexcept {
-    return i < right_.size() ? right_[i] : string_view{};
+    const auto right = right_.borrow();
+    if (i >= right->size()) {
+      return {};
+    }
+    const string_view line = (*right)[i]; // a copy: it views the text given, not the cell
+    return line;
   }
 
   /** @brief How many runs of changed rows there are. */
   [[nodiscard]] std::size_t change_count() const noexcept;
 
-  [[nodiscard]] std::size_t current_row() const noexcept { return current_; }
+  [[nodiscard]] std::size_t current_row() const noexcept { return current_.get(); }
   /** @brief Makes row @p row current (clamped) and scrolls it into view. */
-  void set_current_row(std::size_t row) noexcept;
+  void set_current_row(std::size_t row) const noexcept;
 
   /** @brief Goes to the first row of the next run of changes (the previous one); false if there is none. */
-  bool next_change() noexcept;
-  bool previous_change() noexcept;
+  bool next_change() const noexcept;
+  bool previous_change() const noexcept;
 
-  void draw(canvas &c) noexcept override;
-  void handle_event(event &e) noexcept override;
-  void describe(description &d) noexcept override;
+  void draw(canvas &c) const noexcept override;
+  void handle_event(event &e) const noexcept override;
+  void describe(description &d) const noexcept override;
 
 private:
   [[nodiscard]] result<void> split(string_view text RELOCO_LIFETIME_CAPTURE_BY(lines),
-                                   reloco::vector<string_view> &lines) noexcept;
-  [[nodiscard]] result<void> compare() noexcept;
+                                   reloco::vector<string_view> &lines) const noexcept;
+  [[nodiscard]] result<void> compare() const noexcept;
   [[nodiscard]] bool starts_change(std::size_t row) const noexcept {
-    return row < rows_.size() && rows_[row].kind != diff_kind::same &&
-           (row == 0 || rows_[row - 1].kind == diff_kind::same);
+    const auto rows = rows_.borrow();
+    return row < rows->size() && (*rows)[row].kind != diff_kind::same &&
+           (row == 0 || (*rows)[row - 1].kind == diff_kind::same);
   }
-  void draw_side(const canvas &c, int y, std::size_t line, bool left, const style &st, int number_width) const noexcept;
-  bool handle_key(const event &e) noexcept;
+  void draw_side(canvas &c, int y, std::size_t line, bool left, const style &st, int number_width) const noexcept;
+  bool handle_key(const event &e) const noexcept;
 
-  reloco::vector<string_view> left_;
-  reloco::vector<string_view> right_;
-  reloco::vector<diff_row> rows_;
-  std::size_t current_{0};
-  std::size_t top_{0};
-  int scroll_{0}; // cells scrolled sideways
+  reloco::ref_cell<reloco::vector<string_view>> left_{};
+  reloco::ref_cell<reloco::vector<string_view>> right_{};
+  reloco::ref_cell<reloco::vector<diff_row>> rows_{};
+  reloco::cell<std::size_t> current_{0};
+  reloco::cell<std::size_t> top_{0};
+  reloco::cell<int> scroll_{0}; // cells scrolled sideways
 };
 
 } // namespace microview

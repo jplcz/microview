@@ -16,16 +16,16 @@ using namespace microview;
 
 namespace {
 
-std::string text_of(const input_line &in) { return std::string(in.text().data(), in.text().size()); }
+std::string text_of(const input_line &in) { return std::string(in.text()->data(), in.text()->size()); }
 
-void type(view &v, const char32_t *chars) {
+void type(const view &v, const char32_t *chars) {
   for (; *chars != 0; ++chars) {
     event e = event::character(*chars);
     v.handle_event(e);
   }
 }
 
-void press(view &v, key k, modifiers m = modifiers::none) {
+void press(const view &v, key k, modifiers m = modifiers::none) {
   event e = event::key_press(k, m);
   v.handle_event(e);
 }

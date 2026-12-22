@@ -55,7 +55,7 @@ public:
 
   /** @brief The message shown under the field (empty: none). */
   [[nodiscard]] string_view message() const noexcept { return message_.text(); }
-  [[nodiscard]] reloco::optional<view &> control() const noexcept { return control_.get(); }
+  [[nodiscard]] reloco::optional<const view &> control() const noexcept { return control_.get(); }
   [[nodiscard]] const label &caption() const & noexcept RELOCO_LIFETIMEBOUND { return caption_; }
   const label &caption() const && = delete;
 
@@ -67,16 +67,16 @@ private:
   public:
     MICROVIEW_OBJECT(message_view, view);
     explicit message_view(rect bounds) noexcept : view(bounds) {}
-    void set_text(string_view t RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-      text_ = t;
+    void set_text(string_view t RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept {
+      text_.set(t);
       invalidate();
     }
-    [[nodiscard]] string_view text() const noexcept { return text_; }
-    void describe(description &d) noexcept override { d.add(text_); }
-    void draw(canvas &c) noexcept override;
+    [[nodiscard]] string_view text() const noexcept { return text_.get(); }
+    void describe(description &d) const noexcept override { d.add(text_.get()); }
+    void draw(canvas &c) const noexcept override;
 
   private:
-    string_view text_{};
+    reloco::cell<string_view> text_{};
   };
 
   label caption_;
@@ -96,7 +96,7 @@ public:
    * @brief Adds @p row with @p control (@p height rows tall) under the rows before it. Both become the form's
    * (the control a child of it); a row leaves the form as it goes.
    */
-  void add(form_field &row, view &control, int height = 1) noexcept;
+  void add(form_field &row, const view &control, int height = 1) const noexcept;
 
   /** @brief The width of the label column: the widest label's. */
   [[nodiscard]] int label_width() const noexcept {
@@ -109,10 +109,10 @@ public:
   }
 
   /** @brief Places the rows again: after a message or a row's height changed. */
-  void relayout() noexcept;
+  void relayout() const noexcept;
 
   /** @brief Takes every message away. */
-  void clear_messages() noexcept {
+  void clear_messages() const noexcept {
     for (reloco::optional<form_field &> r = rows_.front(); r; r = rows_.next(*r)) {
       r->message_.set_text({});
     }
@@ -123,10 +123,10 @@ public:
    * @brief Runs each row's check and shows the messages; focuses the first failing field and fails with
    * `invalid_argument`. With every check passed, the fields' own validators decide.
    */
-  [[nodiscard]] result<void> validate() noexcept override;
+  [[nodiscard]] result<void> validate() const noexcept override;
 
 protected:
-  void resized(extent old_size) noexcept override;
+  void resized(extent old_size) const noexcept override;
 
 private:
   reloco::pin_list<form_field, &form_field::hook_> rows_; // top to bottom

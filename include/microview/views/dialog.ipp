@@ -11,25 +11,25 @@ namespace microview {
 // Off the host's stack of open dialogs while its fields are still there (Rust's Drop): the host would keep a pointer
 // to a dead dialog, and read it on the next event.
 MICROVIEW_INLINE dialog::~dialog() {
-  if (open_) {
+  if (open_.get()) {
     if (const reloco::optional<view_host &> h = host()) {
       h->close_dialog(*this);
     }
   }
 }
 
-MICROVIEW_INLINE void dialog::describe(description &d) noexcept {
+MICROVIEW_INLINE void dialog::describe(description &d) const noexcept {
   d.add("dialog");
   d.add(title());
 }
 
-MICROVIEW_INLINE void dialog::handle_event(event &e) noexcept {
+MICROVIEW_INLINE void dialog::handle_event(event &e) const noexcept {
   window::handle_event(e);
   if (e.is_key(key::escape)) {
     e.clear();
     end(commands::cancel);
-  } else if (e.is_key(key::enter) && default_command_ != 0) {
-    e = event::make_command(default_command_);
+  } else if (e.is_key(key::enter) && default_command_.get() != 0) {
+    e = event::make_command(default_command_.get());
   }
   if (e.is_command(commands::ok) && !validate()) {
     e.clear(); // validate() focused the control that refused

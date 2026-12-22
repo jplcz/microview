@@ -99,7 +99,7 @@ public:
   /** @brief Whether it draws anything now. */
   [[nodiscard]] virtual bool overlay_shown() const noexcept = 0;
   /** @brief @p v is leaving the screen (taken out of its group, or destroyed): forget it and what is inside it. */
-  virtual void overlay_view_leaving(view &v) noexcept { (void)v; }
+  virtual void overlay_view_leaving(const view &v) noexcept { (void)v; }
 
   /** @brief The application it is on; null when none. */
   [[nodiscard]] reloco::optional<application &> overlay_host() const noexcept {
@@ -129,9 +129,9 @@ public:
   virtual ~view_watcher();
 
   /** @brief @p v's value changed, by the user or by code. */
-  virtual void watched_value_changed(view &v) noexcept = 0;
+  virtual void watched_value_changed(const view &v) noexcept = 0;
   /** @brief @p v is leaving the screen (taken out of its group, or destroyed): forget it and what is inside it. */
-  virtual void watched_view_leaving(view &v) noexcept { (void)v; }
+  virtual void watched_view_leaving(const view &v) noexcept { (void)v; }
 
   /** @brief The application it is on; null when none. */
   [[nodiscard]] reloco::optional<application &> watcher_host() const noexcept {
@@ -169,13 +169,13 @@ public:
    * finishes, and then @p done gets its result. Returns at once. Popups may open popups.
    */
   // the popup is held until it finishes; the caller keeps it alive.
-  void open_popup(popup &p, point screen_pos, end_handler done RELOCO_LIFETIME_CAPTURE_BY(p)) noexcept override;
+  void open_popup(const popup &p, point screen_pos, end_handler done RELOCO_LIFETIME_CAPTURE_BY(p)) noexcept override;
 
   // only unlinks the popup; nothing of it is kept.
-  void close_popup(popup &p) noexcept override;
-  void close_dialog(dialog &d) noexcept override { close(d); }
+  void close_popup(const popup &p) noexcept override;
+  void close_dialog(const dialog &d) noexcept override { close(d); }
 
-  bool add_timer(view_timer &t) noexcept override;
+  bool add_timer(const view_timer &t) noexcept override;
 
   /** @brief Milliseconds until the next `view_timer` is due (0 when one is overdue), or -1 when none is armed. */
   [[nodiscard]] int next_timer_ms() const noexcept;
@@ -186,11 +186,11 @@ public:
    */
   bool fire_timers() noexcept;
 
-  reloco::optional<popup &>
+  reloco::optional<const popup &>
   open_menu(reloco::span<const menu_item> items RELOCO_LIFETIME_CAPTURE_BY_THIS, point screen_pos,
             end_handler done RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept RELOCO_LIFETIMEBOUND override;
 
-  reloco::optional<popup &>
+  reloco::optional<const popup &>
   open_list(reloco::span<const string_view> items RELOCO_LIFETIME_CAPTURE_BY_THIS, int width, int rows,
             std::size_t current, point screen_pos,
             pick_handler done RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept RELOCO_LIFETIMEBOUND override;
@@ -209,12 +209,12 @@ public:
    * outlive the application or be replaced first.
    */
   void set_key_bindings(reloco::span<const key_binding> table RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    key_bindings_ = table;
+    key_bindings_.set(table);
   }
-  [[nodiscard]] reloco::span<const key_binding> key_bindings() const noexcept { return key_bindings_; }
+  [[nodiscard]] reloco::span<const key_binding> key_bindings() const noexcept { return key_bindings_.get(); }
   /** @brief The keys the editor and the input line read as editing commands; `default_edit_key_bindings` until set. */
   void set_edit_key_bindings(reloco::span<const key_binding> table RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    edit_key_bindings_ = table;
+    edit_key_bindings_.set(table);
   }
   RELOCO_LT_RETURN(bindings)
   [[nodiscard]] reloco::span<const key_binding> edit_key_bindings() const noexcept override;
@@ -224,18 +224,18 @@ public:
    * application or be removed first.
    */
   void set_help(help_provider &help RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    help_ = help;
+    help_.set(help);
     status_.set_hint({});
   }
   /** @brief Takes the help provider off: F1 and the status line's hints go quiet. */
   void clear_help() noexcept {
-    help_.reset();
+    help_.set(reloco::nullopt);
     status_.set_hint({});
   }
   /** @brief The help topic of the focused view (in a popup, if one is open), or 0. */
   [[nodiscard]] std::uint32_t focused_help_context() const noexcept {
     point origin;
-    const reloco::optional<view &> leaf =
+    const reloco::optional<const view &> leaf =
         popup_ref() ? popup_ref()->focused_leaf(origin) : desktop_.focused_leaf(origin);
     if (leaf) {
       return leaf->effective_help_context();
@@ -244,15 +244,15 @@ public:
   }
 
   /** @brief How close in time (ms) two presses must be to count as a double click; 500 by default. */
-  void set_double_click_time(std::uint64_t ms) noexcept { double_click_ms_ = ms; }
+  void set_double_click_time(std::uint64_t ms) noexcept { double_click_ms_.set(ms); }
 
-  [[nodiscard]] class desktop &desktop() & noexcept RELOCO_LIFETIMEBOUND { return desktop_; }
-  [[nodiscard]] status_line &status() & noexcept RELOCO_LIFETIMEBOUND { return status_; }
+  [[nodiscard]] const class desktop &desktop() & noexcept RELOCO_LIFETIMEBOUND { return desktop_; }
+  [[nodiscard]] const status_line &status() & noexcept RELOCO_LIFETIMEBOUND { return status_; }
 
   /** @brief Puts @p bar on the top line, above the desktop; it must outlive the application or be removed first. */
-  void set_menu_bar(menu_bar &bar RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
+  void set_menu_bar(const menu_bar &bar RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     root_.insert(bar);
-    menu_ = bar; // last: from here on the application holds bar
+    menu_.set(bar); // last: from here on the application holds bar
     layout(root_.size());
   }
   /** @brief The table the frame's links are numbered in (`cell::link`). */
@@ -263,7 +263,7 @@ public:
 
   /** @brief Draws with @p t from the next frame on; @p t must outlive the application. */
   void set_theme(const theme &t RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    theme_ = t;
+    theme_.set(t);
     invalidate();
   }
 
@@ -273,16 +273,16 @@ public:
   // unlinks o, and keeps nothing of it.
   void remove_overlay(frame_overlay &o) noexcept;
   /** @brief An overlay's look changed: the frame is presented again next time, the views not drawn again. */
-  void overlay_changed() noexcept { overlay_dirty_ = true; }
+  void overlay_changed() noexcept { overlay_dirty_.set(true); }
   /** @brief Has @p w told of value changes and views leaving, until it is taken off (or goes). */
   void add_watcher(view_watcher &w) noexcept;
   // unlinks w, and keeps nothing of it.
   void remove_watcher(view_watcher &w) noexcept;
-  void view_value_changed(view &v) noexcept override;
+  void view_value_changed(const view &v) noexcept override;
 
   /** @brief The group every view on screen is in: the desktop, the menu bar, the status line and popups. */
-  [[nodiscard]] group &screen_group() & noexcept RELOCO_LIFETIMEBOUND { return root_; }
-  group &screen_group() && = delete;
+  [[nodiscard]] const group &screen_group() & noexcept RELOCO_LIFETIMEBOUND { return root_; }
+  const group &screen_group() && = delete;
 
   /** @brief Draws the whole screen again next time (for a view that changed without invalidating itself). */
   void invalidate() noexcept { damage_.add(root_.bounds()); }
@@ -300,7 +300,7 @@ public:
     if (const auto r = backend_.open(); !r) {
       return r;
     }
-    running_ = true;
+    running_.set(true);
     layout(backend_.size());
     return render();
   }
@@ -313,8 +313,8 @@ public:
   [[nodiscard]] result<std::size_t> pump(std::size_t limit = 1024) noexcept;
 
   /** @brief Ends the application after the current event: `run()` returns, an `io_driver` calls its quit handler. */
-  void quit() noexcept { running_ = false; }
-  [[nodiscard]] bool running() const noexcept { return running_; }
+  void quit() noexcept { running_.set(false); }
+  [[nodiscard]] bool running() const noexcept { return running_.get(); }
 
   /**
    * @brief Gives the backend back (restores the terminal). Popups and dialogs still open end first, with 0 and
@@ -330,7 +330,7 @@ public:
    * whoever waits on it going away (a coroutine destroyed mid-wait).
    */
   // only unlinks the dialog; nothing of it is kept.
-  void close(dialog &d) noexcept;
+  void close(const dialog &d) noexcept;
 
   /**
    * @brief Shows @p d modally and returns at once: it goes on the desktop (centred when @p center), only it gets
@@ -338,15 +338,15 @@ public:
    * open dialogs; @p d must stay alive until it ends.
    */
   // the dialog is held until it ends; the caller keeps it alive.
-  void open(dialog &d, end_handler done RELOCO_LIFETIME_CAPTURE_BY(d) = {}, bool center = true) noexcept {
+  void open(const dialog &d, end_handler done RELOCO_LIFETIME_CAPTURE_BY(d) = {}, bool center = true) noexcept {
     if (center) {
       const rect area = desktop_.bounds();
       const rect b = d.bounds();
       d.set_bounds({(area.width - b.width) / 2, (area.height - b.height) / 2, b.width, b.height});
     }
     d.restart();
-    d.on_end_ = std::move(done);
-    d.open_ = true;
+    d.on_end_.set(std::move(done));
+    d.open_.set(true);
     modals_.push_back(d);
     desktop_.insert(d);
     desktop_.focus(d);
@@ -374,8 +374,8 @@ public:
    */
   void set_announcer(announce_handler h RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
     announcer_ = std::move(h);
-    announced_top_ = nullptr;
-    announced_leaf_ = nullptr;
+    announced_top_.set(nullptr);
+    announced_leaf_.set(nullptr);
     announced_.clear();
   }
 
@@ -386,7 +386,7 @@ public:
   void show_focus_hints() noexcept;
 
   /** @brief Whether the marks of `show_focus_hints` are shown. */
-  [[nodiscard]] bool focus_hints_shown() const noexcept { return static_cast<bool>(hints_root_); }
+  [[nodiscard]] bool focus_hints_shown() const noexcept { return static_cast<bool>(hints_root_.get()); }
 
   /**
    * @brief Opens the focused view's context menu (Shift+F10, the Menu key: `commands::context_menu`): asks the
@@ -395,22 +395,22 @@ public:
   bool open_context_menu() noexcept;
 
   /** @brief How long the mouse pointer rests on a view before its tooltip shows (`view::set_tooltip`). */
-  void set_tooltip_delay(int ms) noexcept { tooltip_delay_ms_ = ms > 0 ? ms : 1; }
+  void set_tooltip_delay(int ms) noexcept { tooltip_delay_ms_.set(ms > 0 ? ms : 1); }
 
   /** @brief The tooltip on screen, or empty. */
-  [[nodiscard]] string_view tooltip_shown() const noexcept { return tooltip_text_; }
+  [[nodiscard]] string_view tooltip_shown() const noexcept { return tooltip_text_.get(); }
 
   /** @brief The view under the mouse pointer (`view::hovered`), or null. */
   // A view of the screen, not the application's storage.
-  [[nodiscard]] reloco::optional<view &> hovered_view() const noexcept {
-    RELOCO_UNSAFE("track_pointer and view_leaving clear hover_ before the view goes") { return hover_.as_mut(); }
+  [[nodiscard]] reloco::optional<const view &> hovered_view() const noexcept {
+    RELOCO_UNSAFE("track_pointer and view_leaving clear hover_ before the view goes") { return hover_.get().as_mut(); }
   }
 
-  void view_leaving(view &v) noexcept override;
+  void view_leaving(const view &v) noexcept override;
 
   /** @brief Commands for the palette besides the menu bar's; @p entries must outlive the application. */
   void set_palette(reloco::span<const palette_entry> entries RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    palette_entries_ = entries;
+    palette_entries_.set(entries);
   }
 
 protected:
@@ -433,8 +433,8 @@ private:
     explicit screen_root(application &app RELOCO_LIFETIMEBOUND) noexcept : group({}), app_(app) {}
 
   protected:
-    void damaged(rect r) noexcept override { app_.damage_.add(r); }
-    [[nodiscard]] reloco::optional<view_host &> provide_host() noexcept override { return app_; }
+    void damaged(rect r) const noexcept override { app_.damage_.add(r); }
+    [[nodiscard]] reloco::optional<view_host &> provide_host() const noexcept override { return app_; }
 
   private:
     application &app_;
@@ -443,7 +443,7 @@ private:
   // One more column either side, then out to whole wide characters, so none is cut in half at the edge.
   [[nodiscard]] rect widen(rect r) const noexcept;
 
-  [[nodiscard]] bool menu_open() const noexcept { return menu_ && menu_ref()->active(); }
+  [[nodiscard]] bool menu_open() const noexcept { return menu_.get() && menu_ref()->active(); }
 
   // Tells the announcer what changed since the last frame: see set_announcer.
   void announce() noexcept;
@@ -504,71 +504,72 @@ private:
   }
 
   void menu_close() noexcept {
-    if (menu_) {
+    if (menu_.get()) {
       menu_ref()->close();
     }
   }
 
   // The open popup, the modal dialog and the menu bar: the application holds each from opening (setting) it until it
   // closes (is replaced), and the opener keeps it alive meanwhile.
-  [[nodiscard]] reloco::optional<popup &> popup_ref() const noexcept { return popups_.back(); }
-  [[nodiscard]] reloco::optional<dialog &> modal_ref() const noexcept { return modals_.back(); }
+  [[nodiscard]] reloco::optional<const popup &> popup_ref() const noexcept { return popups_.back(); }
+  [[nodiscard]] reloco::optional<const dialog &> modal_ref() const noexcept { return modals_.back(); }
   // The help provider, hints window and theme.
-  [[nodiscard]] reloco::optional<help_provider &> help_ref() const noexcept { return help_; }
-  [[nodiscard]] reloco::optional<group &> hints_ref() const noexcept {
+  [[nodiscard]] reloco::optional<help_provider &> help_ref() const noexcept { return help_.get(); }
+  [[nodiscard]] reloco::optional<const group &> hints_ref() const noexcept {
     RELOCO_UNSAFE("view_leaving ends the hints when their window leaves: hints_root_ is null or live") {
-      return hints_root_.as_mut();
+      return hints_root_.get().as_mut();
     }
   }
-  [[nodiscard]] reloco::optional<const theme &> theme_ref() const noexcept { return theme_; }
-  [[nodiscard]] reloco::optional<menu_bar &> menu_ref() const noexcept { return menu_; }
+  [[nodiscard]] reloco::optional<const theme &> theme_ref() const noexcept { return theme_.get(); }
+  [[nodiscard]] reloco::optional<const menu_bar &> menu_ref() const noexcept { return menu_.get(); }
 
   backend &backend_;
-  reloco::optional<const theme &> theme_{};
+  reloco::cell<reloco::optional<const theme &>> theme_{};
   reloco::pin_list<dialog, &dialog::stack_hook_> modals_; // open dialogs, the modal one last
-  reloco::optional<menu_bar &> menu_{};
+  reloco::cell<reloco::optional<const menu_bar &>> menu_{};
   reloco::pin_list<popup, &popup::stack_hook_> popups_;     // open popups, the top one last
-  reloco::pin_list<view_timer, &view_timer::hook_> timers_; // armed, in no order
+  reloco::pin_list<view_timer, &view_timer::hook_> timers_;          // armed, in no order
+  reloco::pin_list<view_timer, &view_timer::firing_hook_> firing_; // the one whose handler runs, until it is destroyed
   link_table links_;                                        // the addresses the frame's cells link to (canvas::linked)
   screen_buffer frame_;
   screen_buffer overlay_frame_; // the frame with the overlays over it, while one is shown
   reloco::pin_list<frame_overlay, &frame_overlay::hook_> overlays_; // drawn first to last
   reloco::pin_list<view_watcher, &view_watcher::hook_> watchers_;
-  std::uint64_t frames_{0};
-  graphics_protocol graphics_{graphics_protocol::none}; // the backend's, as of the last pump
-  bool overlay_dirty_{false};
+  reloco::cell<std::uint64_t> frames_{0};
+  reloco::cell<graphics_protocol> graphics_{graphics_protocol::none}; // the backend's, as of the last pump
+  reloco::cell<bool> overlay_dirty_{false};
   reloco::vector<char> clipboard_;
-  std::uint64_t double_click_ms_{500};
-  reloco::span<const key_binding> key_bindings_{default_key_bindings};
-  reloco::optional<help_provider &> help_{};
-  reloco::span<const key_binding> edit_key_bindings_ RELOCO_LT(bindings){default_edit_key_bindings};
-  std::uint64_t last_press_ms_{0};
-  point last_press_{-1, -1};
-  mouse_button last_button_{mouse_button::none};
-  std::uint8_t clicks_{0};
+  reloco::cell<std::uint64_t> double_click_ms_{500};
+  reloco::cell<reloco::span<const key_binding>> key_bindings_{default_key_bindings};
+  reloco::cell<reloco::optional<help_provider &>> help_{};
+  reloco::cell<reloco::span<const key_binding>> edit_key_bindings_ RELOCO_LT(bindings){default_edit_key_bindings};
+  reloco::cell<std::uint64_t> last_press_ms_{0};
+  reloco::cell<point> last_press_{point{-1, -1}};
+  reloco::cell<mouse_button> last_button_{mouse_button::none};
+  reloco::cell<std::uint8_t> clicks_{0};
   damage_region<damage_rects> damage_{};
   screen_root root_{*this}; // before the views in it: they leave it as they go
   view_timer tooltip_timer_{root_};
-  reloco::value_ptr<view> hover_{};
-  reloco::value_ptr<group> hints_root_{}; // the window whose controls are marked
-  point pointer_{-1, -1};
-  string_view tooltip_text_{};
-  rect tooltip_rect_{};
-  int tooltip_delay_ms_{700};
+  reloco::cell<reloco::value_ptr<const view>> hover_{};
+  reloco::cell<reloco::value_ptr<const group>> hints_root_{}; // the window whose controls are marked
+  reloco::cell<point> pointer_{point{-1, -1}};
+  reloco::cell<string_view> tooltip_text_{};
+  reloco::cell<rect> tooltip_rect_{};
+  reloco::cell<int> tooltip_delay_ms_{700};
   menu_popup menu_popup_{};
   list_popup list_popup_{};
   pick_handler list_done_{};
   reloco::vector<string_view> window_titles_{clipboard_.get_allocator()};
-  reloco::span<const palette_entry> palette_entries_{};
+  reloco::cell<reloco::span<const palette_entry>> palette_entries_{};
   announce_handler announcer_{};
-  reloco::value_ptr<view> announced_top_{}; // compared only: what was announced last
-  reloco::value_ptr<view> announced_leaf_{};
+  reloco::cell<reloco::value_ptr<const view>> announced_top_{}; // compared only: what was announced last
+  reloco::cell<reloco::value_ptr<const view>> announced_leaf_{};
   description announced_{};
   command_palette palette_{clipboard_.get_allocator()};
-  reloco::vector<reloco::value_ptr<window>> window_list_{clipboard_.get_allocator()};
+  reloco::vector<reloco::value_ptr<const window>> window_list_{clipboard_.get_allocator()};
   class desktop desktop_{{}};
   status_line status_{{}, "~Alt+X~ Exit  ~F6~ Next  ~Ctrl+W~ Close"};
-  bool running_{false};
+  reloco::cell<bool> running_{false};
 };
 
 } // namespace microview

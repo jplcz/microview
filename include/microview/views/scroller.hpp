@@ -43,61 +43,61 @@ public:
    * focusable, so that keys reach the controls in it.
    */
   // a child, unlinked by the group when either is destroyed.
-  void set_content(view &child) noexcept;
+  void set_content(const view &child) const noexcept;
 
   /** @brief The content: the scroller's child (found, not kept, so it may be destroyed first). */
-  [[nodiscard]] reloco::optional<view &> content() noexcept { return first_child(); }
+  [[nodiscard]] reloco::optional<const view &> content() const noexcept { return first_child(); }
 
   /** @brief The top-left point of the content shown. */
-  [[nodiscard]] point offset() const noexcept { return offset_; }
+  [[nodiscard]] point offset() const noexcept { return offset_.get(); }
 
   /** @brief Scrolls so that @p p of the content is at the top left (clamped so no space shows past its end). */
-  void scroll_to(point p) noexcept;
+  void scroll_to(point p) const noexcept;
 
   /** @brief Scrolls the least that brings @p r (in the content's coordinates) into sight. */
-  void scroll_into_view(rect r) noexcept;
+  void scroll_into_view(rect r) const noexcept;
 
   /** @brief Follows and moves @p horizontal and @p vertical (either may be null) until any of them is destroyed. */
   // the scroller and its bars unlink each other when either is destroyed.
-  void set_scroll_bars(reloco::optional<scroll_bar &> horizontal RELOCO_LIFETIME_CAPTURE_BY_THIS,
-                       reloco::optional<scroll_bar &> vertical RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  void set_scroll_bars(reloco::optional<const scroll_bar &> horizontal RELOCO_LIFETIME_CAPTURE_BY_THIS,
+                       reloco::optional<const scroll_bar &> vertical RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept;
 
-  void scrolled(scroll_bar &bar) noexcept override;
+  void scrolled(const scroll_bar &bar) const noexcept override;
 
-  void scroll_bar_gone(scroll_bar &bar) noexcept override;
+  void scroll_bar_gone(const scroll_bar &bar) const noexcept override;
 
-  void handle_event(event &e) noexcept override;
+  void handle_event(event &e) const noexcept override;
 
 private:
   // Brings the focused view inside the content into sight, after the focus may have moved.
-  void follow_focus() noexcept;
+  void follow_focus() const noexcept;
 
-  void sync_bars() noexcept;
+  void sync_bars() const noexcept;
 
   // Takes @p current (whose bar is @p old) off its bar, unless that bar is @p replacement.
-  static void unlink_bar(reloco::value_ptr<scroll_bar> &current, reloco::optional<scroll_bar &> old,
+  static void unlink_bar(const reloco::cell<reloco::value_ptr<const scroll_bar>> &current, reloco::optional<const scroll_bar &> old,
                          const scroll_bar *replacement) noexcept {
     if (old && old.as_ptr() != replacement) {
-      current = nullptr;
+      current.set(nullptr);
       old->clear_client();
     }
   }
 
-  [[nodiscard]] reloco::optional<scroll_bar &> hbar() const noexcept {
+  [[nodiscard]] reloco::optional<const scroll_bar &> hbar() const noexcept {
     RELOCO_UNSAFE("a bar and its client unlink each other when either is destroyed (scroll_bar_gone, ~scroller): the "
                   "bar is null or live") {
-      return hbar_.as_mut();
+      return hbar_.get().as_mut();
     }
   }
-  [[nodiscard]] reloco::optional<scroll_bar &> vbar() const noexcept {
+  [[nodiscard]] reloco::optional<const scroll_bar &> vbar() const noexcept {
     RELOCO_UNSAFE("a bar and its client unlink each other when either is destroyed (scroll_bar_gone, ~scroller): the "
                   "bar is null or live") {
-      return vbar_.as_mut();
+      return vbar_.get().as_mut();
     }
   }
-  reloco::value_ptr<scroll_bar> hbar_{};
-  reloco::value_ptr<scroll_bar> vbar_{};
-  point offset_{};
+  reloco::cell<reloco::value_ptr<const scroll_bar>> hbar_{};
+  reloco::cell<reloco::value_ptr<const scroll_bar>> vbar_{};
+  reloco::cell<point> offset_{};
 };
 
 } // namespace microview

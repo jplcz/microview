@@ -93,63 +93,63 @@ public:
   markdown_view &operator=(markdown_view &&) = delete;
 
   /** @brief Shows @p text (it must outlive the view), from its top. */
-  void set_text(string_view text RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
-  [[nodiscard]] string_view text() const noexcept { return text_; }
+  void set_text(string_view text RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept;
+  [[nodiscard]] string_view text() const noexcept { return text_.get(); }
 
   /** @brief Called with a link's URL when it is followed. */
-  template <typename F> void on_link(F &&f) noexcept { on_link_ = std::forward<F>(f); }
+  template <typename F> void on_link(F &&f) const noexcept { const auto on_link = on_link_.borrow_mut(); (*on_link) = std::forward<F>(f); }
 
   /** @brief Lines the text takes at the view's width. */
-  [[nodiscard]] int line_count() const noexcept { return lines_; }
+  [[nodiscard]] int line_count() const noexcept { return lines_.get(); }
   /** @brief Links in the text. */
-  [[nodiscard]] int link_count() const noexcept { return links_; }
+  [[nodiscard]] int link_count() const noexcept { return links_.get(); }
   /** @brief The line shown at the top. */
-  [[nodiscard]] int top_line() const noexcept { return top_; }
+  [[nodiscard]] int top_line() const noexcept { return top_.get(); }
   /** @brief Scrolls so that @p line is at the top (clamped: no space past the end shows). */
-  void scroll_to(int line) noexcept;
+  void scroll_to(int line) const noexcept;
 
   /** @brief The link Tab went to, which Enter follows; -1 for none. */
-  [[nodiscard]] int current_link() const noexcept { return link_; }
+  [[nodiscard]] int current_link() const noexcept { return link_.get(); }
   /** @brief Goes to link @p i (-1: none), scrolling it into sight. */
-  void set_current_link(int i) noexcept;
+  void set_current_link(int i) const noexcept;
   /** @brief The URL of link @p i; empty when there is none. */
   [[nodiscard]] string_view link_url(int i) const noexcept;
   /** @brief Follows link @p i: `on_link` with its URL. */
-  void follow_link(int i) noexcept;
+  void follow_link(int i) const noexcept;
 
   /** @brief Follows and moves @p bar until either is destroyed. */
   // the view and its bar unlink each other when either is destroyed.
-  void set_scroll_bar(scroll_bar &bar) noexcept;
+  void set_scroll_bar(const scroll_bar &bar) const noexcept;
   /** @brief The scroll bar it moves; null when none. */
-  [[nodiscard]] reloco::optional<scroll_bar &> attached_scroll_bar() const noexcept {
+  [[nodiscard]] reloco::optional<const scroll_bar &> attached_scroll_bar() const noexcept {
     RELOCO_UNSAFE("the view and its bar unlink each other when either is destroyed: bar_ is null or live") {
-      return bar_.as_mut();
+      return bar_.get().as_mut();
     }
   }
-  void scrolled(scroll_bar &bar) noexcept override;
-  void scroll_bar_gone(scroll_bar &bar) noexcept override;
+  void scrolled(const scroll_bar &bar) const noexcept override;
+  void scroll_bar_gone(const scroll_bar &bar) const noexcept override;
 
-  void draw(canvas &c) noexcept override;
-  void handle_event(event &e) noexcept override;
-  void describe(description &d) noexcept override;
+  void draw(canvas &c) const noexcept override;
+  void handle_event(event &e) const noexcept override;
+  void describe(description &d) const noexcept override;
 
 protected:
-  void resized(extent old_size) noexcept override;
+  void resized(extent old_size) const noexcept override;
 
 private:
-  void reflow() noexcept;
-  void sync_bar() noexcept;
+  void reflow() const noexcept;
+  void sync_bar() const noexcept;
   // The first line link @p i is on, and the link at @p p of the view; -1 when none.
   [[nodiscard]] int line_of_link(int i) const noexcept;
   [[nodiscard]] int link_at(point p) const noexcept;
 
-  string_view text_;
-  link_handler on_link_{};
-  reloco::value_ptr<scroll_bar> bar_{};
-  int top_{0};
-  int lines_{0};
-  int links_{0};
-  int link_{-1};
+  reloco::cell<string_view> text_{};
+  reloco::ref_cell<link_handler> on_link_{};
+  reloco::cell<reloco::value_ptr<const scroll_bar>> bar_{};
+  reloco::cell<int> top_{0};
+  reloco::cell<int> lines_{0};
+  reloco::cell<int> links_{0};
+  reloco::cell<int> link_{-1};
 };
 
 } // namespace microview

@@ -81,7 +81,7 @@ public:
    * line but no wider than @p area allows. Does nothing while the box is open.
    */
   void prepare(string_view title RELOCO_LIFETIME_CAPTURE_BY_THIS, string_view text RELOCO_LIFETIME_CAPTURE_BY_THIS,
-               message_buttons buttons, extent area) noexcept;
+               message_buttons buttons, extent area) const noexcept;
 
   /**
    * @brief Shows the box from @p app, centred, and calls @p done with the button pressed (`commands::ok`, `cancel`,
@@ -90,11 +90,11 @@ public:
    */
   void show(application &app, string_view title RELOCO_LIFETIME_CAPTURE_BY_THIS,
             string_view text RELOCO_LIFETIME_CAPTURE_BY_THIS, message_buttons buttons,
-            end_handler done RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+            end_handler done RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept;
 
 private:
   // Button @p i of yes, no, ok and cancel, in that order.
-  [[nodiscard]] button &button_at(std::size_t i) noexcept RELOCO_LIFETIMEBOUND {
+  [[nodiscard]] const button &button_at(std::size_t i) const noexcept RELOCO_LIFETIMEBOUND {
     switch (i) {
     case 0:
       return yes_;

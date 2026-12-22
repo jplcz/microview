@@ -27,8 +27,8 @@ namespace microview {
 
 namespace detail::view_json {
 
-using made = result<view &>;
-using children = reloco::span<const reloco::optional<view &>>;
+using made = result<const view &>;
+using children = reloco::span<const reloco::optional<const view &>>;
 
 inline constexpr reloco::array<command_name, 15> standard_commands{{{"ok", commands::ok},
                                                                     {"cancel", commands::cancel},
@@ -55,7 +55,7 @@ template <typename T> [[nodiscard]] made as_view(result<T &> r) noexcept {
   if (!r) {
     return reloco::unexpected(r.error());
   }
-  return static_cast<view &>(*r);
+  return static_cast<const view &>(*r);
 }
 
 [[nodiscard]] inline result<box_direction> direction(view_builder &b, std::size_t fallback) noexcept {
@@ -101,7 +101,7 @@ template <typename T> [[nodiscard]] made as_view(result<T &> r) noexcept {
       }
     }
     if (!c.painter && *painter == "check") {
-      const result<check_painter &> made_painter = b.keep<check_painter>();
+      const result<const check_painter &> made_painter = b.keep<check_painter>();
       if (!made_painter) {
         return reloco::unexpected(made_painter.error());
       }
@@ -111,7 +111,7 @@ template <typename T> [[nodiscard]] made as_view(result<T &> r) noexcept {
       if (!most) {
         return reloco::unexpected(most.error());
       }
-      const result<progress_painter &> made_painter = b.keep<progress_painter>(*most);
+      const result<const progress_painter &> made_painter = b.keep<progress_painter>(*most);
       if (!made_painter) {
         return reloco::unexpected(made_painter.error());
       }
@@ -187,21 +187,21 @@ template <typename T> [[nodiscard]] made as_view(result<T &> r) noexcept {
   return kept;
 }
 
-[[nodiscard]] inline result<void> insert_all(view_builder & /*b*/, view &parent, children kids) noexcept {
-  for (const reloco::optional<view &> &k : kids) {
+[[nodiscard]] inline result<void> insert_all(view_builder & /*b*/, const view &parent, children kids) noexcept {
+  for (const reloco::optional<const view &> &k : kids) {
     object_cast<group>(parent).value().insert(*k);
   }
   return {};
 }
 
-[[nodiscard]] inline result<void> add_all(view_builder & /*b*/, view &parent, children kids) noexcept {
-  for (const reloco::optional<view &> &k : kids) {
+[[nodiscard]] inline result<void> add_all(view_builder & /*b*/, const view &parent, children kids) noexcept {
+  for (const reloco::optional<const view &> &k : kids) {
     object_cast<box>(parent).value().add(*k);
   }
   return {};
 }
 
-[[nodiscard]] inline result<void> set_panes(view_builder &b, view &parent, children kids) noexcept {
+[[nodiscard]] inline result<void> set_panes(view_builder &b, const view &parent, children kids) noexcept {
   if (kids.size() != 2) {
     return b.fail("children", "a splitter takes two views");
   }
@@ -312,7 +312,7 @@ grid_tracks(view_builder &b, string_view key RELOCO_LIFETIME_CAPTURE_BY(b)) noex
   if (!columns || !rows || !cells || !gap || !row_gap) {
     return reloco::unexpected(error::invalid_argument);
   }
-  const result<grid &> g = b.make<grid>(b.bounds(), *columns, *rows, *gap);
+  const result<const grid &> g = b.make<grid>(b.bounds(), *columns, *rows, *gap);
   if (!g) {
     return reloco::unexpected(g.error());
   }
@@ -321,8 +321,8 @@ grid_tracks(view_builder &b, string_view key RELOCO_LIFETIME_CAPTURE_BY(b)) noex
   return as_view(g);
 }
 
-[[nodiscard]] inline result<void> add_to_grid(view_builder & /*b*/, view &parent, children kids) noexcept {
-  for (const reloco::optional<view &> &k : kids) {
+[[nodiscard]] inline result<void> add_to_grid(view_builder & /*b*/, const view &parent, children kids) noexcept {
+  for (const reloco::optional<const view &> &k : kids) {
     object_cast<grid>(parent).value().add(*k);
   }
   return {};
@@ -341,12 +341,12 @@ grid_tracks(view_builder &b, string_view key RELOCO_LIFETIME_CAPTURE_BY(b)) noex
   if (!text) {
     return reloco::unexpected(text.error());
   }
-  const result<label &> l = b.make<label>(b.bounds(), *text);
+  const result<const label &> l = b.make<label>(b.bounds(), *text);
   if (!l) {
     return reloco::unexpected(l.error());
   }
   if (const result<void> r =
-          b.link(*l, "link", [](view &from, view &to) noexcept { object_cast<label>(from).value().set_link(to); });
+          b.link(*l, "link", [](const view &from, const view &to) noexcept { object_cast<label>(from).value().set_link(to); });
       !r) {
     return reloco::unexpected(r.error());
   }
@@ -366,12 +366,12 @@ grid_tracks(view_builder &b, string_view key RELOCO_LIFETIME_CAPTURE_BY(b)) noex
   if (!text) {
     return reloco::unexpected(text.error());
   }
-  const result<markdown_view &> md = b.make<markdown_view>(b.bounds(), *text);
+  const result<const markdown_view &> md = b.make<markdown_view>(b.bounds(), *text);
   if (!md) {
     return reloco::unexpected(md.error());
   }
   if (const result<void> r = b.link<scroll_bar>(*md, "scroll_bar",
-                                                [](view &from, view &to) noexcept {
+                                                [](const view &from, const view &to) noexcept {
                                                   object_cast<markdown_view>(from).value().set_scroll_bar(
                                                       object_cast<scroll_bar>(to).value());
                                                 });
@@ -485,7 +485,7 @@ grid_tracks(view_builder &b, string_view key RELOCO_LIFETIME_CAPTURE_BY(b)) noex
   if (!storage) {
     return reloco::unexpected(storage.error());
   }
-  const result<input_line &> in = b.make<input_line>(b.bounds(), *storage);
+  const result<const input_line &> in = b.make<input_line>(b.bounds(), *storage);
   if (!in) {
     return reloco::unexpected(in.error());
   }
@@ -503,7 +503,7 @@ grid_tracks(view_builder &b, string_view key RELOCO_LIFETIME_CAPTURE_BY(b)) noex
 }
 
 template <typename T> [[nodiscard]] result<void> link_bar(view_builder &b, T &v) noexcept {
-  return b.link<scroll_bar>(v, "scroll_bar", [](view &from, view &to) noexcept {
+  return b.link<scroll_bar>(v, "scroll_bar", [](const view &from, const view &to) noexcept {
     object_cast<T>(from).value().set_scroll_bar(object_cast<scroll_bar>(to).value());
   });
 }
@@ -513,7 +513,7 @@ template <typename T> [[nodiscard]] result<void> link_bar(view_builder &b, T &v)
   if (!items) {
     return reloco::unexpected(items.error());
   }
-  const result<list_box &> l = b.make<list_box>(b.bounds(), *items);
+  const result<const list_box &> l = b.make<list_box>(b.bounds(), *items);
   if (!l) {
     return reloco::unexpected(l.error());
   }
@@ -530,7 +530,7 @@ template <typename T> [[nodiscard]] result<void> link_bar(view_builder &b, T &v)
   if (!cols) {
     return reloco::unexpected(cols.error());
   }
-  const result<table_view &> t = b.make<table_view>(b.bounds(), *cols);
+  const result<const table_view &> t = b.make<table_view>(b.bounds(), *cols);
   if (!t) {
     return reloco::unexpected(t.error());
   }
@@ -569,11 +569,11 @@ template <typename T> [[nodiscard]] result<void> link_bar(view_builder &b, T &v)
   return {};
 }
 
-[[nodiscard]] inline result<void> save_window(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_window(view_writer &w, const view &v) noexcept {
   return w.text("title", object_cast<window>(v).value().title());
 }
 
-[[nodiscard]] inline result<void> save_box(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_box(view_writer &w, const view &v) noexcept {
   const auto &b = object_cast<box>(v).value();
   return done(w.pick("direction", directions, b.direction() == box_direction::row ? std::size_t{0} : std::size_t{1}) &&
               (b.gap() == 0 || w.integer("gap", b.gap())));
@@ -594,7 +594,7 @@ template <typename T> [[nodiscard]] result<void> link_bar(view_builder &b, T &v)
   return {};
 }
 
-[[nodiscard]] inline result<void> save_grid(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_grid(view_writer &w, const view &v) noexcept {
   const auto &g = object_cast<grid>(v).value();
   if (!save_tracks(w, "columns", g.columns()) || !save_tracks(w, "rows", g.rows())) {
     return reloco::unexpected(error::invalid_argument);
@@ -614,7 +614,7 @@ template <typename T> [[nodiscard]] result<void> link_bar(view_builder &b, T &v)
               (g.row_gap() == 0 || w.integer("row_gap", g.row_gap())));
 }
 
-[[nodiscard]] inline result<void> save_splitter(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_splitter(view_writer &w, const view &v) noexcept {
   const auto &split = object_cast<splitter>(v).value();
   const reloco::array<std::int64_t, 2> least{{split.first_minimum(), split.second_minimum()}};
   return done(
@@ -622,31 +622,31 @@ template <typename T> [[nodiscard]] result<void> link_bar(view_builder &b, T &v)
       w.integer("position", split.position()) && ((least[0] == 1 && least[1] == 1) || w.integers("minimums", least)));
 }
 
-[[nodiscard]] inline result<void> save_label(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_label(view_writer &w, const view &v) noexcept {
   const auto &l = object_cast<label>(v).value();
-  const reloco::optional<view &> to = l.names();
+  const reloco::optional<const view &> to = l.names();
   return done(w.text("text", l.text()) && (!to || w.link("link", *to)));
 }
 
-[[nodiscard]] inline result<void> save_static_text(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_static_text(view_writer &w, const view &v) noexcept {
   return w.text("text", object_cast<static_text>(v).value().text());
 }
 
-[[nodiscard]] inline result<void> save_status(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_status(view_writer &w, const view &v) noexcept {
   return w.text("text", object_cast<status_line>(v).value().text());
 }
 
-[[nodiscard]] inline result<void> save_button(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_button(view_writer &w, const view &v) noexcept {
   const auto &b = object_cast<button>(v).value();
   return done(w.text("text", b.title()) && w.command("command", b.command()));
 }
 
-[[nodiscard]] inline result<void> save_check(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_check(view_writer &w, const view &v) noexcept {
   const auto &c = object_cast<check_box>(v).value();
   return done(w.text("text", c.text()) && (!c.checked() || w.flag("checked", true)));
 }
 
-[[nodiscard]] inline result<void> save_radio(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_radio(view_writer &w, const view &v) noexcept {
   const auto &r = object_cast<radio_buttons>(v).value();
   return done(w.texts("items", r.items()) &&
               (r.value() == 0 || w.integer("value", reloco::checked_cast<std::int64_t>(r.value()).unwrap_or(0))));
@@ -671,22 +671,22 @@ template <typename T> [[nodiscard]] result<void> link_bar(view_builder &b, T &v)
   return done(ok);
 }
 
-[[nodiscard]] inline result<void> save_input(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_input(view_writer &w, const view &v) noexcept {
   const auto &in = object_cast<input_line>(v).value();
   const reloco::optional<const validator &> check = in.current_validator();
   return done(w.integer("capacity", reloco::checked_cast<std::int64_t>(in.capacity()).unwrap_or(0)) &&
-              (in.text().empty() || w.text("text", in.text())) && (!check || save_validator(w, *check)));
+              (in.text()->empty() || w.text("text", *in.text())) && (!check || save_validator(w, *check)));
 }
 
 template <typename T> [[nodiscard]] result<void> save_bar(view_writer &w, const T &v) noexcept {
-  const reloco::optional<scroll_bar &> bar = v.attached_scroll_bar();
+  const reloco::optional<const scroll_bar &> bar = v.attached_scroll_bar();
   if (!bar) {
     return {};
   }
   return w.link("scroll_bar", *bar);
 }
 
-[[nodiscard]] inline result<void> save_markdown(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_markdown(view_writer &w, const view &v) noexcept {
   const auto &md = object_cast<markdown_view>(v).value();
   if (const result<void> r = w.text("text", md.text()); !r) {
     return r;
@@ -694,7 +694,7 @@ template <typename T> [[nodiscard]] result<void> save_bar(view_writer &w, const 
   return save_bar(w, md);
 }
 
-[[nodiscard]] inline result<void> save_list(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_list(view_writer &w, const view &v) noexcept {
   const auto &l = object_cast<list_box>(v).value();
   return done((l.items().empty() || w.texts("items", l.items())) && save_bar(w, l));
 }
@@ -777,16 +777,16 @@ template <typename T> [[nodiscard]] result<void> save_bar(view_writer &w, const 
   return {};
 }
 
-[[nodiscard]] inline result<void> save_table(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_table(view_writer &w, const view &v) noexcept {
   const auto &t = object_cast<table_view>(v).value();
   return done(save_columns(w, t.columns()) && save_bar(w, t));
 }
 
-[[nodiscard]] inline result<void> save_tree(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_tree(view_writer &w, const view &v) noexcept {
   return save_nodes(w, object_cast<tree_view>(v).value().nodes());
 }
 
-[[nodiscard]] inline result<void> save_tree_table(view_writer &w, view &v) noexcept {
+[[nodiscard]] inline result<void> save_tree_table(view_writer &w, const view &v) noexcept {
   const auto &t = object_cast<tree_table>(v).value();
   return done(save_columns(w, t.columns()) && save_nodes(w, t.nodes()));
 }
@@ -1329,7 +1329,7 @@ MICROVIEW_INLINE result<bool> view_builder::integers(string_view key, reloco::sp
   return true;
 }
 
-MICROVIEW_INLINE result<void> view_builder::link_to(view &from, string_view key, reloco::type_id type, bool any,
+MICROVIEW_INLINE result<void> view_builder::link_to(const view &from, string_view key, reloco::type_id type, bool any,
                                                     join_fn join) noexcept {
   const result<string_view> id = name(key);
   if (!id) {
@@ -1350,7 +1350,7 @@ MICROVIEW_INLINE result<void> view_builder::link_to(view &from, string_view key,
   return {};
 }
 
-MICROVIEW_INLINE result<void> view_builder::set_common(view &v) noexcept {
+MICROVIEW_INLINE result<void> view_builder::set_common(const view &v) noexcept {
   const result<int> size = number("size", 0);
   const result<int> weight = number("weight", 0);
   const result<bool> visible = flag("visible", true);
@@ -1394,7 +1394,7 @@ MICROVIEW_INLINE result<void> view_builder::set_common(view &v) noexcept {
   return set_theme(v);
 }
 
-MICROVIEW_INLINE result<void> view_builder::set_theme(view &v) noexcept {
+MICROVIEW_INLINE result<void> view_builder::set_theme(const view &v) noexcept {
   const reloco::optional<const reloco::json &> t = field("theme");
   if (!t) {
     return {};
@@ -1486,7 +1486,7 @@ MICROVIEW_INLINE result<void> view_builder::merge_style(reloco::json &into, cons
   return leave();
 }
 
-MICROVIEW_INLINE result<view &> view_builder::make_node(reloco::optional<const view_type &> &type) noexcept {
+MICROVIEW_INLINE result<const view &> view_builder::make_node(reloco::optional<const view_type &> &type) noexcept {
   const result<string_view> name_of = name("type");
   if (!name_of) {
     return reloco::unexpected(name_of.error());
@@ -1523,7 +1523,7 @@ MICROVIEW_INLINE result<view &> view_builder::make_node(reloco::optional<const v
   if (!v) {
     return reloco::unexpected(failed_ ? code_ : v.error());
   }
-  view &made_view = *v;
+  const view &made_view = *v;
   const reloco::optional<std::size_t> found = views_.index_of(made_view);
   if (!found || *found < before) {
     return fail("type", "the view was not made by view_builder::make");
@@ -1574,7 +1574,7 @@ MICROVIEW_INLINE bool view_builder::recover(std::size_t depth) noexcept {
 
 MICROVIEW_INLINE result<void> view_builder::build(const reloco::json &doc) noexcept {
   struct frame {
-    reloco::optional<view &> v{};
+    reloco::optional<const view &> v{};
     reloco::optional<const view_type &> type{};
     reloco::optional<const reloco::json &> kids{};
     std::size_t count{0};
@@ -1584,7 +1584,7 @@ MICROVIEW_INLINE result<void> view_builder::build(const reloco::json &doc) noexc
     bool broken{false};   // checking: a child was left out, so it is not put together
   };
   reloco::vector<frame> frames(alloc_);
-  reloco::vector<reloco::optional<view &>> pending(alloc_); // children made, not yet adopted
+  reloco::vector<reloco::optional<const view &>> pending(alloc_); // children made, not yet adopted
   // Checking, a view left out breaks its container; the root's mistakes end the check (there is nothing else).
   const auto left_out = [](reloco::vector<frame> &open, bool is_root) noexcept {
     if (!is_root && !open.empty()) {
@@ -1602,7 +1602,7 @@ MICROVIEW_INLINE result<void> view_builder::build(const reloco::json &doc) noexc
     if (!first) {
       frame &f = frames.back();
       if (f.next == f.count) {
-        const reloco::optional<view &> done = f.v;
+        const reloco::optional<const view &> done = f.v;
         const std::size_t own_depth = f.depth;
         bool broken = f.broken;
         if (!broken) {
@@ -1654,7 +1654,7 @@ MICROVIEW_INLINE result<void> view_builder::build(const reloco::json &doc) noexc
       }
     }
     reloco::optional<const view_type &> type{};
-    const result<view &> v = make_node(type);
+    const result<const view &> v = make_node(type);
     if (!v) {
       if (!recover(depth) || !left_out(frames, first)) {
         return reloco::unexpected(failed_ ? code_ : (mistakes_ > 0 ? error::invalid_argument : v.error()));
@@ -1715,7 +1715,7 @@ MICROVIEW_INLINE void view_set::truncate(std::size_t views, std::size_t kept) no
   }
 }
 
-MICROVIEW_INLINE reloco::optional<view &> view_set::root() & noexcept {
+MICROVIEW_INLINE reloco::optional<const view &> view_set::root() & noexcept {
   if (!root_) {
     return reloco::nullopt;
   }
@@ -1723,8 +1723,8 @@ MICROVIEW_INLINE reloco::optional<view &> view_set::root() & noexcept {
 }
 
 MICROVIEW_INLINE reloco::optional<std::size_t> view_set::named(string_view id, reloco::type_id type,
-                                                               bool any) noexcept {
-  const result<std::size_t &> at = ids_.try_at(id);
+                                                               bool any) const noexcept {
+  const result<const std::size_t &> at = ids_.try_at(id);
   if (!at) {
     return reloco::nullopt;
   }
@@ -1737,7 +1737,7 @@ MICROVIEW_INLINE reloco::optional<std::size_t> view_set::named(string_view id, r
 
 MICROVIEW_INLINE result<void> view_set::check_links(reloco::span<const link_request> links, view_load_error &error,
                                                     function<void(const view_load_error &)> &report,
-                                                    std::size_t &mistakes) noexcept {
+                                                    std::size_t &mistakes) const noexcept {
   for (const link_request &l : links) {
     const reloco::optional<std::size_t> to = named(l.id, l.type, l.any);
     if (to && *to != l.from) {
@@ -1797,7 +1797,7 @@ MICROVIEW_INLINE result<std::size_t> view_set::run(const reloco::json &doc, view
   return *root;
 }
 
-MICROVIEW_INLINE result<view &> view_set::load(const reloco::json &doc, view_load_error &error,
+MICROVIEW_INLINE result<const view &> view_set::load(const reloco::json &doc, view_load_error &error,
                                                const view_load_options &options) noexcept {
   error.where.clear();
   error.message.clear();
@@ -1853,7 +1853,7 @@ MICROVIEW_INLINE result<std::size_t> view_set::check(string_view text, function<
   return check(*doc, std::move(each), options);
 }
 
-MICROVIEW_INLINE result<view &> view_set::load(string_view text, view_load_error &error,
+MICROVIEW_INLINE result<const view &> view_set::load(string_view text, view_load_error &error,
                                                const view_load_options &options) noexcept {
   const result<reloco::json> doc = reloco::json::parse(text, alloc_);
   if (!doc) {
@@ -2011,7 +2011,7 @@ MICROVIEW_INLINE result<void> view_writer::enter_item(string_view key) noexcept 
 
 MICROVIEW_INLINE void view_writer::leave() noexcept { (void)scopes_.try_pop_back(); }
 
-MICROVIEW_INLINE result<void> view_writer::save_common(view &v) noexcept {
+MICROVIEW_INLINE result<void> view_writer::save_common(const view &v) noexcept {
   const rect b = v.bounds();
   const reloco::array<std::int64_t, 4> bounds{{b.x, b.y, b.width, b.height}};
   reloco::array<string_view, 4> anchors{};
@@ -2075,7 +2075,7 @@ MICROVIEW_INLINE result<void> view_writer::save_theme(const view &v) noexcept {
   return {};
 }
 
-MICROVIEW_INLINE result<const view_type &> view_writer::save_node(view &v) noexcept {
+MICROVIEW_INLINE result<const view_type &> view_writer::save_node(const view &v) noexcept {
   // A view the set made keeps the name it was made by; another is saved by the type that makes its class.
   const reloco::optional<std::size_t> at = set_.views_.index_of(v);
   reloco::optional<const view_type &> type{};
@@ -2110,7 +2110,7 @@ MICROVIEW_INLINE result<const view_type &> view_writer::save_node(view &v) noexc
   return *type;
 }
 
-MICROVIEW_INLINE result<void> view_writer::run(view &root, reloco::json &doc) noexcept {
+MICROVIEW_INLINE result<void> view_writer::run(const view &root, reloco::json &doc) noexcept {
   struct frame {
     reloco::value_ptr<reloco::json> list{}; // its "children"
     std::size_t base{0};                    // where its children start in `kids`
@@ -2118,12 +2118,12 @@ MICROVIEW_INLINE result<void> view_writer::run(view &root, reloco::json &doc) no
     std::size_t next{0};
   };
   reloco::vector<frame> frames(set_.alloc_);
-  reloco::vector<reloco::optional<view &>> kids(set_.alloc_);
+  reloco::vector<reloco::optional<const view &>> kids(set_.alloc_);
   if (!push(doc, {}, 0, false)) {
     return reloco::unexpected(code_);
   }
   // Each view: its object, then its children's (depth first, without recursion).
-  reloco::optional<view &> v = root;
+  reloco::optional<const view &> v = root;
   while (true) {
     const result<const view_type &> type = save_node(*v);
     if (!type) {
@@ -2131,13 +2131,13 @@ MICROVIEW_INLINE result<void> view_writer::run(view &root, reloco::json &doc) no
     }
     bool opened = false;
     if (type->adopt != nullptr) {
-      const reloco::optional<group &> g = v->as_group();
+      const reloco::optional<const group &> g = v->as_group();
       if (!g) {
         return fail({}, "a type that takes views made a view that is not a group");
       }
       const std::size_t base = kids.size();
       bool ok = true;
-      g->for_each([&kids, &ok](view &child) noexcept { ok = ok && kids.try_push_back(child); });
+      g->for_each([&kids, &ok](const view &child) noexcept { ok = ok && kids.try_push_back(child); });
       if (!ok) {
         return fail("children", error::allocation_failed);
       }
@@ -2180,7 +2180,7 @@ MICROVIEW_INLINE result<void> view_writer::run(view &root, reloco::json &doc) no
   }
 }
 
-MICROVIEW_INLINE result<reloco::json> view_set::save(view &root, view_load_error &error,
+MICROVIEW_INLINE result<reloco::json> view_set::save(const view &root, view_load_error &error,
                                                      const view_load_options &options) noexcept {
   error.where.clear();
   error.message.clear();

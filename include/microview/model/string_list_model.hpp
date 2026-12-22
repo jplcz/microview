@@ -43,32 +43,32 @@ public:
   string_list_model &operator=(string_list_model &&) = delete;
   ~string_list_model() override;
 
-  [[nodiscard]] std::size_t rows() const noexcept override { return entries_.size(); }
+  [[nodiscard]] std::size_t rows() const noexcept override { const auto entries = entries_.borrow(); return entries->size(); }
 
   /** @brief The text of row @p row; empty past the end. */
-  [[nodiscard]] string_view text(std::size_t row) const & noexcept RELOCO_LIFETIMEBOUND;
-  [[nodiscard]] string_view text(std::size_t row) const && = delete;
+  [[nodiscard]] reloco::cell_ref<string_view> text(std::size_t row) const & noexcept RELOCO_LIFETIMEBOUND;
+  reloco::cell_ref<string_view> text(std::size_t row) const && = delete;
 
   /** @brief Replaces every row with @p texts (a reset). On failure the model is left empty. */
-  [[nodiscard]] result<void> assign(reloco::span<const string_view> texts) noexcept;
+  [[nodiscard]] result<void> assign(reloco::span<const string_view> texts) const noexcept;
 
   /** @brief Adds @p text as row @p row (at most `rows()`). */
-  [[nodiscard]] result<void> insert(std::size_t row, string_view text) noexcept;
+  [[nodiscard]] result<void> insert(std::size_t row, string_view text) const noexcept;
 
   /** @brief Adds @p text after the last row. */
-  [[nodiscard]] result<void> append(string_view text) noexcept { return insert(rows(), text); }
+  [[nodiscard]] result<void> append(string_view text) const noexcept { return insert(rows(), text); }
 
   /** @brief Removes @p count rows from @p first (as many as there are). */
-  void remove(std::size_t first, std::size_t count = 1) noexcept;
+  void remove(std::size_t first, std::size_t count = 1) const noexcept;
 
   /** @brief Removes every row (a reset). */
-  void clear() noexcept;
+  void clear() const noexcept;
 
   /** @brief Sets the text of row @p row, announcing the change. */
-  [[nodiscard]] result<void> set_text(std::size_t row, string_view text) noexcept;
+  [[nodiscard]] result<void> set_text(std::size_t row, string_view text) const noexcept;
 
-  [[nodiscard]] result<item_value> data(const model_index &index, item_role role) const noexcept override;
-  [[nodiscard]] result<void> set_data(const model_index &index, item_value value, item_role role) noexcept override;
+  [[nodiscard]] result<item_ref> data(const model_index &index, item_role role) const noexcept override;
+  [[nodiscard]] result<void> set_data(const model_index &index, item_value value, item_role role) const noexcept override;
   [[nodiscard]] item_flags flags(const model_index &index) const noexcept override;
   [[nodiscard]] item_key key(const model_index &index) const noexcept override;
   [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept RELOCO_LIFETIMEBOUND override;
@@ -83,8 +83,8 @@ private:
   [[nodiscard]] static result<entry> make_entry(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND, string_view text,
                                                 std::uint64_t key) noexcept;
 
-  reloco::vector<entry> entries_;
-  std::uint64_t next_key_ = 1;
+  reloco::ref_cell<reloco::vector<entry>> entries_{};
+  reloco::cell<std::uint64_t> next_key_{1};
 };
 
 } // namespace microview

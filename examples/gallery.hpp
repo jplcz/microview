@@ -266,10 +266,10 @@ public:
     // Form.
     settings.set_help_context(help_form);
     host_row.check([this](string_view &message) noexcept {
-      message = host.text().empty() ? string_view("Give a host name.") : string_view{};
+      message = host.text()->empty() ? string_view("Give a host name.") : string_view{};
     });
     port_row.check([this](string_view &message) noexcept {
-      message = port.text().empty() ? string_view("Give a port, 1-65535.") : string_view{};
+      message = port.text()->empty() ? string_view("Give a port, 1-65535.") : string_view{};
     });
     port.set_validator(port_range);
     settings_form.add(host_row, host);

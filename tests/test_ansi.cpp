@@ -167,7 +167,7 @@ TEST(AnsiBackend, WritesHyperlinks) {
   link_table links;
   screen_buffer frame;
   ASSERT_TRUE(frame.resize({8, 1}));
-  const canvas c = canvas(frame).with_links(links);
+  canvas c = canvas(frame).with_links(links);
   (void)c.linked("https://a.example/x y\x1b").text({1, 0}, "ab", {});
   (void)c.text({3, 0}, "c", {});
   t.output.clear();
@@ -397,7 +397,7 @@ TEST(Application, BracketedPasteGoesIntoTheInputLine) {
   ASSERT_TRUE(app.start());
   t.input = "ab\x1b[200~xyz\x1b[201~c";
   ASSERT_TRUE(app.pump());
-  EXPECT_EQ(std::string(line.text().data(), line.text().size()), "abxyzc");
+  EXPECT_EQ(std::string(line.text()->data(), line.text()->size()), "abxyzc");
 }
 
 namespace {

@@ -45,7 +45,7 @@ void send(application &app, memory_backend &screen, const event &e) {
 struct counting_window final : window {
   using window::window;
   int oks = 0;
-  void handle_event(event &e) noexcept override {
+  void handle_event(event &e) const noexcept override {
     if (e.kind == event_kind::command && e.command == commands::ok) {
       ++oks;
     }
@@ -114,11 +114,11 @@ TEST(Inspector, ShowsThePickedViewAndHidesWithoutTrace) {
 TEST(Inspector, WalksTheTreeBothWaysAndRoundTheEnds) {
   fixture f;
   inspector debug(f.app);
-  group &top = f.app.screen_group();
+  const group &top = f.app.screen_group();
   // Forwards from the top, then backwards, visits the same views in reverse.
-  std::array<reloco::value_ptr<view>, 64> seen{};
+  std::array<reloco::value_ptr<const view>, 64> seen{};
   std::size_t n = 0;
-  for (reloco::optional<view &> v = top; n < seen.size();) {
+  for (reloco::optional<const view &> v = top; n < seen.size();) {
     seen[n++] = v.as_ptr();
     v = debug.next_of(*v);
     if (v.as_ptr() == &top) {

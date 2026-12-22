@@ -9,8 +9,9 @@
 namespace microview {
 
 MICROVIEW_INLINE bool command_palette::set_entries(reloco::span<const palette_entry> extra,
-                                                   reloco::span<const menu_item> menus) noexcept {
-  all_.clear();
+                                                   reloco::span<const menu_item> menus) const noexcept {
+  const auto all = all_.borrow_mut();
+  all->clear();
   bool ok = true;
   for (const palette_entry &e : extra) {
     ok = add(e) && ok;
@@ -25,7 +26,7 @@ MICROVIEW_INLINE bool command_palette::set_entries(reloco::span<const palette_en
   return refilter() && ok;
 }
 
-MICROVIEW_INLINE void command_palette::handle_popup_event(event &e) noexcept {
+MICROVIEW_INLINE void command_palette::handle_popup_event(event &e) const noexcept {
   if (e.kind == event_kind::mouse) {
     if (e.action == mouse_action::press && !rect::at({}, size()).contains(e.pos)) {
       finish(0);
@@ -54,7 +55,7 @@ MICROVIEW_INLINE void command_palette::handle_popup_event(event &e) noexcept {
   e.clear();
 }
 
-MICROVIEW_INLINE void command_palette::draw_background(canvas &c) noexcept {
+MICROVIEW_INLINE void command_palette::draw_background(canvas &c) const noexcept {
   const theme &t = c.colors();
   c.fill(c.bounds(), U' ', t.dialog_body);
   c.frame(c.bounds(), t.dialog_frame_active, frame_kind::double_line);
@@ -66,24 +67,27 @@ MICROVIEW_INLINE void command_palette::draw_background(canvas &c) noexcept {
   }
 }
 
-MICROVIEW_INLINE bool command_palette::add(const palette_entry &e) noexcept {
+MICROVIEW_INLINE bool command_palette::add(const palette_entry &e) const noexcept {
+  const auto all = all_.borrow_mut();
   if (e.command == 0 || e.title.empty()) {
     return true;
   }
-  for (const palette_entry &have : all_) {
+  for (const palette_entry &have : (*all)) {
     if (have.command == e.command) {
       return true;
     }
   }
-  return all_.try_push_back(e).has_value();
+  return all->try_push_back(e).has_value();
 }
 
-MICROVIEW_INLINE bool command_palette::refilter() noexcept {
-  shown_.clear();
+MICROVIEW_INLINE bool command_palette::refilter() const noexcept {
+  const auto shown = shown_.borrow_mut();
+  const auto all = all_.borrow();
+  shown->clear();
   bool ok = true;
-  for (const palette_entry &e : all_) {
-    if (detail::palette_matches(e.title, input_.text())) {
-      ok = shown_.try_push_back(e).has_value() && ok;
+  for (const palette_entry &e : (*all)) {
+    if (detail::palette_matches(e.title, *input_.text())) {
+      ok = shown->try_push_back(e).has_value() && ok;
     }
   }
   list_.items_changed();
@@ -92,13 +96,15 @@ MICROVIEW_INLINE bool command_palette::refilter() noexcept {
   return ok;
 }
 
-MICROVIEW_INLINE string_view command_palette::entry_list::item_text(std::size_t index) noexcept {
-  const command_palette &p = owner();
-  return index < p.shown_.size() ? p.shown_[index].title : string_view{};
+MICROVIEW_INLINE reloco::cell_ref<string_view> command_palette::entry_list::item_text(std::size_t index) const noexcept {
+  return owner().shown_.borrow().map([index](const reloco::vector<palette_entry> &shown) noexcept {
+    return index < shown.size() ? shown[index].title : string_view{};
+  });
 }
 
-MICROVIEW_INLINE void command_palette::entry_list::draw_item(canvas &row, std::size_t index, const style &st) noexcept {
-  const palette_entry &e = owner().shown_[index];
+MICROVIEW_INLINE void command_palette::entry_list::draw_item(canvas &row, std::size_t index, const style &st) const noexcept {
+  const auto shown = owner().shown_.borrow();
+  const palette_entry &e = (*shown)[index];
   int x = 1;
   for (std::size_t i = 0; i < e.title.size();) {
     if (e.title[i] == '~') {

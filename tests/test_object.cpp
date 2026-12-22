@@ -23,7 +23,7 @@ namespace {
 // A view that declares no type of its own.
 struct plain final : view {
   using view::view;
-  void draw(canvas & /*c*/) noexcept override {}
+  void draw(canvas & /*c*/) const noexcept override {}
 };
 
 // One that does, and a class derived from it that does not.
@@ -31,7 +31,7 @@ class meter : public view {
 public:
   MICROVIEW_OBJECT(meter, view);
   using view::view;
-  void draw(canvas & /*c*/) noexcept override {}
+  void draw(canvas & /*c*/) const noexcept override {}
 };
 
 MICROVIEW_IMPL(meter)

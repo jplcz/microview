@@ -8,22 +8,22 @@
 
 namespace microview {
 
-MICROVIEW_INLINE void box::relayout() noexcept {
+MICROVIEW_INLINE void box::relayout() const noexcept {
   int fixed = 0;
   int weights = 0;
   int count = 0;
-  for_each([&fixed, &weights, &count](view &v) noexcept {
+  for_each([&fixed, &weights, &count](const view &v) noexcept {
     if (v.visible()) {
       fixed += v.layout_size();
       weights += v.layout_weight();
       ++count;
     }
   });
-  fixed += count > 1 ? gap_ * (count - 1) : 0;
+  fixed += count > 1 ? gap_.get() * (count - 1) : 0;
   const rect area = rect::at({}, size());
   const box_direction dir = direction_;
-  detail::layout_cursor cursor(dir == box_direction::row ? area.width : area.height, fixed, weights, gap_);
-  for_each([&cursor, area, dir](view &v) noexcept {
+  detail::layout_cursor cursor(dir == box_direction::row ? area.width : area.height, fixed, weights, gap_.get());
+  for_each([&cursor, area, dir](const view &v) noexcept {
     if (v.visible()) {
       const auto cells = cursor.next(v.layout_size(), v.layout_weight());
       v.set_bounds(detail::place(area, dir, cells.at, cells.length));
@@ -31,7 +31,7 @@ MICROVIEW_INLINE void box::relayout() noexcept {
   });
 }
 
-MICROVIEW_INLINE void box::resized(extent old_size) noexcept {
+MICROVIEW_INLINE void box::resized(extent old_size) const noexcept {
   (void)old_size;
   relayout();
 }
@@ -72,13 +72,13 @@ namespace detail {
 } // namespace detail
 
 MICROVIEW_INLINE grid_cell grid::cell_of(std::size_t index) const noexcept {
-  if (index < cells_.size()) {
-    return cells_[index];
+  if (index < cells_.get().size()) {
+    return cells_.get()[index];
   }
   // Flowing on from the last cell given, one cell a child, row by row.
-  const int width = columns_.empty() ? 1 : to_int(columns_.size());
-  grid_cell at = cells_.empty() ? grid_cell{-1, 0, 1, 1} : cells_.back();
-  for (std::size_t i = cells_.size(); i <= index; ++i) {
+  const int width = columns_.get().empty() ? 1 : to_int(columns_.get().size());
+  grid_cell at = cells_.get().empty() ? grid_cell{-1, 0, 1, 1} : cells_.get().back();
+  for (std::size_t i = cells_.get().size(); i <= index; ++i) {
     at.column += at.columns;
     at.columns = 1;
     at.rows = 1;
@@ -92,41 +92,44 @@ MICROVIEW_INLINE grid_cell grid::cell_of(std::size_t index) const noexcept {
 
 MICROVIEW_INLINE rect grid::area_of(grid_cell cell) const noexcept {
   const extent s = size();
-  const auto across = detail::track_span(columns_, s.width, column_gap_, cell.column, cell.columns);
-  const auto down = detail::track_span(rows_, s.height, row_gap_, cell.row, cell.rows);
+  const auto across = detail::track_span(columns_.get(), s.width, column_gap_.get(), cell.column, cell.columns);
+  const auto down = detail::track_span(rows_.get(), s.height, row_gap_.get(), cell.row, cell.rows);
   return {across.at, down.at, across.length, down.length};
 }
 
-MICROVIEW_INLINE void grid::relayout() noexcept {
+MICROVIEW_INLINE void grid::relayout() const noexcept {
   std::size_t index = 0;
-  for_each([this, &index](view &v) noexcept { v.set_bounds(area_of(cell_of(index++))); });
+  // The children are linked, not owned: walking them borrows the grid shared, beside area_of().
+  for (reloco::optional<const view &> v = first_child(); v; v = v->next_sibling()) {
+    v->set_bounds(area_of(cell_of(index++)));
+  }
   invalidate();
 }
 
-MICROVIEW_INLINE void grid::resized(extent old_size) noexcept {
+MICROVIEW_INLINE void grid::resized(extent old_size) const noexcept {
   (void)old_size;
   relayout();
 }
 
-MICROVIEW_INLINE void splitter::set_position(int p) noexcept {
-  const int most = length() - 1 - min_second_;
+MICROVIEW_INLINE void splitter::set_position(int p) const noexcept {
+  const int most = length() - 1 - min_second_.get();
   p = p > most ? most : p;
-  p = p < min_first_ ? min_first_ : p;
+  p = p < min_first_.get() ? min_first_.get() : p;
   p = p < 0 ? 0 : p;
-  if (p != position_) {
-    position_ = p;
+  if (p != position_.get()) {
+    position_.set(p);
     relayout();
   }
 }
 
-MICROVIEW_INLINE void splitter::relayout() noexcept {
+MICROVIEW_INLINE void splitter::relayout() const noexcept {
   const rect area = rect::at({}, size());
-  const int second_at = position_ + 1;
+  const int second_at = position_.get() + 1;
   const int rest = length() - second_at;
-  const rect first = detail::place(area, direction_, 0, position_);
+  const rect first = detail::place(area, direction_, 0, position_.get());
   const rect second = detail::place(area, direction_, second_at, rest > 0 ? rest : 0);
   int index = 0;
-  for_each([&index, first, second](view &v) noexcept {
+  for_each([&index, first, second](const view &v) noexcept {
     if (index < 2) {
       v.set_bounds(index == 0 ? first : second);
     }
@@ -135,18 +138,18 @@ MICROVIEW_INLINE void splitter::relayout() noexcept {
   invalidate();
 }
 
-MICROVIEW_INLINE void splitter::handle_event(event &e) noexcept {
+MICROVIEW_INLINE void splitter::handle_event(event &e) const noexcept {
   if (e.kind == event_kind::mouse && e.button == mouse_button::left) {
     const int along = direction_ == box_direction::row ? e.pos.x : e.pos.y;
-    if (e.action == mouse_action::press && along == position_ && rect::at({}, size()).contains(e.pos)) {
-      dragging_ = true;
+    if (e.action == mouse_action::press && along == position_.get() && rect::at({}, size()).contains(e.pos)) {
+      dragging_.set(true);
       invalidate();
       e.clear();
       return;
     }
-    if (dragging_) {
+    if (dragging_.get()) {
       if (e.action == mouse_action::release) {
-        dragging_ = false;
+        dragging_.set(false);
         invalidate();
       } else {
         set_position(along);
@@ -159,31 +162,31 @@ MICROVIEW_INLINE void splitter::handle_event(event &e) noexcept {
   if (e.kind == event_kind::key && e.mods == (modifiers::alt | modifiers::shift)) {
     const bool row = direction_ == box_direction::row;
     if (e.code == (row ? key::left : key::up)) {
-      set_position(position_ - 1);
+      set_position(position_.get() - 1);
       e.clear();
     } else if (e.code == (row ? key::right : key::down)) {
-      set_position(position_ + 1);
+      set_position(position_.get() + 1);
       e.clear();
     }
   }
 }
 
-MICROVIEW_INLINE void splitter::draw_background(canvas &c) noexcept {
-  const style &st = dragging_ ? c.colors().window_frame_active : c.colors().window_frame;
+MICROVIEW_INLINE void splitter::draw_background(canvas &c) const noexcept {
+  const style &st = dragging_.get() ? c.colors().window_frame_active : c.colors().window_frame;
   if (direction_ == box_direction::row) {
     for (int y = 0; y < size().height; ++y) {
-      (void)c.put({position_, y}, U'│', st);
+      (void)c.put({position_.get(), y}, U'│', st);
     }
   } else {
     for (int x = 0; x < size().width; ++x) {
-      (void)c.put({x, position_}, U'─', st);
+      (void)c.put({x, position_.get()}, U'─', st);
     }
   }
 }
 
-MICROVIEW_INLINE void splitter::resized(extent old_size) noexcept {
+MICROVIEW_INLINE void splitter::resized(extent old_size) const noexcept {
   (void)old_size;
-  set_position(position_);
+  set_position(position_.get());
   relayout();
 }
 

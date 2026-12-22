@@ -51,9 +51,11 @@ public:
   ~sort_filter_proxy() override;
 
   /** @brief Shows only the rows @p keep accepts (replacing a text filter). */
-  template <typename F> void set_filter(F &&keep) noexcept {
-    filter_ = std::forward<F>(keep);
-    text_.clear();
+  template <typename F> void set_filter(F &&keep) const noexcept {
+    const auto text = text_.borrow_mut();
+    const auto filter = filter_.borrow_mut();
+    (*filter) = std::forward<F>(keep);
+    text->clear();
     refresh();
   }
 
@@ -61,34 +63,35 @@ public:
    * @brief Shows only the rows whose @p column contains @p text, ignoring ASCII case (values that are not text as
    * `write_value` writes them, cut at 128 bytes); an empty @p text shows every row. Replaces a filter function.
    */
-  [[nodiscard]] result<void> set_text_filter(string_view text, std::size_t column) noexcept;
+  [[nodiscard]] result<void> set_text_filter(string_view text, std::size_t column) const noexcept;
 
   /** @brief Shows every row. */
-  void clear_filter() noexcept;
+  void clear_filter() const noexcept;
 
   /** @brief Orders rows by @p column (its values for the sort role), stable; a reset. */
-  [[nodiscard]] result<void> sort(std::size_t column, bool ascending) noexcept override;
+  [[nodiscard]] result<void> sort(std::size_t column, bool ascending) const noexcept override;
 
   /** @brief Back to the source's order. */
-  void clear_sort() noexcept;
+  void clear_sort() const noexcept;
 
   /** @brief Compares with @p less instead of `compare_values` (it is given the cells of the sort column). */
-  template <typename F> void set_less(F &&less) noexcept {
-    less_ = std::forward<F>(less);
-    if (sorted_) {
+  template <typename F> void set_less(F &&less) const noexcept {
+    const auto less_ref = less_.borrow_mut();
+    (*less_ref) = std::forward<F>(less);
+    if (sorted_.get()) {
       refresh();
     }
   }
 
   /** @brief Which values sorting and the text filter look at; `item_role::display` by default. */
-  void set_sort_role(item_role role) noexcept;
+  void set_sort_role(item_role role) const noexcept;
 
-  [[nodiscard]] bool sorted() const noexcept { return sorted_; }
-  [[nodiscard]] std::size_t sort_column() const noexcept { return sort_column_; }
-  [[nodiscard]] bool sort_ascending() const noexcept { return ascending_; }
+  [[nodiscard]] bool sorted() const noexcept { return sorted_.get(); }
+  [[nodiscard]] std::size_t sort_column() const noexcept { return sort_column_.get(); }
+  [[nodiscard]] bool sort_ascending() const noexcept { return ascending_.get(); }
 
   /** @brief Whether the last mapping could be made; when not, the proxy shows no rows. */
-  [[nodiscard]] result<void> status() const noexcept { return status_; }
+  [[nodiscard]] result<void> status() const noexcept { return status_.get(); }
 
   [[nodiscard]] model_index map_to_source(const model_index &proxy) const noexcept override;
   [[nodiscard]] model_index map_from_source(const model_index &source) const noexcept RELOCO_LIFETIMEBOUND override;
@@ -100,24 +103,24 @@ public:
   [[nodiscard]] bool has_children(const model_index &parent) const noexcept override;
 
 private:
-  void rebuild() noexcept override;
-  [[nodiscard]] result<void> build() noexcept;
-  [[nodiscard]] bool keeps(const item_model &source, std::size_t row) noexcept;
-  [[nodiscard]] bool goes_before(const item_model &source, std::size_t a, std::size_t b) noexcept;
+  void rebuild() const noexcept override;
+  [[nodiscard]] result<void> build() const noexcept;
+  [[nodiscard]] bool keeps(const item_model &source, std::size_t row) const noexcept;
+  [[nodiscard]] bool goes_before(const item_model &source, std::size_t a, std::size_t b) const noexcept;
 
   static constexpr std::size_t hidden = ~std::size_t{0};
 
-  reloco::vector<std::size_t> to_source_; // proxy row -> source row
-  reloco::vector<std::size_t> to_proxy_;  // source row -> proxy row, or `hidden`
-  filter_fn filter_{};
-  less_fn less_{};
-  reloco::string text_;
-  std::size_t text_column_ = 0;
-  std::size_t sort_column_ = 0;
-  item_role role_ = item_role::display;
-  bool sorted_ = false;
-  bool ascending_ = true;
-  result<void> status_{};
+  reloco::ref_cell<reloco::vector<std::size_t>> to_source_{}; // proxy row -> source row
+  reloco::ref_cell<reloco::vector<std::size_t>> to_proxy_{};  // source row -> proxy row, or `hidden`
+  reloco::ref_cell<filter_fn> filter_{};
+  reloco::ref_cell<less_fn> less_{};
+  reloco::ref_cell<reloco::string> text_{};
+  reloco::cell<std::size_t> text_column_{0};
+  reloco::cell<std::size_t> sort_column_{0};
+  reloco::cell<item_role> role_{item_role::display};
+  reloco::cell<bool> sorted_{false};
+  reloco::cell<bool> ascending_{true};
+  reloco::cell<result<void>> status_{};
 };
 
 } // namespace microview

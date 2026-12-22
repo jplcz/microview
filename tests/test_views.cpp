@@ -21,8 +21,8 @@ public:
       : view(r), log_(&log), name_(std::move(name)) {
     set_focusable(true);
   }
-  void draw(canvas &c) noexcept override { c.fill(c.bounds(), U'#', {}); }
-  void handle_event(event &e) noexcept override {
+  void draw(canvas &c) const noexcept override { c.fill(c.bounds(), U'#', {}); }
+  void handle_event(event &e) const noexcept override {
     if (e.kind == event_kind::mouse) {
       log_->push_back(name_ + "@" + std::to_string(e.pos.x) + "," + std::to_string(e.pos.y));
     } else {

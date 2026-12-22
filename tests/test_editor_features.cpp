@@ -28,6 +28,7 @@ std::string row(const memory_backend &m, int y) {
 }
 
 std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 } // namespace
 
@@ -65,7 +66,7 @@ TEST(EditorStorage, AGrowingEditorTakesLongText) {
   ASSERT_TRUE(ed.set_text(string_view(text.data(), text.size())));
   EXPECT_EQ(ed.line_count(), 2001U);
   ASSERT_TRUE(run_input_script(app, screen, "key ctrl+end\ntype the end"));
-  EXPECT_EQ(str(ed.text().substr(ed.text().size() - 7)), "the end");
+  EXPECT_EQ(str(ed.text()->substr(ed.text()->size() - 7)), "the end");
   const std::string too_big(70 * 1024, 'y');
   EXPECT_FALSE(ed.set_text(string_view(too_big.data(), too_big.size())));
 }

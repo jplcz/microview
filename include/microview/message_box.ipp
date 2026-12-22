@@ -10,7 +10,7 @@ namespace microview {
 
 MICROVIEW_INLINE void message_box_dialog::prepare(string_view title RELOCO_LIFETIME_CAPTURE_BY_THIS,
                                                   string_view text RELOCO_LIFETIME_CAPTURE_BY_THIS,
-                                                  message_buttons buttons, extent area) noexcept {
+                                                  message_buttons buttons, extent area) const noexcept {
   if (is_open()) {
     return;
   }
@@ -68,7 +68,7 @@ MICROVIEW_INLINE void message_box_dialog::prepare(string_view title RELOCO_LIFET
 
 MICROVIEW_INLINE void message_box_dialog::show(application &app, string_view title RELOCO_LIFETIME_CAPTURE_BY_THIS,
                                                string_view text RELOCO_LIFETIME_CAPTURE_BY_THIS,
-                                               message_buttons buttons, end_handler done) noexcept {
+                                               message_buttons buttons, end_handler done) const noexcept {
   if (is_open()) {
     if (done) {
       done(commands::cancel);

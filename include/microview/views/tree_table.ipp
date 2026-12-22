@@ -32,12 +32,12 @@ MICROVIEW_INLINE tree_table::~tree_table() {
   table_view::clear_model(); // before outline_ goes: the table stops listening to it
 }
 
-MICROVIEW_INLINE void tree_table::set_model(item_model &tree) noexcept {
+MICROVIEW_INLINE void tree_table::set_model(const item_model &tree) const noexcept {
   outline_.set_source(tree);
   table_view::set_model(outline_);
 }
 
-MICROVIEW_INLINE void tree_table::clear_model() noexcept {
+MICROVIEW_INLINE void tree_table::clear_model() const noexcept {
   table_view::clear_model();
   outline_.clear_source();
   sync_rows();
@@ -45,19 +45,19 @@ MICROVIEW_INLINE void tree_table::clear_model() noexcept {
   invalidate();
 }
 
-MICROVIEW_INLINE void tree_table::set_nodes(reloco::span<tree_node> nodes) noexcept {
-  nodes_ = nodes;
+MICROVIEW_INLINE void tree_table::set_nodes(reloco::span<tree_node> nodes) const noexcept {
+  nodes_.set(nodes);
   sync_rows();
   set_current(0, current_column());
   invalidate();
 }
 
 MICROVIEW_INLINE std::size_t tree_table::next_shown(std::size_t i) const noexcept {
-  if (nodes_[i].open || !has_children(i)) {
+  if (nodes_.get()[i].open || !has_children(i)) {
     return i + 1;
   }
   std::size_t j = i + 1;
-  while (j < nodes_.size() && nodes_[j].depth > nodes_[i].depth) {
+  while (j < nodes_.get().size() && nodes_.get()[j].depth > nodes_.get()[i].depth) {
     ++j;
   }
   return j;
@@ -65,15 +65,15 @@ MICROVIEW_INLINE std::size_t tree_table::next_shown(std::size_t i) const noexcep
 
 MICROVIEW_INLINE std::size_t tree_table::node_at(std::size_t row) const noexcept {
   std::size_t node = 0;
-  for (std::size_t r = 0; node < nodes_.size() && r < row; ++r) {
+  for (std::size_t r = 0; node < nodes_.get().size() && r < row; ++r) {
     node = next_shown(node);
   }
-  return node < nodes_.size() ? node : none;
+  return node < nodes_.get().size() ? node : none;
 }
 
 MICROVIEW_INLINE std::size_t tree_table::row_of(std::size_t node) const noexcept {
   std::size_t r = 0;
-  for (std::size_t i = 0; i < nodes_.size(); i = next_shown(i), ++r) {
+  for (std::size_t i = 0; i < nodes_.get().size(); i = next_shown(i), ++r) {
     if (i == node) {
       return r;
     }
@@ -82,31 +82,31 @@ MICROVIEW_INLINE std::size_t tree_table::row_of(std::size_t node) const noexcept
 }
 
 MICROVIEW_INLINE std::size_t tree_table::parent_of(std::size_t i) const noexcept {
-  if (i >= nodes_.size()) {
+  if (i >= nodes_.get().size()) {
     return none;
   }
   for (std::size_t j = i; j > 0; --j) {
-    if (nodes_[j - 1].depth < nodes_[i].depth) {
+    if (nodes_.get()[j - 1].depth < nodes_.get()[i].depth) {
       return j - 1;
     }
   }
   return none;
 }
 
-MICROVIEW_INLINE void tree_table::sync_rows() noexcept {
+MICROVIEW_INLINE void tree_table::sync_rows() const noexcept {
   std::size_t n = 0;
-  for (std::size_t i = 0; i < nodes_.size(); i = next_shown(i)) {
+  for (std::size_t i = 0; i < nodes_.get().size(); i = next_shown(i)) {
     ++n;
   }
   set_row_count(n);
 }
 
-MICROVIEW_INLINE void tree_table::set_open(std::size_t i, bool open) noexcept {
-  if (i >= nodes_.size() || nodes_[i].open == open) {
+MICROVIEW_INLINE void tree_table::set_open(std::size_t i, bool open) const noexcept {
+  if (i >= nodes_.get().size() || nodes_.get()[i].open == open) {
     return;
   }
   const std::size_t keep = current_node();
-  nodes_[i].open = open;
+  nodes_.get()[i].open = open;
   sync_rows();
   const std::size_t row = row_of(keep);
   set_current(row != none ? row : row_of(i), current_column());
@@ -119,7 +119,7 @@ MICROVIEW_INLINE int tree_table::row_depth(std::size_t row) const noexcept {
     return d < 255 ? d : 255;
   }
   const std::size_t n = node_at(row);
-  return n == none ? 0 : nodes_[n].depth;
+  return n == none ? 0 : nodes_.get()[n].depth;
 }
 
 MICROVIEW_INLINE bool tree_table::row_can_open(std::size_t row) const noexcept {
@@ -135,7 +135,7 @@ MICROVIEW_INLINE bool tree_table::row_is_open(std::size_t row) const noexcept {
     return outline_.is_open(row);
   }
   const std::size_t n = node_at(row);
-  return n != none && nodes_[n].open;
+  return n != none && nodes_.get()[n].open;
 }
 
 MICROVIEW_INLINE std::size_t tree_table::row_parent(std::size_t row) const noexcept {
@@ -146,7 +146,7 @@ MICROVIEW_INLINE std::size_t tree_table::row_parent(std::size_t row) const noexc
   return up == none ? none : row_of(up);
 }
 
-MICROVIEW_INLINE void tree_table::open_row(std::size_t row, bool open) noexcept {
+MICROVIEW_INLINE void tree_table::open_row(std::size_t row, bool open) const noexcept {
   if (!showing_model()) {
     set_open(node_at(row), open);
     return;
@@ -171,34 +171,35 @@ MICROVIEW_INLINE int tree_table::model_cell_indent(std::size_t row, std::size_t 
   return column == 0 ? 2 * row_depth(row) + 2 : 0; // the depth, then the marker and a space
 }
 
-MICROVIEW_INLINE void tree_table::draw_model_indent(const canvas &area, std::size_t row, std::size_t /*column*/,
-                                                    const style &st) noexcept {
+MICROVIEW_INLINE void tree_table::draw_model_indent(canvas &area, std::size_t row, std::size_t /*column*/,
+                                                    const style &st) const noexcept {
   if (row_can_open(row)) {
     (void)area.text({2 * row_depth(row), 0}, row_is_open(row) ? "▾" : "▸", st);
   }
 }
 
-MICROVIEW_INLINE void tree_table::write_cell(std::size_t row, std::size_t column, const reloco::sink &out) noexcept {
+MICROVIEW_INLINE void tree_table::write_cell(std::size_t row, std::size_t column, const reloco::sink &out) const noexcept {
+  const auto node_cell = node_cell_.borrow_mut();
   const std::size_t node = node_at(row);
   if (node == none) {
     return;
   }
   if (column == 0) {
-    for (std::uint8_t d = 0; d < nodes_[node].depth; ++d) {
+    for (std::uint8_t d = 0; d < nodes_.get()[node].depth; ++d) {
       out.write("  ");
     }
-    out.write(!has_children(node) ? "  " : (nodes_[node].open ? "▾ " : "▸ "));
-    if (!node_cell_) {
-      out.write(nodes_[node].text);
+    out.write(!has_children(node) ? "  " : (nodes_.get()[node].open ? "▾ " : "▸ "));
+    if (!(*node_cell)) {
+      out.write(nodes_.get()[node].text);
       return;
     }
   }
-  if (node_cell_) {
-    node_cell_(node, column, out);
+  if ((*node_cell)) {
+    (*node_cell)(node, column, out);
   }
 }
 
-MICROVIEW_INLINE bool tree_table::handle_tree_event(const event &e) noexcept {
+MICROVIEW_INLINE bool tree_table::handle_tree_event(const event &e) const noexcept {
   const std::size_t row = current_row();
   if (e.kind == event_kind::mouse) {
     if (e.action != mouse_action::press || e.button != mouse_button::left || e.pos.y < 1) {
@@ -244,7 +245,7 @@ MICROVIEW_INLINE bool tree_table::handle_tree_event(const event &e) noexcept {
   return false;
 }
 
-MICROVIEW_INLINE void tree_table::handle_event(event &e) noexcept {
+MICROVIEW_INLINE void tree_table::handle_event(event &e) const noexcept {
   if (handle_tree_event(e)) {
     e.clear();
     return;
@@ -252,19 +253,19 @@ MICROVIEW_INLINE void tree_table::handle_event(event &e) noexcept {
   table_view::handle_event(e);
 }
 
-MICROVIEW_INLINE void tree_table::describe(description &d) noexcept {
+MICROVIEW_INLINE void tree_table::describe(description &d) const noexcept {
   d.add("tree table");
   const std::size_t row = current_row();
   if (row >= row_count()) {
     return;
   }
-  if (const reloco::optional<item_model &> m = model(); m && showing_model()) {
+  if (const reloco::optional<const item_model &> m = model(); m && showing_model()) {
     reloco::inline_string<64> text; // longer text is cut: a description names the row, it need not spell it out
     (void)m->write_text(m->index(row, 0, {}), reloco::sink::to<&detail::tree_rows_text::append_cut>(text),
                         item_role::display); // a value it cannot write: no name
     d.add(text.view());
   } else {
-    d.add(nodes_[node_at(row)].text);
+    d.add(nodes_.get()[node_at(row)].text);
   }
   if (row_can_open(row)) {
     d.add(row_is_open(row) ? "open" : "closed");

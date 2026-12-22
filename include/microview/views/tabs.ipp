@@ -8,12 +8,12 @@
 
 namespace microview {
 
-MICROVIEW_INLINE void tab_view::add_page(tab_page &page) noexcept {
+MICROVIEW_INLINE void tab_view::add_page(const tab_page &page) const noexcept {
   page.set_bounds({0, 1, size().width, size().height - 1});
   page.set_anchors(anchor::all); // pages follow the tab view's size
   page.set_visible(pages() == 0);
   insert(page);
-  if (const reloco::optional<view &> shown = *this->page(current_page())) {
+  if (const reloco::optional<const view &> shown = *this->page(current_page())) {
     focus(*shown); // insert focused the new page, which may be hidden
   }
   invalidate();
@@ -31,22 +31,22 @@ MICROVIEW_INLINE std::size_t tab_view::current_page() const noexcept {
   return shown;
 }
 
-MICROVIEW_INLINE void tab_view::show_page(std::size_t index) noexcept {
-  const reloco::optional<view &> target = page(index);
+MICROVIEW_INLINE void tab_view::show_page(std::size_t index) const noexcept {
+  const reloco::optional<const view &> target = page(index);
   if (!target) {
     return;
   }
   const bool on_strip = on_tab_strip();
-  for_each([&target](view &v) noexcept { v.set_visible(&v == target.as_ptr()); });
+  for_each([&target](const view &v) noexcept { v.set_visible(&v == target.as_ptr()); });
   if (!on_strip) {
     focus(*target);
   }
   invalidate();
 }
 
-MICROVIEW_INLINE bool tab_view::enter_focus(bool forward) noexcept {
+MICROVIEW_INLINE bool tab_view::enter_focus(bool forward) const noexcept {
   if (!forward) {
-    if (const reloco::optional<view &> p = page(current_page()); p && p->enter_focus(false)) {
+    if (const reloco::optional<const view &> p = page(current_page()); p && p->enter_focus(false)) {
       focus(*p);
       return true;
     }
@@ -56,7 +56,7 @@ MICROVIEW_INLINE bool tab_view::enter_focus(bool forward) noexcept {
   return true;
 }
 
-MICROVIEW_INLINE bool tab_view::step_focus(bool forward) noexcept {
+MICROVIEW_INLINE bool tab_view::step_focus(bool forward) const noexcept {
   if (on_tab_strip()) {
     return forward && enter_page();
   }
@@ -71,9 +71,9 @@ MICROVIEW_INLINE bool tab_view::step_focus(bool forward) noexcept {
   return true;
 }
 
-MICROVIEW_INLINE void tab_view::describe(description &d) noexcept {
+MICROVIEW_INLINE void tab_view::describe(description &d) const noexcept {
   d.add("tab");
-  if (const reloco::optional<view &> p = page(current_page())) {
+  if (const reloco::optional<const view &> p = page(current_page())) {
     d.add(title_of(*p));
   }
   d.add_position(current_page() + 1, pages());
@@ -83,7 +83,7 @@ MICROVIEW_INLINE reloco::optional<point> tab_view::cursor() const noexcept {
   return point{x_of_tab(current_page()) - strip_offset() + 1, 0}; // the shown tab's title, while the strip is focused
 }
 
-MICROVIEW_INLINE void tab_view::handle_event(event &e) noexcept {
+MICROVIEW_INLINE void tab_view::handle_event(event &e) const noexcept {
   // Ctrl+PgUp/PgDn switch pages before the page sees them: lists and editors take PgUp/PgDn whatever the modifiers.
   const std::size_t n = pages();
   if (n > 0 && (e.is_key(key::page_down, modifiers::ctrl) || e.is_key(key::page_up, modifiers::ctrl))) {
@@ -123,20 +123,20 @@ MICROVIEW_INLINE void tab_view::handle_event(event &e) noexcept {
   (void)tab_hotkey(e); // the window skips a focused group's own hotkeys: they are asked here
 }
 
-MICROVIEW_INLINE void tab_view::handle_hotkey(event &e) noexcept {
+MICROVIEW_INLINE void tab_view::handle_hotkey(event &e) const noexcept {
   if (!tab_hotkey(e)) {
     group::handle_hotkey(e);
   }
 }
 
-MICROVIEW_INLINE void tab_view::draw_background(canvas &c) noexcept {
+MICROVIEW_INLINE void tab_view::draw_background(canvas &c) const noexcept {
   const theme &t = c.colors();
   c.fill({0, 0, size().width, 1}, U' ', t.window_body);
   const int offset = strip_offset();
   int x = -offset;
   const bool strip = on_tab_strip() && focused();
-  const canvas titles = c.sub({0, 0, size().width, 1});
-  for_each([&titles, &t, &x, strip](view &v) noexcept {
+  canvas titles = c.sub({0, 0, size().width, 1});
+  for_each([&titles, &t, &x, strip](const view &v) noexcept {
     const style &st = v.visible() ? (strip ? t.list_focused : t.tab_active) : t.tab;
     const string_view title = title_of(v);
     const int w = hotkey_text_width(title) + 2;
@@ -167,14 +167,14 @@ MICROVIEW_INLINE int tab_view::strip_offset() const noexcept {
   return end > room ? end - room : 0;
 }
 
-MICROVIEW_INLINE bool tab_view::tab_hotkey(event &e) noexcept {
+MICROVIEW_INLINE bool tab_view::tab_hotkey(event &e) const noexcept {
   if (e.kind != event_kind::key || e.code != key::character || e.mods != modifiers::alt) {
     return false;
   }
   std::size_t i = 0;
   std::size_t hit = ~std::size_t{0};
   const char32_t ch = to_lower_ascii(e.ch);
-  for_each([&i, &hit, ch](view &v) noexcept {
+  for_each([&i, &hit, ch](const view &v) noexcept {
     if (hit == ~std::size_t{0} && hotkey_of(title_of(v)) == ch) {
       hit = i;
     }
@@ -188,8 +188,8 @@ MICROVIEW_INLINE bool tab_view::tab_hotkey(event &e) noexcept {
   return true;
 }
 
-MICROVIEW_INLINE reloco::optional<view &> tab_view::page(std::size_t index) noexcept {
-  reloco::optional<view &> v = first_child();
+MICROVIEW_INLINE reloco::optional<const view &> tab_view::page(std::size_t index) const noexcept {
+  reloco::optional<const view &> v = first_child();
   for (std::size_t i = 0; v && i < index; ++i) {
     v = v->next_sibling();
   }
@@ -207,11 +207,11 @@ MICROVIEW_INLINE int tab_view::x_of_tab(std::size_t index) const noexcept {
   return x;
 }
 
-MICROVIEW_INLINE std::size_t tab_view::tab_at(int column) noexcept {
+MICROVIEW_INLINE std::size_t tab_view::tab_at(int column) const noexcept {
   std::size_t i = 0;
   std::size_t hit = ~std::size_t{0};
   int x = 0;
-  for_each([&i, &hit, &x, column](view &v) noexcept {
+  for_each([&i, &hit, &x, column](const view &v) noexcept {
     const int w = hotkey_text_width(title_of(v)) + 2;
     if (column >= x && column < x + w) {
       hit = i;

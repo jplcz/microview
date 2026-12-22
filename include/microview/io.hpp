@@ -248,7 +248,7 @@ inline result<void> application::run() noexcept {
     return started;
   }
   const result<std::size_t> ran = r.run(); // until the application quits: then nothing is armed
-  if (running_) {
+  if (running_.get()) {
     ui.stop(); // the reactor failed: give the terminal back
   }
   if (!ran) {

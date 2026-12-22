@@ -66,7 +66,7 @@ namespace detail::dashboard {
 [[nodiscard]] MICROVIEW_API char32_t vertical_eighth(std::uint64_t eighths) noexcept;
 
 /** @brief Draws a bar @p width cells wide filled to @p units eighths at (x, y). */
-MICROVIEW_API void draw_bar(const canvas &c, point at, int width, std::uint64_t units, const style &fill,
+MICROVIEW_API void draw_bar(canvas &c, point at, int width, std::uint64_t units, const style &fill,
                             const style &track) noexcept;
 
 } // namespace detail::dashboard
@@ -80,95 +80,95 @@ public:
       : view(bounds), samples_(samples) {}
 
   /** @brief Adds a sample; when the storage is full the oldest goes. */
-  void push(std::int64_t sample) noexcept;
-  void clear() noexcept {
-    count_ = 0;
-    head_ = 0;
+  void push(std::int64_t sample) const noexcept;
+  void clear() const noexcept {
+    count_.set(0);
+    head_.set(0);
     invalidate();
   }
-  [[nodiscard]] std::size_t size_used() const noexcept { return count_; }
+  [[nodiscard]] std::size_t size_used() const noexcept { return count_.get(); }
   /** @brief Sample @p i, oldest first. */
-  [[nodiscard]] std::int64_t sample(std::size_t i) const noexcept { return samples_[(head_ + i) % samples_.size()]; }
+  [[nodiscard]] std::int64_t sample(std::size_t i) const noexcept { return samples_[(head_.get() + i) % samples_.size()]; }
   /** @brief Fixes the scale; without it (and after `auto_range`) it follows the samples shown. */
-  void set_range(std::int64_t lo, std::int64_t hi) noexcept {
-    lo_ = lo;
-    hi_ = hi > lo ? hi : lo;
-    fixed_ = true;
+  void set_range(std::int64_t lo, std::int64_t hi) const noexcept {
+    lo_.set(lo);
+    hi_.set(hi > lo ? hi : lo);
+    fixed_.set(true);
     invalidate();
   }
-  void auto_range() noexcept {
-    fixed_ = false;
+  void auto_range() const noexcept {
+    fixed_.set(false);
     invalidate();
   }
   /** @brief The colour of the chart; the theme's progress colour by default. */
-  void set_color(color c) noexcept {
-    color_ = c;
+  void set_color(color c) const noexcept {
+    color_.set(c);
     invalidate();
   }
 
-  void draw(canvas &c) noexcept override;
+  void draw(canvas &c) const noexcept override;
 
 private:
   reloco::span<std::int64_t> samples_;
-  std::size_t count_{0};
-  std::size_t head_{0};
-  std::int64_t lo_{0};
-  std::int64_t hi_{0};
-  color color_{};
-  bool fixed_{false};
+  reloco::cell<std::size_t> count_{0};
+  reloco::cell<std::size_t> head_{0};
+  reloco::cell<std::int64_t> lo_{0};
+  reloco::cell<std::int64_t> hi_{0};
+  reloco::cell<color> color_{};
+  reloco::cell<bool> fixed_{false};
 };
 
 /** @brief A value against its range, coloured by thresholds. */
 class RELOCO_POINTER MICROVIEW_API gauge : public view {
 public:
   MICROVIEW_OBJECT(gauge, view);
-  void describe(description &d) noexcept override;
+  void describe(description &d) const noexcept override;
   /** @brief @p label (shown left of the bar, if not empty) must outlive the gauge. */
   explicit gauge(rect bounds, string_view label RELOCO_LIFETIMEBOUND = {}) noexcept : view(bounds), label_(label) {}
 
-  void set_range(std::int64_t minimum, std::int64_t maximum) noexcept {
-    min_ = minimum;
-    max_ = maximum > minimum ? maximum : minimum;
+  void set_range(std::int64_t minimum, std::int64_t maximum) const noexcept {
+    min_.set(minimum);
+    max_.set(maximum > minimum ? maximum : minimum);
     invalidate();
   }
-  void set_value(std::int64_t v) noexcept {
-    if (v != value_) {
-      value_ = v;
+  void set_value(std::int64_t v) const noexcept {
+    if (v != value_.get()) {
+      value_.set(v);
       invalidate();
     }
   }
-  [[nodiscard]] std::int64_t value() const noexcept { return value_; }
+  [[nodiscard]] std::int64_t value() const noexcept { return value_.get(); }
   /** @brief Values at or past @p warning take the theme's `warning` look, at or past @p critical its `error` look. */
-  void set_thresholds(std::int64_t warning, std::int64_t critical) noexcept {
-    warning_ = warning;
-    critical_ = critical;
-    thresholds_ = true;
+  void set_thresholds(std::int64_t warning, std::int64_t critical) const noexcept {
+    warning_.set(warning);
+    critical_.set(critical);
+    thresholds_.set(true);
     invalidate();
   }
   /** @brief Text shown after the value, such as "%" or " MB". */
-  void set_unit(string_view unit RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    unit_ = unit;
+  void set_unit(string_view unit RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept {
+    unit_.set(unit);
     invalidate();
   }
   /** @brief 0 normal, 1 warning, 2 critical. */
   [[nodiscard]] int level() const noexcept {
-    if (!thresholds_) {
+    if (!thresholds_.get()) {
       return 0;
     }
-    return value_ >= critical_ ? 2 : (value_ >= warning_ ? 1 : 0);
+    return value_.get() >= critical_.get() ? 2 : (value_.get() >= warning_.get() ? 1 : 0);
   }
 
-  void draw(canvas &c) noexcept override;
+  void draw(canvas &c) const noexcept override;
 
 private:
   string_view label_;
-  string_view unit_{};
-  std::int64_t min_{0};
-  std::int64_t max_{100};
-  std::int64_t value_{0};
-  std::int64_t warning_{0};
-  std::int64_t critical_{0};
-  bool thresholds_{false};
+  reloco::cell<string_view> unit_{};
+  reloco::cell<std::int64_t> min_{0};
+  reloco::cell<std::int64_t> max_{100};
+  reloco::cell<std::int64_t> value_{0};
+  reloco::cell<std::int64_t> warning_{0};
+  reloco::cell<std::int64_t> critical_{0};
+  reloco::cell<bool> thresholds_{false};
 };
 
 /** @brief One bar of a `bar_chart`. */
@@ -186,27 +186,27 @@ public:
       : view(bounds), bars_(bars) {}
 
   /** @brief Shows other bars (after a change of count; for new values, `invalidate` is enough). */
-  void set_bars(reloco::span<const bar> bars RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    bars_ = bars;
+  void set_bars(reloco::span<const bar> bars RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept {
+    bars_.set(bars);
     invalidate();
   }
   /** @brief The value a full bar stands for; 0, the default, means the largest value. */
-  void set_maximum(std::int64_t maximum) noexcept {
-    maximum_ = maximum;
+  void set_maximum(std::int64_t maximum) const noexcept {
+    maximum_.set(maximum);
     invalidate();
   }
   /** @brief Whether each value is written after its bar; on by default. */
-  void set_show_values(bool show) noexcept {
-    show_values_ = show;
+  void set_show_values(bool show) const noexcept {
+    show_values_.set(show);
     invalidate();
   }
 
-  void draw(canvas &c) noexcept override;
+  void draw(canvas &c) const noexcept override;
 
 private:
-  reloco::span<const bar> bars_;
-  std::int64_t maximum_{0};
-  bool show_values_{true};
+  reloco::cell<reloco::span<const bar>> bars_{};
+  reloco::cell<std::int64_t> maximum_{0};
+  reloco::cell<bool> show_values_{true};
 };
 
 enum class log_level : std::uint8_t { debug, info, warning, error };
@@ -224,40 +224,40 @@ public:
   }
 
   /** @brief Adds a line (a line break in it ends it there). */
-  void append(string_view line, log_level level = log_level::info) noexcept;
+  void append(string_view line, log_level level = log_level::info) const noexcept;
   /** @brief Adds a line formatted with microfmt. */
-  template <typename... Args> void appendf(log_level level, string_view fmt, const Args &...args) noexcept;
-  void clear() noexcept;
+  template <typename... Args> void appendf(log_level level, string_view fmt, const Args &...args) const noexcept;
+  void clear() const noexcept;
 
-  [[nodiscard]] std::size_t line_count() const noexcept { return lines_; }
+  [[nodiscard]] std::size_t line_count() const noexcept { return lines_.get(); }
   /** @brief Writes line @p i (0: the oldest kept) to @p out and returns its level; nothing past the end. */
   log_level write_line(std::size_t i, const reloco::sink &out) const noexcept;
   /** @brief Whether the view shows the newest lines as they come. */
-  [[nodiscard]] bool following() const noexcept { return back_ == 0; }
+  [[nodiscard]] bool following() const noexcept { return back_.get() == 0; }
   /** @brief How many lines up from the newest the view is scrolled. */
-  [[nodiscard]] std::size_t scrolled_back() const noexcept { return back_; }
-  void scroll_back(std::ptrdiff_t lines) noexcept;
+  [[nodiscard]] std::size_t scrolled_back() const noexcept { return back_.get(); }
+  void scroll_back(std::ptrdiff_t lines) const noexcept;
 
-  void draw(canvas &c) noexcept override;
-  void handle_event(event &e) noexcept override;
+  void draw(canvas &c) const noexcept override;
+  void handle_event(event &e) const noexcept override;
 
 private:
   // Records: level byte, 2-byte length, the bytes, the 2-byte length again (to walk back from the newest).
-  [[nodiscard]] char at(std::size_t i) const noexcept { return bytes_[(head_ + i) % bytes_.size()]; }
-  void set(std::size_t i, char ch) noexcept { bytes_[(head_ + i) % bytes_.size()] = ch; }
+  [[nodiscard]] char at(std::size_t i) const noexcept { return bytes_[(head_.get() + i) % bytes_.size()]; }
+  void set(std::size_t i, char ch) const noexcept { bytes_[(head_.get() + i) % bytes_.size()] = ch; }
   [[nodiscard]] std::size_t length_at(std::size_t i) const noexcept;
-  void drop_oldest() noexcept;
+  void drop_oldest() const noexcept;
   // The offset of line @p i's record from head_.
   [[nodiscard]] std::size_t record_of(std::size_t i) const noexcept;
   [[nodiscard]] std::size_t scroll_limit() const noexcept {
-    return lines_ > to_size(size().height) ? lines_ - to_size(size().height) : 0;
+    return lines_.get() > to_size(size().height) ? lines_.get() - to_size(size().height) : 0;
   }
 
   reloco::span<char> bytes_;
-  std::size_t head_{0}; // where the oldest record starts
-  std::size_t used_{0}; // bytes in records
-  std::size_t lines_{0};
-  std::size_t back_{0};
+  reloco::cell<std::size_t> head_{0}; // where the oldest record starts
+  reloco::cell<std::size_t> used_{0}; // bytes in records
+  reloco::cell<std::size_t> lines_{0};
+  reloco::cell<std::size_t> back_{0};
 };
 
 namespace detail::dashboard {
@@ -285,7 +285,7 @@ template <std::size_t N> struct bounded_text {
 
 } // namespace detail::dashboard
 
-template <typename... Args> void log_view::appendf(log_level level, string_view fmt, const Args &...args) noexcept {
+template <typename... Args> void log_view::appendf(log_level level, string_view fmt, const Args &...args) const noexcept {
   detail::dashboard::bounded_text<256> out;
   microfmt::format_to(out.as_sink(), fmt, args...);
   append(out.view(), level);

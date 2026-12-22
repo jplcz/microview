@@ -31,7 +31,7 @@ namespace microview {
 class RELOCO_POINTER MICROVIEW_API image_view : public view {
 public:
   MICROVIEW_OBJECT(image_view, view);
-  explicit image_view(rect bounds, pixmap image RELOCO_LIFETIMEBOUND = {}) noexcept : view(bounds), image_(image) {}
+  explicit image_view(rect bounds, pixmap image RELOCO_LIFETIMEBOUND = {}) noexcept : view(bounds), image_(std::in_place, image) {}
   ~image_view() override;
   image_view(const image_view &) = delete;
   image_view &operator=(const image_view &) = delete;
@@ -39,30 +39,32 @@ public:
   image_view &operator=(image_view &&) = delete;
 
   /** @brief Shows @p image (or the same pixels, changed) from now on. */
-  void set_image(pixmap image RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
-  [[nodiscard]] const pixmap &image() const noexcept RELOCO_LIFETIMEBOUND { return image_; }
+  void set_image(pixmap image RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept;
+  [[nodiscard]] reloco::cell_ref<const pixmap &> image() const noexcept RELOCO_LIFETIMEBOUND {
+    return image_.borrow().map([](const pixmap &p) noexcept -> const pixmap & { return p; });
+  }
   /** @brief Whether the picture fills the view, out of proportion (true), or keeps its proportions (false). */
-  void set_stretch(bool on) noexcept;
-  [[nodiscard]] bool stretch() const noexcept { return stretch_; }
+  void set_stretch(bool on) const noexcept;
+  [[nodiscard]] bool stretch() const noexcept { return stretch_.get(); }
   /** @brief The cells the picture covers, in the view. */
   [[nodiscard]] rect picture_area() const noexcept;
   /** @brief The output's id for the picture while it shows it with graphics; 0 while it draws half blocks. */
-  [[nodiscard]] std::uint32_t image_id() const noexcept { return id_; }
+  [[nodiscard]] std::uint32_t image_id() const noexcept { return id_.get(); }
 
-  void draw(canvas &c) noexcept override;
+  void draw(canvas &c) const noexcept override;
 
 protected:
-  void resized(extent old_size) noexcept override;
-  void leaving_host(view_host &h) noexcept override;
+  void resized(extent old_size) const noexcept override;
+  void leaving_host(view_host &h) const noexcept override;
 
 private:
-  void forget() noexcept;
-  void draw_half_blocks(const canvas &c, rect area) const noexcept;
+  void forget() const noexcept;
+  void draw_half_blocks(canvas &c, rect area) const noexcept;
 
-  pixmap image_;
-  std::uint32_t id_{0};
-  extent id_cells_{};
-  bool stretch_{false};
+  reloco::ref_cell<pixmap> image_{};
+  reloco::cell<std::uint32_t> id_{0};
+  reloco::cell<extent> id_cells_{};
+  reloco::cell<bool> stretch_{false};
 };
 
 } // namespace microview

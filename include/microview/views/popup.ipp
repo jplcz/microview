@@ -11,14 +11,14 @@ namespace microview {
 // Off the host's stack of open popups while its fields are still there (Rust's Drop): the host would keep a pointer
 // to a dead popup, and read it on the next event.
 MICROVIEW_INLINE popup::~popup() {
-  if (open_) {
+  if (open_.get()) {
     if (const reloco::optional<view_host &> h = host()) {
       h->close_popup(*this);
     }
   }
 }
 
-MICROVIEW_INLINE void popup::handle_popup_event(event &e) noexcept {
+MICROVIEW_INLINE void popup::handle_popup_event(event &e) const noexcept {
   if ((e.kind == event_kind::mouse && e.action == mouse_action::press && !rect::at({}, size()).contains(e.pos)) ||
       e.is_key(key::escape)) {
     finish(0);
@@ -28,7 +28,7 @@ MICROVIEW_INLINE void popup::handle_popup_event(event &e) noexcept {
   handle_event(e);
 }
 
-MICROVIEW_INLINE void menu_popup::handle_popup_event(event &e) noexcept {
+MICROVIEW_INLINE void menu_popup::handle_popup_event(event &e) const noexcept {
   if (e.kind == event_kind::mouse) {
     const std::size_t i = box_.item_at(e.pos);
     if (e.action == mouse_action::move || (e.action == mouse_action::press && i != menu_box::none)) {
@@ -54,7 +54,7 @@ MICROVIEW_INLINE void menu_popup::handle_popup_event(event &e) noexcept {
   e.clear();
 }
 
-MICROVIEW_INLINE void list_popup::configure(reloco::span<const string_view> items, int width, int rows) noexcept {
+MICROVIEW_INLINE void list_popup::configure(reloco::span<const string_view> items, int width, int rows) const noexcept {
   const int h = rows_for(items.size(), rows);
   const bool scrolls = items.size() > to_size(h);
   set_bounds({bounds().x, bounds().y, width, h});
@@ -65,7 +65,7 @@ MICROVIEW_INLINE void list_popup::configure(reloco::span<const string_view> item
   list_.set_current(0);
 }
 
-MICROVIEW_INLINE void list_popup::handle_popup_event(event &e) noexcept {
+MICROVIEW_INLINE void list_popup::handle_popup_event(event &e) const noexcept {
   if (e.kind == event_kind::mouse) {
     const bool inside = rect::at({}, size()).contains(e.pos);
     if (e.action == mouse_action::press && !inside) {

@@ -59,22 +59,22 @@ public:
   [[nodiscard]] std::size_t parent_row(std::size_t row) const noexcept;
 
   /** @brief Opens row @p row's node, loading its rows first if the source can (a reset). */
-  [[nodiscard]] result<void> open(std::size_t row) noexcept;
+  [[nodiscard]] result<void> open(std::size_t row) const noexcept;
 
   /** @brief Closes row @p row's node (a reset). */
-  void close(std::size_t row) noexcept;
+  void close(std::size_t row) const noexcept;
 
   /** @brief Opens row @p row's node if closed, else closes it. */
-  [[nodiscard]] result<void> toggle(std::size_t row) noexcept;
+  [[nodiscard]] result<void> toggle(std::size_t row) const noexcept;
 
   /** @brief Opens every node that has rows under it (not loading any). */
-  [[nodiscard]] result<void> open_all() noexcept;
+  [[nodiscard]] result<void> open_all() const noexcept;
 
   /** @brief Closes every node. */
-  void close_all() noexcept;
+  void close_all() const noexcept;
 
   /** @brief Whether the last rows could be made; when not, the proxy shows none. */
-  [[nodiscard]] result<void> status() const noexcept { return status_; }
+  [[nodiscard]] result<void> status() const noexcept { return status_.get(); }
 
   RELOCO_LT_RETURN(source)
   [[nodiscard]] model_index map_to_source(const model_index &proxy) const noexcept override;
@@ -85,7 +85,7 @@ public:
   [[nodiscard]] std::size_t row_count(const model_index &parent) const noexcept override;
   [[nodiscard]] std::size_t column_count(const model_index &parent) const noexcept override;
   [[nodiscard]] bool has_children(const model_index &parent) const noexcept override;
-  void rows_shown(std::size_t first, std::size_t end) noexcept override;
+  void rows_shown(std::size_t first, std::size_t end) const noexcept override;
 
 private:
   // A row: its node in the source (column 0, valid until the source changes, when the rows are made anew) and depth.
@@ -94,16 +94,16 @@ private:
     std::size_t depth = 0;
   };
 
-  void rebuild() noexcept override;
-  [[nodiscard]] result<void> build() noexcept;
+  void rebuild() const noexcept override;
+  [[nodiscard]] result<void> build() const noexcept;
   // The source node after @p node in outline order, opening a node when @p into says so; @p depth follows.
   template <typename Into>
   [[nodiscard]] model_index next_node(const item_model &source, model_index node, std::size_t &depth,
                                       Into &&into) const noexcept;
 
-  reloco::vector<shown> rows_ RELOCO_LT(source);
-  reloco::flat_set<std::uint64_t> open_;
-  result<void> status_{};
+  reloco::ref_cell<reloco::vector<shown>> rows_ RELOCO_LT(source){};
+  reloco::ref_cell<reloco::flat_set<std::uint64_t>> open_{};
+  reloco::cell<result<void>> status_{};
 };
 
 } // namespace microview

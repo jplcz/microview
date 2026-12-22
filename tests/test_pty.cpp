@@ -26,7 +26,7 @@ namespace {
 
 std::string screen_text(const terminal_view &v) {
   std::string out;
-  const terminal_screen &s = v.screen();
+  const terminal_screen &*s = v.screen();
   for (int y = 0; y < s.size().height; ++y) {
     for (int x = 0; x < s.size().width; ++x) {
       const reloco::utf8_encoded e = reloco::encode_utf8(s.at({x, y}).ch);

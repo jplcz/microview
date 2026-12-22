@@ -50,6 +50,7 @@ bool on_screen(const memory_backend &m, const std::string &part) {
 }
 
 std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 void script(application &app, memory_backend &screen, const char *text) {
   ASSERT_TRUE(run_input_script(app, screen, text));
@@ -468,7 +469,7 @@ TEST(Form, AlignsLabelsAndShowsMessagesUnderFields) {
   input_line host{{}, reloco::span<char>(host_bytes.data(), host_bytes.size())};
   input_line port{{}, reloco::span<char>(port_bytes.data(), port_bytes.size())};
   host_row.check([&host](string_view &message) noexcept {
-    message = host.text().empty() ? string_view("Needed.") : string_view{};
+    message = host.text()->empty() ? string_view("Needed.") : string_view{};
   });
   f.add(host_row, host);
   f.add(port_row, port);
@@ -495,7 +496,8 @@ TEST(Form, AlignsLabelsAndShowsMessagesUnderFields) {
 TEST(CommandPalette, EachCommandOnce) {
   command_palette p;
   ASSERT_TRUE(p.set_entries(extras.as_span(), menus.as_span()));
-  const reloco::span<const palette_entry> shown = p.shown();
+  const auto shown_ref = p.shown();
+  const reloco::span<const palette_entry> shown = *shown_ref;
   ASSERT_EQ(shown.size(), 3U); // "Reload" is "Reload again"'s command
   EXPECT_EQ(shown[0].command, extra);
   EXPECT_EQ(shown[1].title, "Reload again");

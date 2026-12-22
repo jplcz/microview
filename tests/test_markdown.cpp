@@ -169,9 +169,9 @@ TEST(Markdown, FromDocuments) {
   constexpr string_view doc_text = R"j({"type": "group", "children": [
       {"type": "markdown", "id": "help", "bounds": [0, 0, 20, 5], "text": "# Hi\n\n[x](y)", "scroll_bar": "bar"},
       {"type": "scroll_bar", "id": "bar", "bounds": [20, 0, 1, 5]}]})j";
-  const result<view &> root = views.load(doc_text, error);
+  const result<const view &> root = views.load(doc_text, error);
   ASSERT_TRUE(root);
-  const reloco::optional<markdown_view &> md = views.find<markdown_view>("help");
+  const reloco::optional<const markdown_view &> md = views.find<markdown_view>("help");
   ASSERT_TRUE(md);
   EXPECT_EQ(md->link_count(), 1);
   EXPECT_EQ(md->attached_scroll_bar().as_ptr(), views.find<scroll_bar>("bar").as_ptr());

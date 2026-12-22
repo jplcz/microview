@@ -45,9 +45,9 @@ namespace microview {
 struct binding_kind {
   reloco::type_id type{}; ///< Views that are one (`object::is_a`).
   /** @brief The view's value as JSON, made with @p alloc; an error for a view that only shows (a static text). */
-  result<reloco::json> (*read)(view &v, reloco::allocator_ref alloc) noexcept = nullptr;
+  result<reloco::json> (*read)(const view &v, reloco::allocator_ref alloc) noexcept = nullptr;
   /** @brief Shows @p value in the view; false when it does not suit the view (a number for a check box). */
-  bool (*write)(view &v, const reloco::json &value) noexcept = nullptr;
+  bool (*write)(const view &v, const reloco::json &value) noexcept = nullptr;
 };
 
 /** @brief The views microview binds: see the file comment. */
@@ -90,10 +90,10 @@ public:
   [[nodiscard]] result<void> set(string_view pointer, const reloco::json &value) noexcept;
 
   /** @brief Binds @p v to @p pointer (instead of anything else it was bound to); see the file comment. */
-  [[nodiscard]] result<void> bind(view &v RELOCO_LIFETIME_CAPTURE_BY_THIS, string_view pointer) noexcept;
+  [[nodiscard]] result<void> bind(const view &v RELOCO_LIFETIME_CAPTURE_BY_THIS, string_view pointer) noexcept;
   /** @brief Binds every view of @p set whose document gave it a `bind`. */
   [[nodiscard]] result<void> bind_all(view_set &set) noexcept;
-  void unbind(view &v) noexcept;
+  void unbind(const view &v) noexcept;
   /** @brief The pointer @p v is bound to; empty when it is not bound. */
   [[nodiscard]] string_view pointer_of(const view &v) const noexcept RELOCO_LIFETIMEBOUND;
   /** @brief How many views are bound. */
@@ -108,19 +108,19 @@ public:
   // kept, as documented; the caller keeps them alive.
   void set_kinds(reloco::span<const binding_kind> kinds RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept { kinds_ = kinds; }
 
-  void watched_value_changed(view &v) noexcept override;
-  void watched_view_leaving(view &v) noexcept override;
+  void watched_value_changed(const view &v) noexcept override;
+  void watched_view_leaving(const view &v) noexcept override;
 
 private:
   struct RELOCO_OWNER binding {
-    reloco::value_ptr<view> v{};
+    reloco::value_ptr<const view> v{};
     reloco::string pointer;
     reloco::optional<const binding_kind &> kind{};
   };
 
-  RELOCO_LT_RETURN(kinds) [[nodiscard]] reloco::optional<const binding_kind &> kind_of(view &v) const noexcept;
+  RELOCO_LT_RETURN(kinds) [[nodiscard]] reloco::optional<const binding_kind &> kind_of(const view &v) const noexcept;
   // The view @p b binds: bound views are watched, and one leaving is unbound before it goes.
-  [[nodiscard]] static view &view_of(const binding &b) noexcept {
+  [[nodiscard]] static const view &view_of(const binding &b) noexcept {
     RELOCO_UNSAFE("a bound view is watched, and watched_view_leaving unbinds it before it goes") { return *b.v; }
   }
   // Shows in @p b's view the value at its pointer, if there is one.

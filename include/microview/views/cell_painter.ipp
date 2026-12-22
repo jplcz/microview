@@ -13,7 +13,7 @@ namespace microview {
 namespace detail::painter {
 
 // Draws @p t in @p area, placed as @p align says.
-inline void aligned(const canvas &area, string_view t, text_align align, const style &st) noexcept {
+inline void aligned(canvas &area, string_view t, text_align align, const style &st) noexcept {
   const int room = area.size().width;
   const int w = text_width(t);
   int start = 0;
@@ -29,32 +29,33 @@ inline void aligned(const canvas &area, string_view t, text_align align, const s
 
 MICROVIEW_INLINE cell_painter::~cell_painter() = default;
 
-MICROVIEW_INLINE bool cell_painter::activate(item_model & /*model*/, const model_index & /*at*/) noexcept {
+MICROVIEW_INLINE bool cell_painter::activate(const item_model & /*model*/, const model_index & /*at*/) const noexcept {
   return false;
 }
 
-MICROVIEW_INLINE void paint_cell_text(const canvas &area, const painted_cell &cell, const style &st) noexcept {
+MICROVIEW_INLINE void paint_cell_text(canvas &area, const painted_cell &cell, const style &st) noexcept {
   detail::cell_text t;
   (void)cell.model.write_text(cell.at, t.as_sink(), item_role::display); // a value it cannot write: empty
   detail::painter::aligned(area, t.view(), cell.align, st);
 }
 
-MICROVIEW_INLINE void check_painter::paint(const canvas &area, const painted_cell &cell) noexcept {
-  const result<item_value> v = cell.model.data(cell.at, item_role::checked);
-  const bool on = v && v->boolean().value_or(false);
+MICROVIEW_INLINE void check_painter::paint(canvas &area, const painted_cell &cell) const noexcept {
+  const result<item_ref> v = cell.model.data(cell.at, item_role::checked);
+  const bool on = v && (*v)->boolean().value_or(false);
   (void)area.text({0, 0}, on ? "[x]" : "[ ]", cell.st);
   if (area.size().width > 4) {
-    paint_cell_text(area.sub({4, 0, area.size().width - 4, 1}), cell, cell.st);
+    canvas label = area.sub({4, 0, area.size().width - 4, 1});
+    paint_cell_text(label, cell, cell.st);
   }
 }
 
-MICROVIEW_INLINE bool check_painter::activate(item_model &model, const model_index &at) noexcept {
+MICROVIEW_INLINE bool check_painter::activate(const item_model &model, const model_index &at) const noexcept {
   return toggle_checked(model, at).has_value();
 }
 
-MICROVIEW_INLINE void progress_painter::paint(const canvas &area, const painted_cell &cell) noexcept {
-  const result<item_value> v = cell.model.data(cell.at, item_role::display);
-  const reloco::optional<std::int64_t> n = v ? v->integer() : reloco::nullopt;
+MICROVIEW_INLINE void progress_painter::paint(canvas &area, const painted_cell &cell) const noexcept {
+  const result<item_ref> v = cell.model.data(cell.at, item_role::display);
+  const reloco::optional<std::int64_t> n = v ? (*v)->integer() : reloco::nullopt;
   if (!n.has_value()) {
     paint_cell_text(area, cell, cell.st); // not a number: as text
     return;
@@ -74,8 +75,9 @@ MICROVIEW_INLINE void progress_painter::paint(const canvas &area, const painted_
   }
 }
 
-MICROVIEW_INLINE void styled_text_painter::paint(const canvas &area, const painted_cell &cell) noexcept {
-  paint_cell_text(area, cell, pick_ ? pick_(cell.model, cell.at, cell.st) : cell.st);
+MICROVIEW_INLINE void styled_text_painter::paint(canvas &area, const painted_cell &cell) const noexcept {
+  const auto pick = pick_.borrow_mut();
+  paint_cell_text(area, cell, *pick ? (*pick)(cell.model, cell.at, cell.st) : cell.st);
 }
 
 MICROVIEW_INLINE MICROVIEW_IMPL(check_painter) MICROVIEW_INLINE MICROVIEW_IMPL(progress_painter) MICROVIEW_INLINE

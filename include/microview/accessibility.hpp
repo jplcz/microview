@@ -32,7 +32,7 @@ namespace microview {
 
 /** @brief One view as `walk_accessible` hands it over. */
 struct RELOCO_POINTER accessible_node {
-  view &v;
+  const view &v;
   std::size_t depth{0};    ///< 0 for the root, 1 for its children, ...
   string_view role{};      ///< Its class, without the namespace (`role_of`).
   const description &said; ///< What it says about itself; valid during the call.
@@ -46,14 +46,14 @@ struct RELOCO_POINTER accessible_node {
  * @brief Calls @p f for @p root and every view inside it, parents before their children, bottom child first;
  * hidden views and what they hold only when @p hidden_too.
  */
-MICROVIEW_API void walk_accessible(view &root, function<void(const accessible_node &)> f,
+MICROVIEW_API void walk_accessible(const view &root, function<void(const accessible_node &)> f,
                                    bool hidden_too = false) noexcept;
 
 /**
  * @brief Writes the tree under @p root to @p out, a line per view: two spaces per level, the role, `: ` and what it
  * says (`walk_accessible`), and `, focused` for the focused view at the end of the focus chain.
  */
-MICROVIEW_API void write_accessible_tree(view &root, const reloco::sink &out, bool hidden_too = false) noexcept;
+MICROVIEW_API void write_accessible_tree(const view &root, const reloco::sink &out, bool hidden_too = false) noexcept;
 
 } // namespace microview
 

@@ -134,7 +134,7 @@ public:
   using exit_fn = function<void(int)>;
 
   /** @brief A session for @p view, which must outlive it. */
-  explicit terminal_session(terminal_view &view RELOCO_LIFETIMEBOUND,
+  explicit terminal_session(const terminal_view &view RELOCO_LIFETIMEBOUND,
                             reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : view_(view), process_(alloc), timer_(view) {
     timer_.on_expiry([this]() noexcept { (void)pump(); });
@@ -170,7 +170,7 @@ public:
   pty_process &process() && = delete;
 
 private:
-  terminal_view &view_;
+  const terminal_view &view_;
   pty_process process_;
   view_timer timer_;
   exit_fn exit_{};

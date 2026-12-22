@@ -48,31 +48,31 @@ public:
   popup(popup &&) = delete;
   popup &operator=(popup &&) = delete;
 
-  [[nodiscard]] bool done() const noexcept { return done_; }
+  [[nodiscard]] bool done() const noexcept { return done_.get(); }
   /** @brief What it finished with (0: cancelled). */
-  [[nodiscard]] command_id result() const noexcept { return result_; }
-  void finish(command_id c) noexcept {
-    result_ = c;
-    done_ = true;
+  [[nodiscard]] command_id result() const noexcept { return result_.get(); }
+  void finish(command_id c) const noexcept {
+    result_.set(c);
+    done_.set(true);
   }
   /** @brief Makes the popup ready to run again (the host calls it). */
-  void restart() noexcept {
-    done_ = false;
-    result_ = 0;
+  void restart() const noexcept {
+    done_.set(false);
+    result_.set(0);
   }
   /** @brief Whether a host shows it (between `open_popup` and its end). */
-  [[nodiscard]] bool is_open() const noexcept { return open_; }
+  [[nodiscard]] bool is_open() const noexcept { return open_.get(); }
 
   /** @brief Gets every event while the popup runs; mouse positions are in its coordinates, possibly outside it. */
-  virtual void handle_popup_event(event &e) noexcept;
+  virtual void handle_popup_event(event &e) const noexcept;
 
 private:
   friend class application; // keeps the stack of open popups in them
-  end_handler on_end_{};
+  reloco::cell<end_handler> on_end_{};
   reloco::pin_list_hook stack_hook_; // on its host's stack of open popups
-  command_id result_{0};
-  bool done_{false};
-  bool open_{false};
+  reloco::cell<command_id> result_{0};
+  reloco::cell<bool> done_{false};
+  reloco::cell<bool> open_{false};
 };
 
 /** @brief A menu that pops up where it is asked to: Up/Down, Enter or a hotkey pick an item; so does a mouse click. */
@@ -87,14 +87,14 @@ public:
   }
 
   /** @brief Shows @p items (they must outlive the popup) and takes their size. */
-  void set_items(reloco::span<const menu_item> items RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
+  void set_items(reloco::span<const menu_item> items RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept {
     const extent s = menu_box::size_for(items);
     set_bounds(rect::at(bounds().origin(), s));
     box_.set_bounds(rect::at({}, s));
     box_.set_items(items);
   }
 
-  void handle_popup_event(event &e) noexcept override;
+  void handle_popup_event(event &e) const noexcept override;
 
 private:
   [[nodiscard]] std::size_t item_with_hotkey(char32_t ch) const noexcept {
@@ -112,7 +112,7 @@ private:
     return i < items.size() ? items[i].command : 0;
   }
 
-  void pick(std::size_t i) noexcept {
+  void pick(std::size_t i) const noexcept {
     if (const command_id c = command_of(i); c != 0) {
       finish(c);
     }
@@ -126,7 +126,7 @@ private:
  * returns at once; @p done gets the command picked, or 0. False (and no call) outside an application or while that
  * menu is open already. Works under any loop.
  */
-inline bool open_popup_menu(view &from, point local, reloco::span<const menu_item> items, end_handler done) noexcept {
+inline bool open_popup_menu(const view &from, point local, reloco::span<const menu_item> items, end_handler done) noexcept {
   const reloco::optional<view_host &> h = from.host();
   return h && static_cast<bool>(h->open_menu(items, from.screen_origin() + local, std::move(done)));
 }
@@ -147,13 +147,13 @@ public:
   }
 
   /** @brief Shows @p items (they must outlive the popup), @p width wide and at most @p rows tall, from the top. */
-  void configure(reloco::span<const string_view> items RELOCO_LIFETIME_CAPTURE_BY_THIS, int width, int rows) noexcept;
+  void configure(reloco::span<const string_view> items RELOCO_LIFETIME_CAPTURE_BY_THIS, int width, int rows) const noexcept;
 
   /** @brief The current item: the one picked once the popup finished with `commands::ok`. */
   [[nodiscard]] std::size_t current() const noexcept { return list_.current(); }
-  void set_current(std::size_t i) noexcept { list_.set_current(i); }
+  void set_current(std::size_t i) const noexcept { list_.set_current(i); }
 
-  void handle_popup_event(event &e) noexcept override;
+  void handle_popup_event(event &e) const noexcept override;
 
 private:
   [[nodiscard]] static int rows_for(std::size_t count, int rows) noexcept {

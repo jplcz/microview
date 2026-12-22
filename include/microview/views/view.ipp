@@ -49,26 +49,24 @@ MICROVIEW_INLINE reloco::span<const key_binding> view_host::edit_key_bindings() 
   return default_edit_key_bindings;
 }
 
-MICROVIEW_INLINE bool view::enter_focus(bool forward) noexcept {
+MICROVIEW_INLINE bool view::enter_focus(bool forward) const noexcept {
   (void)forward;
   return true;
 }
 
-MICROVIEW_INLINE void group::insert(view &v) noexcept {
-  if (v.owner_) {
-    v.owner()->remove(v);
+MICROVIEW_INLINE void group::insert(const view &v) const noexcept {
+  if (const reloco::optional<const group &> o = v.owner()) {
+    o->remove(v);
   }
-  RELOCO_UNSAFE("a view leaves its group as it goes, and a group its children: owner_ is null or live") {
-    v.owner_ = this;
-  }
+  v.owner_.set(this); // a view leaves its group as it goes, and a group its children (owner())
   children_.push_back(v);
   v.damage_in_owner(v.footprint());
-  if (v.focusable_ && (raises_focused_ || !current())) { // a new window comes to the front; a control waits its turn
+  if (v.focusable_.get() && (raises_focused_.get() || !current())) { // a new window comes to the front; a control waits its turn
     set_current(v);
   }
 }
 
-MICROVIEW_INLINE void group::bring_to_front(view &v) noexcept {
+MICROVIEW_INLINE void group::bring_to_front(const view &v) const noexcept {
   if (v.owner_.get() != this || last_child().as_ptr() == &v) {
     return;
   }
@@ -76,25 +74,25 @@ MICROVIEW_INLINE void group::bring_to_front(view &v) noexcept {
   v.damage_in_owner(v.footprint());
 }
 
-MICROVIEW_INLINE bool group::enter_focus(bool forward) noexcept {
-  for (reloco::optional<view &> v = forward ? first_child() : last_child(); v;
+MICROVIEW_INLINE bool group::enter_focus(bool forward) const noexcept {
+  for (reloco::optional<const view &> v = forward ? first_child() : last_child(); v;
        v = forward ? v->next_sibling() : v->previous_sibling()) {
-    if (v->focusable_ && v->visible_ && v->enter_focus(forward)) {
+    if (v->focusable_.get() && v->visible_.get() && v->enter_focus(forward)) {
       focus(*v);
       return true;
     }
   }
-  return focusable_;
+  return focusable_.get();
 }
 
-MICROVIEW_INLINE bool group::step_focus(bool forward) noexcept {
-  if (current() && current()->visible_ && current()->step_focus(forward)) {
+MICROVIEW_INLINE bool group::step_focus(bool forward) const noexcept {
+  if (current() && current()->visible_.get() && current()->step_focus(forward)) {
     return true;
   }
-  reloco::optional<view &> v =
+  reloco::optional<const view &> v =
       current() ? (forward ? current()->next_sibling() : current()->previous_sibling()) : reloco::nullopt;
   for (; v; v = forward ? v->next_sibling() : v->previous_sibling()) {
-    if (v->focusable_ && v->visible_ && v->enter_focus(forward)) {
+    if (v->focusable_.get() && v->visible_.get() && v->enter_focus(forward)) {
       focus(*v);
       return true;
     }
@@ -102,36 +100,36 @@ MICROVIEW_INLINE bool group::step_focus(bool forward) noexcept {
   return false;
 }
 
-MICROVIEW_INLINE void group::focus_next(bool forward) noexcept {
-  if (raises_focused_ && !forward && current() && current().as_ptr() == last_child().as_ptr()) {
+MICROVIEW_INLINE void group::focus_next(bool forward) const noexcept {
+  if (raises_focused_.get() && !forward && current() && current().as_ptr() == last_child().as_ptr()) {
     send_to_back(*current());
-    for (reloco::optional<view &> v = last_child(); v; v = v->previous_sibling()) {
-      if (v->focusable_ && v->visible_) {
+    for (reloco::optional<const view &> v = last_child(); v; v = v->previous_sibling()) {
+      if (v->focusable_.get() && v->visible_.get()) {
         set_current(v);
         return;
       }
     }
     return;
   }
-  const reloco::optional<view &> start = current() ? current() : (forward ? last_child() : first_child());
+  const reloco::optional<const view &> start = current() ? current() : (forward ? last_child() : first_child());
   if (!start) {
     return;
   }
-  reloco::optional<view &> v = start;
+  reloco::optional<const view &> v = start;
   do {
     if (forward) {
       v = v->next_sibling() ? v->next_sibling() : first_child();
     } else {
       v = v->previous_sibling() ? v->previous_sibling() : last_child();
     }
-    if (v->focusable_ && v->visible_) {
+    if (v->focusable_.get() && v->visible_.get()) {
       focus(*v);
       return;
     }
   } while (v.as_ptr() != start.as_ptr());
 }
 
-MICROVIEW_INLINE void group::send_to_back(view &v) noexcept {
+MICROVIEW_INLINE void group::send_to_back(const view &v) const noexcept {
   if (v.owner_.get() != this || first_child().as_ptr() == &v) {
     return;
   }
@@ -139,12 +137,12 @@ MICROVIEW_INLINE void group::send_to_back(view &v) noexcept {
   v.damage_in_owner(v.footprint());
 }
 
-MICROVIEW_INLINE reloco::optional<view &> group::focused_leaf(point &origin) const noexcept {
+MICROVIEW_INLINE reloco::optional<const view &> group::focused_leaf(point &origin) const noexcept {
   origin = {};
-  reloco::optional<view &> v = current();
+  reloco::optional<const view &> v = current();
   while (v) {
-    origin = origin + v->bounds_.origin();
-    const reloco::optional<group &> g = v->as_group();
+    origin = origin + v->bounds().origin();
+    const reloco::optional<const group &> g = v->as_group();
     if (!g || !g->current()) {
       return v;
     }
@@ -153,18 +151,19 @@ MICROVIEW_INLINE reloco::optional<view &> group::focused_leaf(point &origin) con
   return v;
 }
 
-MICROVIEW_INLINE void group::draw(canvas &c) noexcept {
+MICROVIEW_INLINE void group::draw(canvas &c) const noexcept {
   const rect area = c.visible_area();
   if (area.empty()) {
     return;
   }
   draw_background(c);
-  for_each([&c, area](view &v) noexcept {
+  for_each([&c, area](const view &v) noexcept {
     if (!v.visible() || v.footprint().intersect(area).empty()) {
       return;
     }
     const rect b = v.bounds();
-    canvas child = v.theme_ ? c.sub(b).with_colors(*v.theme_) : c.sub(b);
+    const reloco::optional<const theme &> own = v.own_theme();
+    canvas child = own ? c.sub(b).with_colors(*own) : c.sub(b);
     v.draw(child);
     if (v.has_shadow()) {
       const style &st = c.colors().shadow;
@@ -174,9 +173,9 @@ MICROVIEW_INLINE void group::draw(canvas &c) noexcept {
   });
 }
 
-MICROVIEW_INLINE result<void> group::validate() noexcept {
-  for (reloco::optional<view &> v = first_child(); v; v = v->next_sibling()) {
-    if (!v->visible_) {
+MICROVIEW_INLINE result<void> group::validate() const noexcept {
+  for (reloco::optional<const view &> v = first_child(); v; v = v->next_sibling()) {
+    if (!v->visible_.get()) {
       continue;
     }
     if (const result<void> r = v->validate(); !r) {
@@ -187,7 +186,7 @@ MICROVIEW_INLINE result<void> group::validate() noexcept {
   return {};
 }
 
-MICROVIEW_INLINE void group::handle_event(event &e) noexcept {
+MICROVIEW_INLINE void group::handle_event(event &e) const noexcept {
   if (e.kind == event_kind::mouse) {
     route_mouse(e);
     return;
@@ -196,27 +195,27 @@ MICROVIEW_INLINE void group::handle_event(event &e) noexcept {
     current()->handle_event(e);
   }
   if (e.kind == event_kind::key) { // unclaimed: maybe a hotkey (a focused group already asked its children)
-    for (reloco::optional<view &> v = first_child(); v && !e.empty(); v = v->next_sibling()) {
-      if (v->visible_ && (v.as_ptr() != current().as_ptr() || !v->as_group())) {
+    for (reloco::optional<const view &> v = first_child(); v && !e.empty(); v = v->next_sibling()) {
+      if (v->visible_.get() && (v.as_ptr() != current().as_ptr() || !v->as_group())) {
         v->handle_hotkey(e);
       }
     }
   }
 }
 
-MICROVIEW_INLINE void group::handle_hotkey(event &e) noexcept {
-  for (reloco::optional<view &> v = first_child(); v && !e.empty(); v = v->next_sibling()) {
-    if (v->visible_) {
+MICROVIEW_INLINE void group::handle_hotkey(event &e) const noexcept {
+  for (reloco::optional<const view &> v = first_child(); v && !e.empty(); v = v->next_sibling()) {
+    if (v->visible_.get()) {
       v->handle_hotkey(e);
     }
   }
 }
 
-MICROVIEW_INLINE void group::resized(extent old_size) noexcept {
+MICROVIEW_INLINE void group::resized(extent old_size) const noexcept {
   const extent now = size();
   const int dx = now.width - old_size.width;
   const int dy = now.height - old_size.height;
-  for_each([dx, dy](view &v) noexcept {
+  for_each([dx, dy](const view &v) noexcept {
     const anchor a = v.anchors();
     rect b = v.bounds();
     const auto follow = [](int &pos, int &len, int delta, bool start, bool end) noexcept {
@@ -234,37 +233,37 @@ MICROVIEW_INLINE void group::resized(extent old_size) noexcept {
   });
 }
 
-MICROVIEW_INLINE void group::set_current(reloco::optional<view &> v) noexcept {
-  const reloco::optional<view &> old = current();
+MICROVIEW_INLINE void group::set_current(reloco::optional<const view &> v) const noexcept {
+  const reloco::optional<const view &> old = current();
   if (old.as_ptr() == v.as_ptr()) {
     return;
   }
   if (old) {
-    old->current_in_owner_ = false;
+    old->current_in_owner_.set(false);
     old->invalidate();
   }
   if (v) {
-    v->current_in_owner_ = true;
+    v->current_in_owner_.set(true);
     v->invalidate();
   }
 }
 
-MICROVIEW_INLINE reloco::optional<view &> view::next_sibling() const noexcept {
-  const reloco::optional<group &> o = owner();
-  return o ? o->children_.next(*this) : reloco::optional<view &>{};
+MICROVIEW_INLINE reloco::optional<const view &> view::next_sibling() const noexcept {
+  const reloco::optional<const group &> o = owner();
+  return o ? o->children_.next(*this) : reloco::optional<const view &>{};
 }
 
-MICROVIEW_INLINE reloco::optional<view &> view::previous_sibling() const noexcept {
-  const reloco::optional<group &> o = owner();
-  return o ? o->children_.prev(*this) : reloco::optional<view &>{};
+MICROVIEW_INLINE reloco::optional<const view &> view::previous_sibling() const noexcept {
+  const reloco::optional<const group &> o = owner();
+  return o ? o->children_.prev(*this) : reloco::optional<const view &>{};
 }
 
-MICROVIEW_INLINE void group::route_mouse(event &e) noexcept {
-  const reloco::optional<view &> held = mouse_target();
-  reloco::optional<view &> target = held;
+MICROVIEW_INLINE void group::route_mouse(event &e) const noexcept {
+  const reloco::optional<const view &> held = mouse_target();
+  reloco::optional<const view &> target = held;
   if (!target) {
-    for (reloco::optional<view &> v = last_child(); v; v = v->previous_sibling()) {
-      if (v->visible_ && v->bounds_.contains(e.pos)) {
+    for (reloco::optional<const view &> v = last_child(); v; v = v->previous_sibling()) {
+      if (v->visible_.get() && v->bounds().contains(e.pos)) {
         target = v;
         break;
       }
@@ -275,14 +274,14 @@ MICROVIEW_INLINE void group::route_mouse(event &e) noexcept {
   }
   if (e.action == mouse_action::press && e.button != mouse_button::wheel_up && e.button != mouse_button::wheel_down) {
     if (held) {
-      held->mouse_target_in_owner_ = false;
+      held->mouse_target_in_owner_.set(false);
     }
-    target->mouse_target_in_owner_ = true;
+    target->mouse_target_in_owner_.set(true);
     focus(*target);
   } else if (e.action == mouse_action::release) {
-    target->mouse_target_in_owner_ = false;
+    target->mouse_target_in_owner_.set(false);
   }
-  const point origin = target->bounds_.origin();
+  const point origin = target->bounds().origin();
   e.pos = e.pos - origin;
   target->handle_event(e);
   e.pos = e.pos + origin;
@@ -293,12 +292,12 @@ MICROVIEW_INLINE view::~view() {
     linked_from_.remove(*l);
     l->target_ = nullptr;
   }
-  if (owner_) {
-    owner()->remove(*this);
+  if (const reloco::optional<const group &> o = owner()) {
+    o->remove(*this);
   }
 }
 
-MICROVIEW_INLINE void view_link::set(view &v) noexcept {
+MICROVIEW_INLINE void view_link::set(const view &v) noexcept {
   v.linked_from_.push_back(*this); // off the list of the view linked before
   RELOCO_UNSAFE("~view clears the links on its list, and a link leaves it as it goes: target_ is null or live") {
     target_ = &v;
@@ -306,28 +305,30 @@ MICROVIEW_INLINE void view_link::set(view &v) noexcept {
 }
 
 MICROVIEW_INLINE std::uint32_t view::effective_help_context() const noexcept {
-  if (help_context_ != 0) {
-    return help_context_;
+  if (help_context_.get() != 0) {
+    return help_context_.get();
   }
-  for (reloco::optional<group &> g = owner(); g; g = g->owner()) {
-    if (g->help_context_ != 0) {
-      return g->help_context_;
+  for (reloco::optional<const group &> g = owner(); g; g = g->owner()) {
+    if (g->help_context_.get() != 0) {
+      return g->help_context_.get();
     }
   }
   return 0;
 }
 
 MICROVIEW_INLINE group::~group() {
-  for_each([this](view &v) noexcept { remove(v); });
+  while (const reloco::optional<const view &> v = first_child()) {
+    remove(*v);
+  }
 }
 
-MICROVIEW_INLINE void group::leaving_host(view_host &h) noexcept {
-  for_each([&h](view &v) noexcept { v.leaving_host(h); });
+MICROVIEW_INLINE void group::leaving_host(view_host &h) const noexcept {
+  children_.for_each([&h](const view &v) noexcept { v.leaving_host(h); });
 }
 
-MICROVIEW_INLINE void view::damage_in_owner(rect r) noexcept {
-  reloco::optional<view &> v = *this;
-  while (v->owner_) {
+MICROVIEW_INLINE void view::damage_in_owner(rect r) const noexcept {
+  reloco::optional<const view &> v = *this;
+  while (v->owner()) {
     const group &g = *v->owner();
     r = r.intersect(rect::at({}, g.size())).moved(g.bounds().origin());
     v = v->owner();
@@ -337,48 +338,49 @@ MICROVIEW_INLINE void view::damage_in_owner(rect r) noexcept {
   }
 }
 
-MICROVIEW_INLINE void view::value_changed() noexcept {
+MICROVIEW_INLINE void view::value_changed() const noexcept {
   if (const reloco::optional<view_host &> h = host()) {
     h->view_value_changed(*this);
   }
 }
 
 MICROVIEW_INLINE point view::screen_origin() const noexcept {
-  point at = bounds_.origin();
+  point at = bounds().origin();
   for (reloco::optional<const group &> g = owner(); g; g = g->owner()) {
-    at = at + g->bounds_.origin();
+    at = at + g->bounds().origin();
   }
   return at;
 }
 
-MICROVIEW_INLINE bool view_timer::start(int interval_ms, bool repeat) noexcept {
+MICROVIEW_INLINE bool view_timer::start(int interval_ms, bool repeat) const noexcept {
   stop();
   const reloco::optional<view_host &> h = owner_.host();
   if (!h) {
     return false;
   }
-  interval_ms_ = interval_ms > 0 ? interval_ms : 1;
-  repeat_ = repeat;
-  deadline_ms_ = h->now_ms() + reloco::checked_cast<std::uint64_t>(interval_ms_).unwrap_or(1U);
+  interval_ms_.set(interval_ms > 0 ? interval_ms : 1);
+  repeat_.set(repeat);
+  deadline_ms_.set(h->now_ms() + reloco::checked_cast<std::uint64_t>(interval_ms_.get()).unwrap_or(1U));
   return h->add_timer(*this);
 }
 
-MICROVIEW_INLINE reloco::optional<view_host &> view::host() noexcept {
-  reloco::optional<view &> v = *this;
-  while (v->owner_) {
+MICROVIEW_INLINE reloco::optional<view_host &> view::host() const noexcept {
+  reloco::optional<const view &> v = *this;
+  while (v->owner()) {
     v = v->owner();
   }
   return v->provide_host();
 }
 
 MICROVIEW_INLINE const style &view::body_style(const theme &t) const noexcept {
-  return owner_ ? owner()->body_style(t) : t.window_body;
+  const reloco::optional<const group &> o = owner();
+  return o ? o->body_style(t) : t.window_body;
 }
 
 MICROVIEW_INLINE bool view::focused() const noexcept {
   reloco::optional<const view &> v = *this;
-  while (v->owner_) {
-    if (!v->current_in_owner_) {
+  while (v->owner()) {
+    if (!v->current_in_owner_.get()) {
       return false;
     }
     v = v->owner();
@@ -386,23 +388,23 @@ MICROVIEW_INLINE bool view::focused() const noexcept {
   return true;
 }
 
-MICROVIEW_INLINE void view::take_focus() noexcept {
-  for (reloco::optional<view &> v = *this; v->owner(); v = v->owner()) {
+MICROVIEW_INLINE void view::take_focus() const noexcept {
+  for (reloco::optional<const view &> v = *this; v->owner(); v = v->owner()) {
     v->owner()->focus(*v);
   }
 }
 
-MICROVIEW_INLINE reloco::optional<view &> group::view_at(point p, point &origin) noexcept {
+MICROVIEW_INLINE reloco::optional<const view &> group::view_at(point p, point &origin) const noexcept {
   if (!rect::at({}, size()).contains(p)) {
     return reloco::nullopt;
   }
-  reloco::optional<view &> found{}; // the innermost child hit; none: this group itself
-  reloco::optional<group &> g = *this;
+  reloco::optional<const view &> found{}; // the innermost child hit; none: this group itself
+  reloco::optional<const group &> g = *this;
   origin = {};
   while (g) {
-    reloco::optional<view &> hit{};
-    for (reloco::optional<view &> v = g->last_child(); v; v = v->previous_sibling()) {
-      if (v->visible_ && v->bounds_.contains(p)) {
+    reloco::optional<const view &> hit{};
+    for (reloco::optional<const view &> v = g->last_child(); v; v = v->previous_sibling()) {
+      if (v->visible_.get() && v->bounds().contains(p)) {
         hit = v;
         break;
       }
@@ -410,8 +412,8 @@ MICROVIEW_INLINE reloco::optional<view &> group::view_at(point p, point &origin)
     if (!hit) {
       break;
     }
-    p = p - hit->bounds_.origin();
-    origin = origin + hit->bounds_.origin();
+    p = p - hit->bounds().origin();
+    origin = origin + hit->bounds().origin();
     found = hit;
     g = hit->as_group();
   }

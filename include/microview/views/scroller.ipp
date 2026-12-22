@@ -10,8 +10,8 @@ namespace microview {
 
 MICROVIEW_INLINE scroller::~scroller() { set_scroll_bars(reloco::nullopt, reloco::nullopt); }
 
-MICROVIEW_INLINE void scroller::set_content(view &child) noexcept {
-  if (const reloco::optional<view &> old = content()) {
+MICROVIEW_INLINE void scroller::set_content(const view &child) const noexcept {
+  if (const reloco::optional<const view &> old = content()) {
     remove(*old);
   }
   child.set_bounds(rect::at({}, child.size()));
@@ -21,8 +21,8 @@ MICROVIEW_INLINE void scroller::set_content(view &child) noexcept {
   scroll_to({0, 0});
 }
 
-MICROVIEW_INLINE void scroller::scroll_to(point p) noexcept {
-  const reloco::optional<view &> v = content();
+MICROVIEW_INLINE void scroller::scroll_to(point p) const noexcept {
+  const reloco::optional<const view &> v = content();
   if (!v) {
     return;
   }
@@ -31,13 +31,13 @@ MICROVIEW_INLINE void scroller::scroll_to(point p) noexcept {
   const int most_y = c.height > size().height ? c.height - size().height : 0;
   p.x = p.x < 0 ? 0 : (p.x > most_x ? most_x : p.x);
   p.y = p.y < 0 ? 0 : (p.y > most_y ? most_y : p.y);
-  offset_ = p;
+  offset_.set(p);
   v->set_bounds({-p.x, -p.y, c.width, c.height});
   sync_bars();
 }
 
-MICROVIEW_INLINE void scroller::scroll_into_view(rect r) noexcept {
-  point p = offset_;
+MICROVIEW_INLINE void scroller::scroll_into_view(rect r) const noexcept {
+  point p = offset_.get();
   if (r.right() > p.x + size().width) {
     p.x = r.right() - size().width;
   }
@@ -50,19 +50,19 @@ MICROVIEW_INLINE void scroller::scroll_into_view(rect r) noexcept {
   if (r.y < p.y) {
     p.y = r.y;
   }
-  if (p != offset_) {
+  if (p != offset_.get()) {
     scroll_to(p);
   }
 }
 
-MICROVIEW_INLINE void scroller::set_scroll_bars(reloco::optional<scroll_bar &> horizontal,
-                                                reloco::optional<scroll_bar &> vertical) noexcept {
+MICROVIEW_INLINE void scroller::set_scroll_bars(reloco::optional<const scroll_bar &> horizontal,
+                                                reloco::optional<const scroll_bar &> vertical) const noexcept {
   unlink_bar(hbar_, hbar(), horizontal.as_ptr());
   unlink_bar(vbar_, vbar(), vertical.as_ptr());
   RELOCO_UNSAFE("a bar and its client unlink each other when either is destroyed (scroll_bar_gone, ~scroller): the bar "
                 "is null or live") {
-    hbar_ = horizontal.as_ptr();
-    vbar_ = vertical.as_ptr();
+    hbar_.set(horizontal.as_ptr());
+    vbar_.set(vertical.as_ptr());
   }
   if (horizontal) {
     horizontal->set_client(*this);
@@ -73,23 +73,23 @@ MICROVIEW_INLINE void scroller::set_scroll_bars(reloco::optional<scroll_bar &> h
   sync_bars();
 }
 
-MICROVIEW_INLINE void scroller::scrolled(scroll_bar &bar) noexcept {
-  scroll_to(&bar == vbar_.get() ? point{offset_.x, bar.value()} : point{bar.value(), offset_.y});
+MICROVIEW_INLINE void scroller::scrolled(const scroll_bar &bar) const noexcept {
+  scroll_to(&bar == vbar_.get().get() ? point{offset_.get().x, bar.value()} : point{bar.value(), offset_.get().y});
 }
 
-MICROVIEW_INLINE void scroller::scroll_bar_gone(scroll_bar &bar) noexcept {
-  if (&bar == vbar_.get()) {
-    vbar_ = nullptr;
+MICROVIEW_INLINE void scroller::scroll_bar_gone(const scroll_bar &bar) const noexcept {
+  if (&bar == vbar_.get().get()) {
+    vbar_.set(nullptr);
   }
-  if (&bar == hbar_.get()) {
-    hbar_ = nullptr;
+  if (&bar == hbar_.get().get()) {
+    hbar_.set(nullptr);
   }
 }
 
-MICROVIEW_INLINE void scroller::handle_event(event &e) noexcept {
+MICROVIEW_INLINE void scroller::handle_event(event &e) const noexcept {
   if (e.kind == event_kind::mouse && (e.button == mouse_button::wheel_up || e.button == mouse_button::wheel_down)) {
     const int d = e.button == mouse_button::wheel_up ? -3 : 3;
-    scroll_to(has(e.mods, modifiers::shift) ? point{offset_.x + d, offset_.y} : point{offset_.x, offset_.y + d});
+    scroll_to(has(e.mods, modifiers::shift) ? point{offset_.get().x + d, offset_.get().y} : point{offset_.get().x, offset_.get().y + d});
     e.clear();
     return;
   }
@@ -97,11 +97,11 @@ MICROVIEW_INLINE void scroller::handle_event(event &e) noexcept {
   if (e.kind == event_kind::key) {
     const int page = size().height > 1 ? size().height - 1 : 1;
     if (e.is_key(key::up) || e.is_key(key::down)) {
-      scroll_to({offset_.x, offset_.y + (e.code == key::up ? -1 : 1)});
+      scroll_to({offset_.get().x, offset_.get().y + (e.code == key::up ? -1 : 1)});
     } else if (e.is_key(key::left) || e.is_key(key::right)) {
-      scroll_to({offset_.x + (e.code == key::left ? -1 : 1), offset_.y});
+      scroll_to({offset_.get().x + (e.code == key::left ? -1 : 1), offset_.get().y});
     } else if (e.is_key(key::page_up) || e.is_key(key::page_down)) {
-      scroll_to({offset_.x, offset_.y + (e.code == key::page_up ? -page : page)});
+      scroll_to({offset_.get().x, offset_.get().y + (e.code == key::page_up ? -page : page)});
     } else {
       follow_focus();
       return;
@@ -112,31 +112,31 @@ MICROVIEW_INLINE void scroller::handle_event(event &e) noexcept {
   }
 }
 
-MICROVIEW_INLINE void scroller::follow_focus() noexcept {
-  const reloco::optional<view &> v = content();
-  const reloco::optional<group &> g = v ? v->as_group() : reloco::nullopt;
+MICROVIEW_INLINE void scroller::follow_focus() const noexcept {
+  const reloco::optional<const view &> v = content();
+  const reloco::optional<const group &> g = v ? v->as_group() : reloco::nullopt;
   if (!g) {
     return;
   }
   point origin;
-  if (const reloco::optional<view &> leaf = g->focused_leaf(origin); leaf && leaf.as_ptr() != g.as_ptr()) {
+  if (const reloco::optional<const view &> leaf = g->focused_leaf(origin); leaf && leaf.as_ptr() != g.as_ptr()) {
     scroll_into_view(rect::at(origin, leaf->size()));
   }
 }
 
-MICROVIEW_INLINE void scroller::sync_bars() noexcept {
-  const reloco::optional<view &> v = content();
+MICROVIEW_INLINE void scroller::sync_bars() const noexcept {
+  const reloco::optional<const view &> v = content();
   if (!v) {
     return;
   }
   const extent c = v->size();
-  if (vbar_) {
+  if (vbar_.get().get()) {
     const int most = c.height > size().height ? c.height - size().height : 0;
-    vbar()->set_params(offset_.y, 0, most, size().height > 1 ? size().height - 1 : 1);
+    vbar()->set_params(offset_.get().y, 0, most, size().height > 1 ? size().height - 1 : 1);
   }
-  if (hbar_) {
+  if (hbar_.get().get()) {
     const int most = c.width > size().width ? c.width - size().width : 0;
-    hbar()->set_params(offset_.x, 0, most, size().width > 1 ? size().width - 1 : 1);
+    hbar()->set_params(offset_.get().x, 0, most, size().width > 1 ? size().width - 1 : 1);
   }
 }
 

@@ -44,8 +44,8 @@ const reloco::array<vector_column<file>, 2> file_columns{{
 }};
 
 std::string text_of(const item_model &m, const model_index &i) {
-  const result<item_value> v = m.data(i, item_role::display);
-  const reloco::optional<string_view> s = v ? v->text() : reloco::nullopt;
+  const result<item_ref> v = m.data(i, item_role::display);
+  const reloco::optional<string_view> s = v ? (*v)->text() : reloco::nullopt;
   return s ? std::string(s->data(), s->size()) : std::string("?");
 }
 
@@ -122,16 +122,16 @@ struct lazy final : item_model {
     return parent.internal_id() == 1 && loaded ? 2 : 0;
   }
   std::size_t column_count(const model_index & /*parent*/) const noexcept override { return 1; }
-  result<item_value> data(const model_index &i, item_role role) const noexcept override {
+  result<item_ref> data(const model_index &i, item_role role) const noexcept override {
     if (role != item_role::display || !i.valid()) {
-      return item_value{};
+      return lend(item_value{});
     }
-    return make_value(string_view(i.internal_id() == 1 ? "remote" : i.internal_id() == 2 ? "x" : "y"));
+    return lend(make_value(string_view(i.internal_id() == 1 ? "remote" : i.internal_id() == 2 ? "x" : "y")));
   }
   bool can_fetch_more(const model_index &parent) const noexcept override {
     return parent.valid() && parent.internal_id() == 1 && !loaded;
   }
-  result<void> fetch_more(const model_index &parent) noexcept override {
+  result<void> fetch_more(const model_index &parent) const noexcept override {
     if (!can_fetch_more(parent)) {
       return {};
     }
@@ -168,7 +168,7 @@ TEST(TreeModel, NodesLiveUnderTheirParents) {
   EXPECT_EQ(t.files.row_count(t.lib), 2U);
   EXPECT_TRUE(t.files.has_children(t.src));
   EXPECT_FALSE(t.files.has_children(t.files.index(0, 0, t.src)));
-  EXPECT_EQ(t.files.value(t.lib).name, "lib");
+  EXPECT_EQ(t.files.value(t.lib)->name, "lib");
   EXPECT_EQ(text_of(t.files, t.files.index(1, 0, t.lib)), "b.cpp");
   EXPECT_EQ(t.files.parent(t.files.index(1, 0, t.lib)), t.lib);
   EXPECT_FALSE(t.files.index(2, 0, t.lib).valid());
@@ -210,14 +210,14 @@ TEST(TreeModel, ChangesAreAnnouncedUnderTheRightParent) {
   struct log final : model_listener {
     std::string text;
     const item_model *m = nullptr;
-    void rows_inserted(const model_index &p, std::size_t first, std::size_t last) noexcept override {
+    void rows_inserted(const model_index &p, std::size_t first, std::size_t last) const noexcept override {
       text += "inserted " + (p.valid() ? text_of(*m, p) : std::string("-")) + " " + std::to_string(first) + ".." +
               std::to_string(last) + ";";
     }
-    void rows_removed(const model_index &p, std::size_t first, std::size_t /*last*/) noexcept override {
+    void rows_removed(const model_index &p, std::size_t first, std::size_t /*last*/) const noexcept override {
       text += "removed " + (p.valid() ? text_of(*m, p) : std::string("-")) + " " + std::to_string(first) + ";";
     }
-    void data_changed(const model_index &first, const model_index &last) noexcept override {
+    void data_changed(const model_index &first, const model_index &last) const noexcept override {
       text += "changed " + text_of(*m, first) + " " + std::to_string(last.column()) + ";";
     }
   } l;

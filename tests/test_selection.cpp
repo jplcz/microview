@@ -38,8 +38,8 @@ void script(application &app, memory_backend &screen, const char *lines) {
 }
 
 std::string text_of(const item_model &m, const model_index &i) {
-  const result<item_value> v = m.data(i, item_role::display);
-  const reloco::optional<string_view> s = v ? v->text() : reloco::nullopt;
+  const result<item_ref> v = m.data(i, item_role::display);
+  const reloco::optional<string_view> s = v ? (*v)->text() : reloco::nullopt;
   return s ? std::string(s->data(), s->size()) : std::string("?");
 }
 
@@ -64,7 +64,7 @@ std::string rows_of(const item_model &m) {
 
 const reloco::array<string_view, 5> fruit{{"pear", "apple", "fig", "plum", "kiwi"}};
 
-void fill_fruit(string_list_model &m) {
+void fill_fruit(const string_list_model &m) {
   for (const string_view f : fruit) {
     EXPECT_TRUE(m.append(f));
   }
@@ -88,16 +88,16 @@ struct paged final : table_model {
   }
   std::size_t rows() const noexcept override { return loaded; }
   std::size_t columns() const noexcept override { return 1; }
-  result<item_value> data(const model_index &i, item_role role) const noexcept override {
+  result<item_ref> data(const model_index &i, item_role role) const noexcept override {
     if (role != item_role::display || !i.valid() || i.row() >= loaded) {
-      return item_value{};
+      return lend(item_value{});
     }
-    return make_value(string_view(names[i.row()].data(), names[i.row()].size()));
+    return lend(make_value(string_view(names[i.row()].data(), names[i.row()].size())));
   }
   bool can_fetch_more(const model_index &parent) const noexcept override {
     return !parent.valid() && loaded < total && !asked;
   }
-  result<void> fetch_more(const model_index &parent) noexcept override {
+  result<void> fetch_more(const model_index &parent) const noexcept override {
     if (!can_fetch_more(parent)) {
       return {};
     }
@@ -145,20 +145,20 @@ struct paged_tree final : item_model {
     return parent.internal_id() == 1 ? loaded : 0;
   }
   std::size_t column_count(const model_index & /*parent*/) const noexcept override { return 1; }
-  result<item_value> data(const model_index &i, item_role role) const noexcept override {
+  result<item_ref> data(const model_index &i, item_role role) const noexcept override {
     if (role != item_role::display || !i.valid()) {
-      return item_value{};
+      return lend(item_value{});
     }
     if (i.internal_id() == 1) {
-      return make_value(string_view("log"));
+      return lend(make_value(string_view("log")));
     }
     const std::string &n = names[i.internal_id() - 2];
-    return make_value(string_view(n.data(), n.size()));
+    return lend(make_value(string_view(n.data(), n.size())));
   }
   bool can_fetch_more(const model_index &parent) const noexcept override {
     return parent.valid() && parent.internal_id() == 1 && loaded < names.size();
   }
-  result<void> fetch_more(const model_index &parent) noexcept override {
+  result<void> fetch_more(const model_index &parent) const noexcept override {
     if (!can_fetch_more(parent)) {
       return {};
     }
@@ -281,14 +281,14 @@ TEST(Concat, ShowsModelsOneAfterAnother) {
   // Edits go to the list the row comes from; the change shows at the proxy's row.
   struct log final : model_listener {
     std::string text;
-    void data_changed(const model_index &first, const model_index &last) noexcept override {
+    void data_changed(const model_index &first, const model_index &last) const noexcept override {
       text += "changed " + std::to_string(first.row()) + ".." + std::to_string(last.row()) + ";";
     }
-    void model_reset() noexcept override { text += "reset;"; }
+    void model_reset() const noexcept override { text += "reset;"; }
   } l;
   all.listen(l);
   ASSERT_TRUE(all.set_data(all.index(6, 0, {}), item_value(string_view("scissors")), item_role::edit));
-  EXPECT_EQ(b.text(1), "scissors");
+  EXPECT_EQ(*b.text(1), "scissors");
   EXPECT_EQ(l.text, "changed 6..6;");
   // Rows coming in the first list move the second's along, and its keys with them.
   ASSERT_TRUE(a.insert(0, "date"));

@@ -38,17 +38,17 @@ struct numbers final : table_model {
   bool reversed = false;
   std::size_t rows() const noexcept override { return 3; }
   std::size_t columns() const noexcept override { return 2; }
-  result<item_value> data(const model_index &i, item_role role) const noexcept override {
+  result<item_ref> data(const model_index &i, item_role role) const noexcept override {
     if (role != item_role::display) {
-      return item_value{};
+      return lend(item_value{});
     }
     const std::size_t r = reversed ? 2 - i.row() : i.row();
-    return make_value(static_cast<int>(r * 10 + i.column()));
+    return lend(make_value(static_cast<int>(r * 10 + i.column())));
   }
   item_key key(const model_index &i) const noexcept override {
     return {reversed ? 2 - i.row() : i.row()}; // the original row
   }
-  result<void> sort(std::size_t /*column*/, bool ascending) noexcept override {
+  result<void> sort(std::size_t /*column*/, bool ascending) const noexcept override {
     begin_reset();
     reversed = !ascending;
     end_reset();
@@ -175,7 +175,7 @@ TEST(ModelViews, AListShowsColumnZeroAndTypingFindsItsRows) {
   f.list.set_model(list);
   ASSERT_TRUE(f.app.start());
   EXPECT_EQ(f.list.count(), 4U);
-  EXPECT_EQ(f.list.item_text(1), "Venus");
+  EXPECT_EQ(*f.list.item_text(1), "Venus");
   EXPECT_NE(row(f.screen, 2).find("Venus"), std::string::npos);
   EXPECT_TRUE(f.list.type_ahead(U'm'));
   EXPECT_EQ(f.list.current(), 3U); // Mars, after Mercury (the current one)
@@ -191,7 +191,7 @@ TEST(ModelViews, AListWritesValuesThatAreNotText) {
   numbers n;
   f.list.set_model(n);
   ASSERT_TRUE(f.app.start());
-  EXPECT_EQ(f.list.item_text(2), "20");
+  EXPECT_EQ(*f.list.item_text(2), "20");
   EXPECT_NE(row(f.screen, 2).find("10"), std::string::npos);
   f.app.stop();
 }

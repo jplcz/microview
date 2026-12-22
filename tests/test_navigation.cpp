@@ -47,6 +47,7 @@ bool on_screen(const memory_backend &m, const std::string &part) {
 }
 
 std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 char32_t char_at(const memory_backend &m, int x, int y) { return m.frame().at({x, y}).ch; }
 
@@ -389,7 +390,8 @@ TEST(DiffView, PairsChangesSideBySide) {
   w.insert(diff);
   app.desktop().insert(w);
   ASSERT_TRUE(app.start());
-  const reloco::span<const diff_row> rows = diff.rows();
+  const auto rows_ref = diff.rows();
+  const reloco::span<const diff_row> rows = *rows_ref;
   ASSERT_EQ(rows.size(), 7U);
   EXPECT_EQ(rows[0].kind, diff_kind::same);
   EXPECT_EQ(rows[1].kind, diff_kind::changed); // two -> 2
@@ -413,14 +415,16 @@ TEST(DiffView, PairsChangesSideBySide) {
 TEST(DiffView, IdenticalAndEmptyTexts) {
   diff_view diff{{0, 0, 40, 5}};
   ASSERT_TRUE(diff.set_texts("a\nb\n", "a\nb\n"));
-  EXPECT_EQ(diff.rows().size(), 2U);
+  EXPECT_EQ(diff.rows()->size(), 2U);
   EXPECT_EQ(diff.change_count(), 0U);
   ASSERT_TRUE(diff.set_texts("", "x\n"));
-  const reloco::span<const diff_row> added = diff.rows();
+  const auto added_ref = diff.rows();
+  const reloco::span<const diff_row> added = *added_ref;
   ASSERT_EQ(added.size(), 1U);
   EXPECT_EQ(added[0].kind, diff_kind::added);
   ASSERT_TRUE(diff.set_texts("x\ny", ""));
-  const reloco::span<const diff_row> removed = diff.rows();
+  const auto removed_ref = diff.rows();
+  const reloco::span<const diff_row> removed = *removed_ref;
   ASSERT_EQ(removed.size(), 2U);
   EXPECT_EQ(removed[1].kind, diff_kind::removed);
 }

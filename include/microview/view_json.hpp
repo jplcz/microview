@@ -108,7 +108,7 @@ struct RELOCO_POINTER command_name {
 /** @brief A cell painter's name in documents (a table column's `painter`); the painter must outlive the views. */
 struct RELOCO_POINTER painter_name {
   string_view name{};
-  reloco::optional<cell_painter &> painter{};
+  reloco::optional<const cell_painter &> painter{};
 };
 
 /** @brief A theme's name in documents (a view's `theme`); the theme must outlive the views. */
@@ -123,10 +123,10 @@ struct RELOCO_POINTER theme_name {
  * `save` writes the properties back (`view_set::save`), its state as it is now included.
  */
 struct RELOCO_POINTER view_type {
-  using make_fn = result<view &> (*)(view_builder &b) noexcept;
-  using adopt_fn = result<void> (*)(view_builder &b, view &parent,
-                                    reloco::span<const reloco::optional<view &>> children) noexcept;
-  using save_fn = result<void> (*)(view_writer &w, view &v) noexcept;
+  using make_fn = result<const view &> (*)(view_builder &b) noexcept;
+  using adopt_fn = result<void> (*)(view_builder &b, const view &parent,
+                                    reloco::span<const reloco::optional<const view &>> children) noexcept;
+  using save_fn = result<void> (*)(view_writer &w, const view &v) noexcept;
   string_view name{};
   make_fn make = nullptr;
   adopt_fn adopt = nullptr; ///< None: the type takes no children.
@@ -358,8 +358,8 @@ public:
    * @brief Joins two views by id once all are made: calls @p join(from, the view the string @p key names), which
    * must be a @p T (or derive from one: `object_cast`). Nothing when @p key is absent.
    */
-  using join_fn = void (*)(view &from, view &to) noexcept;
-  template <typename T = view> [[nodiscard]] result<void> link(view &from, string_view key, join_fn join) noexcept {
+  using join_fn = void (*)(const view &from, const view &to) noexcept;
+  template <typename T = view> [[nodiscard]] result<void> link(const view &from, string_view key, join_fn join) noexcept {
     return link_to(from, key, reloco::type_id::of<T>(), std::is_same_v<T, view>, join);
   }
 
@@ -401,7 +401,7 @@ private:
                                   string_view key RELOCO_LIFETIME_CAPTURE_BY_THIS, std::size_t index,
                                   bool indexed) noexcept;
   [[nodiscard]] result<void> unread() noexcept;
-  [[nodiscard]] result<void> link_to(view &from, string_view key, reloco::type_id type RELOCO_LIFETIME_CAPTURE_BY_THIS,
+  [[nodiscard]] result<void> link_to(const view &from, string_view key, reloco::type_id type RELOCO_LIFETIME_CAPTURE_BY_THIS,
                                      bool any, join_fn join) noexcept;
   void locate(reloco::data_path &where, string_view key) const noexcept;
   void prefix(reloco::data_path &where) const noexcept;
@@ -409,9 +409,9 @@ private:
                                                           string_view message) noexcept;
   [[nodiscard]] reloco::unexpected<reloco::error> fail_with(string_view key, string_view message,
                                                             string_view detail) noexcept;
-  [[nodiscard]] result<view &> make_node(reloco::optional<const view_type &> &type) noexcept;
-  [[nodiscard]] result<void> set_common(view &v) noexcept;
-  [[nodiscard]] result<void> set_theme(view &v) noexcept;
+  [[nodiscard]] result<const view &> make_node(reloco::optional<const view_type &> &type) noexcept;
+  [[nodiscard]] result<void> set_common(const view &v) noexcept;
+  [[nodiscard]] result<void> set_theme(const view &v) noexcept;
   [[nodiscard]] result<void> merge_style(reloco::json &into, const reloco::json &style RELOCO_LIFETIME_CAPTURE_BY_THIS,
                                          string_view key RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
   // Makes the views of @p doc; the root's place in the set goes in root_. Links are left to the set (links_).
@@ -500,10 +500,10 @@ private:
   [[nodiscard]] result<void> put(string_view key, reloco::json value) noexcept;
   [[nodiscard]] result<void> push(reloco::json &object, string_view key RELOCO_LIFETIME_CAPTURE_BY_THIS,
                                   std::size_t index, bool indexed) noexcept;
-  RELOCO_LT_RETURN(options) [[nodiscard]] result<const view_type &> save_node(view &v) noexcept;
-  [[nodiscard]] result<void> save_common(view &v) noexcept;
+  RELOCO_LT_RETURN(options) [[nodiscard]] result<const view_type &> save_node(const view &v) noexcept;
+  [[nodiscard]] result<void> save_common(const view &v) noexcept;
   [[nodiscard]] result<void> save_theme(const view &v) noexcept;
-  [[nodiscard]] result<void> run(view &root, reloco::json &doc) noexcept;
+  [[nodiscard]] result<void> run(const view &root, reloco::json &doc) noexcept;
   RELOCO_LT_RETURN(set) [[nodiscard]] string_view id_of(const view &v) const noexcept;
 
   view_set &set_ RELOCO_LT(set);
@@ -529,7 +529,7 @@ public:
   view_set &operator=(view_set &&) = delete;
 
   /** @brief Makes the views @p doc describes, adding them to the set; their root, or nothing made and @p error. */
-  [[nodiscard]] result<view &> load(const reloco::json &doc, view_load_error &error,
+  [[nodiscard]] result<const view &> load(const reloco::json &doc, view_load_error &error,
                                     const view_load_options &options = {}) noexcept;
   /**
    * @brief Tells @p each mistake in @p doc, not only the first: the number of them (0: it loads). Views are made as
@@ -545,7 +545,7 @@ public:
   [[nodiscard]] result<std::size_t> check(string_view text, function<void(const view_load_error &)> each,
                                           const view_load_options &options = {}) noexcept;
   /** @brief `load` of the JSON text @p text, parsed with the set's allocator. */
-  [[nodiscard]] result<view &> load(string_view text, view_load_error &error,
+  [[nodiscard]] result<const view &> load(string_view text, view_load_error &error,
                                     const view_load_options &options = {}) noexcept;
 
   /**
@@ -554,14 +554,14 @@ public:
    * code put in are not in documents), and a type of the caller's saves what is its own through its `save`.
    */
   RELOCO_LT_RETURN(alloc)
-  [[nodiscard]] result<reloco::json> save(view &root, view_load_error &error,
+  [[nodiscard]] result<reloco::json> save(const view &root, view_load_error &error,
                                           const view_load_options &options = {}) noexcept;
 
   /** @brief The view named @p id; null when none is, or when it is not a @p T (`object_cast`: a dialog is a window). */
-  template <typename T> [[nodiscard]] reloco::optional<T &> find(string_view id) noexcept RELOCO_LIFETIMEBOUND;
+  template <typename T> [[nodiscard]] reloco::optional<const T &> find(string_view id) noexcept RELOCO_LIFETIMEBOUND;
   /** @brief The root of the last `load` that worked; none before one, or once its views are gone (`clear`). */
-  [[nodiscard]] reloco::optional<view &> root() & noexcept RELOCO_LIFETIMEBOUND;
-  reloco::optional<view &> root() && = delete;
+  [[nodiscard]] reloco::optional<const view &> root() & noexcept RELOCO_LIFETIMEBOUND;
+  reloco::optional<const view &> root() && = delete;
   /** @brief How many views the set owns. */
   [[nodiscard]] std::size_t size() const noexcept { return views_.size(); }
   /** @brief Destroys every view, then the rest. */
@@ -595,9 +595,9 @@ private:
   // Checks that each link names a view of the kind wanted: tells each that does not, as the builder tells mistakes.
   [[nodiscard]] result<void> check_links(reloco::span<const link_request> links, view_load_error &error,
                                          function<void(const view_load_error &)> &report,
-                                         std::size_t &mistakes) noexcept;
+                                         std::size_t &mistakes) const noexcept;
   // The place of the view named @p id; none when none is, or when it is not a @p type (unless @p any).
-  [[nodiscard]] reloco::optional<std::size_t> named(string_view id, reloco::type_id type, bool any) noexcept;
+  [[nodiscard]] reloco::optional<std::size_t> named(string_view id, reloco::type_id type, bool any) const noexcept;
   void truncate(std::size_t views, std::size_t kept) noexcept;
 
   reloco::allocator_ref alloc_ RELOCO_LT(alloc);
@@ -608,13 +608,13 @@ private:
   reloco::optional<std::size_t> root_{};                // the last load's root, by its place
 };
 
-template <typename T> reloco::optional<T &> view_set::find(string_view id) noexcept {
+template <typename T> reloco::optional<const T &> view_set::find(string_view id) noexcept {
   static_assert(std::is_base_of_v<view, T>, "view_set::find: T must be a view");
   const result<std::size_t &> at = ids_.try_at(id);
   if (!at) {
     return reloco::nullopt;
   }
-  view &v = views_.at(*at);
+  const view &v = views_.at(*at);
   if constexpr (std::is_same_v<T, view>) {
     return v;
   } else {

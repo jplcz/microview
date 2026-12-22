@@ -12,24 +12,24 @@ MICROVIEW_INLINE tree_view::~tree_view() {
   list_box::clear_model(); // before outline_ goes: the list stops listening to it
 }
 
-MICROVIEW_INLINE void tree_view::set_model(item_model &tree) noexcept {
+MICROVIEW_INLINE void tree_view::set_model(const item_model &tree) const noexcept {
   outline_.set_source(tree);
   forget();
   list_box::set_model(outline_);
 }
 
-MICROVIEW_INLINE void tree_view::clear_model() noexcept {
+MICROVIEW_INLINE void tree_view::clear_model() const noexcept {
   list_box::clear_model();
   outline_.clear_source();
   forget();
   items_changed();
 }
 
-MICROVIEW_INLINE void tree_view::describe(description &d) noexcept {
+MICROVIEW_INLINE void tree_view::describe(description &d) const noexcept {
   d.add("tree");
   const std::size_t row = current();
   if (row < count()) {
-    d.add(item_text(row));
+    d.add(*item_text(row));
     if (row_can_open(row)) {
       d.add(row_is_open(row) ? "open" : "closed");
     }
@@ -43,7 +43,7 @@ MICROVIEW_INLINE int tree_view::row_depth(std::size_t row) const noexcept {
     return d < 255 ? d : 255;
   }
   const std::size_t n = node_at(row);
-  return n == none ? 0 : nodes_[n].depth;
+  return n == none ? 0 : nodes_.get()[n].depth;
 }
 
 MICROVIEW_INLINE bool tree_view::row_can_open(std::size_t row) const noexcept {
@@ -59,7 +59,7 @@ MICROVIEW_INLINE bool tree_view::row_is_open(std::size_t row) const noexcept {
     return outline_.is_open(row);
   }
   const std::size_t n = node_at(row);
-  return n != none && nodes_[n].open;
+  return n != none && nodes_.get()[n].open;
 }
 
 MICROVIEW_INLINE std::size_t tree_view::row_parent(std::size_t row) const noexcept {
@@ -70,7 +70,7 @@ MICROVIEW_INLINE std::size_t tree_view::row_parent(std::size_t row) const noexce
   return up == none ? none : row_of(up);
 }
 
-MICROVIEW_INLINE void tree_view::open_row(std::size_t row, bool open) noexcept {
+MICROVIEW_INLINE void tree_view::open_row(std::size_t row, bool open) const noexcept {
   if (!showing_model()) {
     set_open(node_at(row), open);
     return;
@@ -92,12 +92,12 @@ MICROVIEW_INLINE void tree_view::open_row(std::size_t row, bool open) noexcept {
   }
 }
 
-MICROVIEW_INLINE void tree_view::set_open(std::size_t i, bool open) noexcept {
-  if (i >= nodes_.size() || !has_children(i) || nodes_[i].open == open) {
+MICROVIEW_INLINE void tree_view::set_open(std::size_t i, bool open) const noexcept {
+  if (i >= nodes_.get().size() || !has_children(i) || nodes_.get()[i].open == open) {
     return;
   }
   const std::size_t keep = current_node();
-  nodes_[i].open = open;
+  nodes_.get()[i].open = open;
   forget();
   items_changed();
   const std::size_t row = row_of(keep);
@@ -105,11 +105,11 @@ MICROVIEW_INLINE void tree_view::set_open(std::size_t i, bool open) noexcept {
 }
 
 MICROVIEW_INLINE std::size_t tree_view::parent_of(std::size_t i) const noexcept {
-  if (i >= nodes_.size()) {
+  if (i >= nodes_.get().size()) {
     return none;
   }
   for (std::size_t j = i; j-- > 0;) {
-    if (nodes_[j].depth < nodes_[i].depth) {
+    if (nodes_.get()[j].depth < nodes_.get()[i].depth) {
       return j;
     }
   }
@@ -121,26 +121,27 @@ MICROVIEW_INLINE std::size_t tree_view::count() const noexcept {
     return list_box::count();
   }
   std::size_t n = 0;
-  for (std::size_t i = 0; i < nodes_.size(); i = next_shown(i)) {
+  for (std::size_t i = 0; i < nodes_.get().size(); i = next_shown(i)) {
     ++n;
   }
   return n;
 }
 
-MICROVIEW_INLINE string_view tree_view::item_text(std::size_t index) noexcept {
+MICROVIEW_INLINE reloco::cell_ref<string_view> tree_view::item_text(std::size_t index) const noexcept {
   if (showing_model()) {
     return list_box::item_text(index);
   }
-  const bool resume = cache_row_ != none && cache_row_ <= index;
-  const std::size_t i = walk(resume ? cache_row_ : 0, resume ? cache_node_ : 0, index);
-  cache_row_ = i == none ? none : index;
-  cache_node_ = i;
-  return i == none ? string_view{} : nodes_[i].text;
+  const bool resume = cache_row_.get() != none && cache_row_.get() <= index;
+  const std::size_t i = walk(resume ? cache_row_.get() : 0, resume ? cache_node_.get() : 0, index);
+  cache_row_.set(i == none ? none : index);
+  cache_node_.set(i);
+  return reloco::cell_ref<string_view>::unborrowed(i == none ? string_view{} : nodes_.get()[i].text);
 }
 
-MICROVIEW_INLINE void tree_view::draw_item(canvas &row, std::size_t index, const style &st) noexcept {
+MICROVIEW_INLINE void tree_view::draw_item(canvas &row, std::size_t index, const style &st) const noexcept {
   // item_text carries on from the row drawn last, rather than walk the nodes from the start each time.
-  const string_view text = item_text(index);
+  const auto text_ref = item_text(index);
+  const string_view text = *text_ref;
   int depth = 0;
   bool can_open = false;
   bool open = false;
@@ -152,12 +153,12 @@ MICROVIEW_INLINE void tree_view::draw_item(canvas &row, std::size_t index, const
     can_open = outline_.can_open(index);
     open = can_open && outline_.is_open(index);
   } else {
-    if (cache_row_ != index) {
+    if (cache_row_.get() != index) {
       return; // past the last node
     }
-    depth = nodes_[cache_node_].depth;
-    can_open = has_children(cache_node_);
-    open = nodes_[cache_node_].open;
+    depth = nodes_.get()[cache_node_.get()].depth;
+    can_open = has_children(cache_node_.get());
+    open = nodes_.get()[cache_node_.get()].open;
   }
   const int x = 1 + 2 * depth;
   if (can_open) {
@@ -166,7 +167,7 @@ MICROVIEW_INLINE void tree_view::draw_item(canvas &row, std::size_t index, const
   (void)row.text({x + 2, 0}, text, st);
 }
 
-MICROVIEW_INLINE void tree_view::handle_event(event &e) noexcept {
+MICROVIEW_INLINE void tree_view::handle_event(event &e) const noexcept {
   const std::size_t row = current();
   if (e.kind == event_kind::mouse && e.button == mouse_button::left && e.action == mouse_action::press &&
       e.pos.y >= 0 && e.pos.y < size().height) {
@@ -201,11 +202,11 @@ MICROVIEW_INLINE void tree_view::handle_event(event &e) noexcept {
 }
 
 MICROVIEW_INLINE std::size_t tree_view::next_shown(std::size_t i) const noexcept {
-  if (nodes_[i].open || !has_children(i)) {
+  if (nodes_.get()[i].open || !has_children(i)) {
     return i + 1;
   }
   std::size_t j = i + 1;
-  while (j < nodes_.size() && nodes_[j].depth > nodes_[i].depth) {
+  while (j < nodes_.get().size() && nodes_.get()[j].depth > nodes_.get()[i].depth) {
     ++j;
   }
   return j;

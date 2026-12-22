@@ -30,7 +30,7 @@ inline constexpr reloco::array<char32_t, 35> focus_hint_marks = []() noexcept {
   if (!v.tooltip().empty()) {
     return v.tooltip();
   }
-  for (reloco::optional<group &> g = v.owner(); g; g = g->owner()) {
+  for (reloco::optional<const group &> g = v.owner(); g; g = g->owner()) {
     if (!g->tooltip().empty()) {
       return g->tooltip();
     }
@@ -40,10 +40,10 @@ inline constexpr reloco::array<char32_t, 35> focus_hint_marks = []() noexcept {
 } // namespace detail
 
 MICROVIEW_INLINE application::~application() {
-  while (const reloco::optional<popup &> p = popup_ref()) { // open popups and dialogs outliving it forget it
+  while (const reloco::optional<const popup &> p = popup_ref()) { // open popups and dialogs outliving it forget it
     close_popup(*p);
   }
-  while (const reloco::optional<dialog &> d = modal_ref()) {
+  while (const reloco::optional<const dialog &> d = modal_ref()) {
     close(*d);
   }
   while (const reloco::optional<frame_overlay &> o = overlays_.front()) { // overlays outliving it forget it
@@ -52,12 +52,12 @@ MICROVIEW_INLINE application::~application() {
   while (const reloco::optional<view_watcher &> w = watchers_.front()) {
     remove_watcher(*w);
   }
-  running_ = false;
+  running_.set(false);
   timers_.clear();
   backend_.close();
 }
 
-MICROVIEW_INLINE void application::open_popup(popup &p, point screen_pos, end_handler done) noexcept {
+MICROVIEW_INLINE void application::open_popup(const popup &p, point screen_pos, end_handler done) noexcept {
   const extent screen = root_.size();
   const rect fp = rect::at(screen_pos, p.size());
   const int extra_w = p.has_shadow() ? 2 : 0;
@@ -66,25 +66,25 @@ MICROVIEW_INLINE void application::open_popup(popup &p, point screen_pos, end_ha
   const int y = fp.bottom() + extra_h > screen.height ? screen.height - fp.height - extra_h : fp.y;
   p.set_bounds({x > 0 ? x : 0, y > 0 ? y : 0, fp.width, fp.height});
   p.restart();
-  p.on_end_ = std::move(done);
-  p.open_ = true;
+  p.on_end_.set(std::move(done));
+  p.open_.set(true);
   popups_.push_back(p);
   root_.insert(p);
   root_.focus(p);
 }
 
-MICROVIEW_INLINE void application::close_popup(popup &p) noexcept {
-  if (!p.open_) {
+MICROVIEW_INLINE void application::close_popup(const popup &p) noexcept {
+  if (!p.open_.get()) {
     return;
   }
-  p.on_end_ = {};
+  p.on_end_.set({});
   popups_.remove(p);
-  p.open_ = false;
+  p.open_.set(false);
   root_.remove(p);
-  root_.focus(popup_ref() ? static_cast<view &>(*popup_ref()) : static_cast<view &>(desktop_));
+  root_.focus(popup_ref() ? static_cast<const view &>(*popup_ref()) : static_cast<const view &>(desktop_));
 }
 
-MICROVIEW_INLINE bool application::add_timer(view_timer &t) noexcept {
+MICROVIEW_INLINE bool application::add_timer(const view_timer &t) noexcept {
   if (backend_.now_ms() == 0) {
     return false;
   }
@@ -98,7 +98,7 @@ MICROVIEW_INLINE int application::next_timer_ms() const noexcept {
   }
   std::uint64_t first = UINT64_MAX;
   for (reloco::optional<view_timer &> q = timers_.front(); q; q = timers_.next(*q)) {
-    first = q->deadline_ms_ < first ? q->deadline_ms_ : first;
+    first = q->deadline_ms_.get() < first ? q->deadline_ms_.get() : first;
   }
   const std::uint64_t now = backend_.now_ms();
   return reloco::checked_cast<int>(first > now ? first - now : 0U).unwrap_or(INT_MAX);
@@ -110,7 +110,7 @@ MICROVIEW_INLINE bool application::fire_timers() noexcept {
   for (;;) {
     reloco::optional<view_timer &> due{};
     for (reloco::optional<view_timer &> q = timers_.front(); q; q = timers_.next(*q)) {
-      if (q->deadline_ms_ <= now) {
+      if (q->deadline_ms_.get() <= now) {
         due = q;
         break;
       }
@@ -120,20 +120,30 @@ MICROVIEW_INLINE bool application::fire_timers() noexcept {
     }
     fired = true;
     timers_.remove(*due);
-    if (due->repeat_) {
-      const std::uint64_t every = reloco::checked_cast<std::uint64_t>(due->interval_ms_).unwrap_or(1U);
-      due->deadline_ms_ = due->deadline_ms_ + every > now ? due->deadline_ms_ + every : now + every;
+    if (due->repeat_.get()) {
+      const std::uint64_t every = reloco::checked_cast<std::uint64_t>(due->interval_ms_.get()).unwrap_or(1U);
+      const std::uint64_t at = due->deadline_ms_.get();
+      due->deadline_ms_.set(at + every > now ? at + every : now + every);
       timers_.push_front(*due); // relinked without add_timer's clock check
     }
-    if (due->handler_) {
-      due->handler_(); // may stop, restart or destroy the timer: nothing of *due afterwards
+    // The handler runs taken out of the timer: it may stop, restart or destroy the timer, or set another handler.
+    // It goes back if the timer is still there (still on firing_) and got no other.
+    view_timer::handler run = due->handler_.take();
+    firing_.push_back(*due);
+    if (run) {
+      run();
+    }
+    if (const reloco::optional<view_timer &> still = firing_.front()) {
+      firing_.remove(*still);
+      view_timer::handler set_meanwhile = still->handler_.take();
+      still->handler_.set(set_meanwhile ? std::move(set_meanwhile) : std::move(run));
     }
     close_finished();
   }
   return fired;
 }
 
-MICROVIEW_INLINE reloco::optional<popup &> application::open_menu(reloco::span<const menu_item> items, point screen_pos,
+MICROVIEW_INLINE reloco::optional<const popup &> application::open_menu(reloco::span<const menu_item> items, point screen_pos,
                                                                   end_handler done) noexcept {
   if (menu_popup_.is_open() || items.empty()) {
     return reloco::nullopt;
@@ -143,7 +153,7 @@ MICROVIEW_INLINE reloco::optional<popup &> application::open_menu(reloco::span<c
   return menu_popup_;
 }
 
-MICROVIEW_INLINE reloco::optional<popup &> application::open_list(reloco::span<const string_view> items, int width,
+MICROVIEW_INLINE reloco::optional<const popup &> application::open_list(reloco::span<const string_view> items, int width,
                                                                   int rows, std::size_t current, point screen_pos,
                                                                   pick_handler done) noexcept {
   if (list_popup_.is_open() || items.empty()) {
@@ -180,13 +190,13 @@ MICROVIEW_INLINE string_view application::clipboard() noexcept {
 }
 
 MICROVIEW_INLINE reloco::span<const key_binding> application::edit_key_bindings() const noexcept {
-  return edit_key_bindings_;
+  return edit_key_bindings_.get();
 }
 
 MICROVIEW_INLINE result<std::size_t> application::pump(std::size_t limit) noexcept {
   std::size_t handled = 0;
   event e;
-  while (handled < limit && running_) {
+  while (handled < limit && running_.get()) {
     const auto got = backend_.poll_event(e, 0);
     if (!got) {
       return reloco::unexpected(got.error());
@@ -197,15 +207,15 @@ MICROVIEW_INLINE result<std::size_t> application::pump(std::size_t limit) noexce
     dispatch(e);
     ++handled;
   }
-  const bool fired = running_ && fire_timers();
-  if (const graphics_protocol g = backend_.caps().graphics; g != graphics_) {
-    graphics_ = g; // pictures drawn with half blocks may be shown otherwise now (the terminal said, late)
+  const bool fired = running_.get() && fire_timers();
+  if (const graphics_protocol g = backend_.caps().graphics; g != graphics_.get()) {
+    graphics_.set(g); // pictures drawn with half blocks may be shown otherwise now (the terminal said, late)
     invalidate();
   }
   if (backend_.take_redraw()) {
     invalidate(); // the output's own copy of the screen is gone (an inline terminal's rows moved)
   }
-  if (handled > 0 || fired || !damage_.rects().empty() || overlay_dirty_) {
+  if (handled > 0 || fired || !damage_.rects().empty() || overlay_dirty_.get()) {
     if (const auto r = render(); !r) {
       return reloco::unexpected(r.error());
     }
@@ -214,13 +224,13 @@ MICROVIEW_INLINE result<std::size_t> application::pump(std::size_t limit) noexce
 }
 
 MICROVIEW_INLINE void application::stop() noexcept {
-  running_ = false;
-  popups_.for_each_reverse([](popup &p) noexcept {
+  running_.set(false);
+  popups_.for_each_reverse([](const popup &p) noexcept {
     if (!p.done()) {
       p.finish(0);
     }
   });
-  modals_.for_each_reverse([](dialog &d) noexcept {
+  modals_.for_each_reverse([](const dialog &d) noexcept {
     if (!d.ended()) {
       d.end(commands::cancel);
     }
@@ -231,9 +241,9 @@ MICROVIEW_INLINE void application::stop() noexcept {
 
 MICROVIEW_INLINE result<void> application::render() noexcept {
   announce();
-  if (hints_root_) {
+  if (hints_root_.get()) {
     status_.set_hint(detail::focus_hints_hint);
-  } else if (help_) {
+  } else if (help_.get()) {
     status_.set_hint(help_ref()->hint(focused_help_context()));
   } else if (status_.hint().data() == detail::focus_hints_hint.data()) {
     status_.set_hint({});
@@ -253,21 +263,21 @@ MICROVIEW_INLINE result<void> application::render() noexcept {
     areas[i] = pending[i];
   }
   damage_.clear();
-  const theme &colors = theme_ ? *theme_ref() : default_theme;
+  const theme &colors = theme_.get() ? *theme_ref() : default_theme;
   const std::uint64_t started = now_ms();
   for (std::size_t i = 0; i < count; ++i) {
     canvas screen = canvas(frame_, colors).with_links(links_).clipped(widen(areas[i]));
     root_.draw(screen);
   }
   draw_overlays(colors);
-  ++frames_;
-  overlay_dirty_ = false;
+  frames_.set(frames_.get() + 1);
+  overlay_dirty_.set(false);
   // Overlays draw into a copy, so what they cover is the views' again next frame without drawing them.
   bool overlaid = false;
   overlays_.for_each([&overlaid](frame_overlay &o) noexcept { overlaid = overlaid || o.overlay_shown(); });
   if (overlaid && overlay_frame_.assign(frame_)) {
     const std::uint64_t now = now_ms();
-    const frame_info info{reloco::span<const rect>(areas.data(), count), frames_, now - started, now};
+    const frame_info info{reloco::span<const rect>(areas.data(), count), frames_.get(), now - started, now};
     canvas screen = canvas(overlay_frame_, colors).with_links(links_);
     overlays_.for_each([&screen, &info](frame_overlay &o) noexcept {
       if (o.overlay_shown()) {
@@ -278,9 +288,9 @@ MICROVIEW_INLINE result<void> application::render() noexcept {
     overlaid = false;
   }
   point origin;
-  const reloco::optional<group &> focus_root =
-      popup_ref() ? reloco::optional<group &>(popup_ref()) : reloco::optional<group &>(desktop_);
-  const reloco::optional<view &> leaf = menu_open() ? reloco::nullopt : focus_root->focused_leaf(origin);
+  const reloco::optional<const group &> focus_root =
+      popup_ref() ? reloco::optional<const group &>(popup_ref()) : reloco::optional<const group &>(desktop_);
+  const reloco::optional<const view &> leaf = menu_open() ? reloco::nullopt : focus_root->focused_leaf(origin);
   const reloco::optional<point> at = leaf ? leaf->cursor() : reloco::optional<point>();
   if (at.has_value()) {
     backend_.show_cursor(focus_root->bounds().origin() + origin + *at);
@@ -325,7 +335,7 @@ MICROVIEW_INLINE void application::remove_watcher(view_watcher &w) noexcept {
   w.app_ = nullptr;
 }
 
-MICROVIEW_INLINE void application::view_value_changed(view &v) noexcept {
+MICROVIEW_INLINE void application::view_value_changed(const view &v) noexcept {
   watchers_.for_each([&v](view_watcher &w) noexcept { w.watched_value_changed(v); }); // one may leave as it hears
 }
 
@@ -340,7 +350,7 @@ MICROVIEW_INLINE void application::add_overlay(frame_overlay &o) noexcept {
     o.overlay_host()->remove_overlay(o);
   }
   // Drawn in order: the one added last goes last, on top; events go the same way, so it sees them after.
-  overlay_dirty_ = true;
+  overlay_dirty_.set(true);
   RELOCO_UNSAFE(
       "~application takes every overlay off, clearing app_, and an overlay leaves as it goes: app_ is null or live") {
     o.app_ = this;
@@ -354,19 +364,19 @@ MICROVIEW_INLINE void application::remove_overlay(frame_overlay &o) noexcept {
   }
   overlays_.remove(o);
   o.app_ = nullptr;
-  overlay_dirty_ = true;
+  overlay_dirty_.set(true);
 }
 
-MICROVIEW_INLINE void application::close(dialog &d) noexcept {
-  if (!d.open_) {
+MICROVIEW_INLINE void application::close(const dialog &d) noexcept {
+  if (!d.open_.get()) {
     return;
   }
-  d.on_end_ = {};
+  d.on_end_.set({});
   if (!d.ended()) {
     d.end(commands::cancel);
   }
   modals_.remove(d);
-  d.open_ = false;
+  d.open_.set(false);
   desktop_.remove(d);
 }
 
@@ -382,7 +392,7 @@ MICROVIEW_INLINE void application::handle_unhandled(event &e) noexcept {
     desktop_.focus_next(false);
   } else if (e.is_command(commands::help)) {
     e.clear();
-    if (help_) {
+    if (help_.get()) {
       help_ref()->show_help(focused_help_context());
     }
   } else if (!modal_ref() && e.is_command(commands::window_list)) {
@@ -404,9 +414,9 @@ MICROVIEW_INLINE void application::show_palette() noexcept {
   if (palette_.is_open()) {
     return;
   }
-  const reloco::span<const menu_item> menus = menu_ ? menu_ref()->menus() : reloco::span<const menu_item>{};
-  (void)palette_.set_entries(palette_entries_, menus);
-  if (palette_.shown().empty()) {
+  const reloco::span<const menu_item> menus = menu_.get() ? menu_ref()->menus() : reloco::span<const menu_item>{};
+  (void)palette_.set_entries(palette_entries_.get(), menus);
+  if (palette_.shown()->empty()) {
     return;
   }
   const extent area = desktop_.size();
@@ -427,10 +437,10 @@ MICROVIEW_INLINE void application::show_window_list() noexcept {
     return;
   }
   reloco::vector<string_view> titles(clipboard_.get_allocator());
-  reloco::vector<reloco::value_ptr<window>> windows(clipboard_.get_allocator());
+  reloco::vector<reloco::value_ptr<const window>> windows(clipboard_.get_allocator());
   bool ok = true;
-  desktop_.for_each([&titles, &windows, &ok](view &v) noexcept {
-    if (const reloco::optional<window &> w = v.as_window(); w && v.visible()) {
+  desktop_.for_each([&titles, &windows, &ok](const view &v) noexcept {
+    if (const reloco::optional<const window &> w = v.as_window(); w && v.visible()) {
       ok = ok && titles.try_push_back(w->title()).has_value() && windows.try_push_back(w.as_ptr()).has_value();
     }
   });
@@ -443,8 +453,8 @@ MICROVIEW_INLINE void application::show_window_list() noexcept {
     const string_view tj = titles[j];
     titles[i] = tj;
     titles[j] = ti;
-    const reloco::value_ptr<window> wi = windows[i];
-    const reloco::value_ptr<window> wj = windows[j];
+    const reloco::value_ptr<const window> wi = windows[i];
+    const reloco::value_ptr<const window> wj = windows[j];
     windows[i] = wj;
     windows[j] = wi;
   }
@@ -481,19 +491,19 @@ MICROVIEW_INLINE void application::announce() noexcept {
     return;
   }
   point origin;
-  const reloco::optional<view &> top = popup_ref() ? reloco::optional<view &>(popup_ref()) : desktop_.current();
-  reloco::optional<view &> leaf{};
+  const reloco::optional<const view &> top = popup_ref() ? reloco::optional<const view &>(popup_ref()) : desktop_.current();
+  reloco::optional<const view &> leaf{};
   description now;
   if (menu_open()) {
     leaf = menu_ref();
     menu_ref()->describe(now);
   } else {
-    const reloco::optional<group &> root =
-        popup_ref() ? reloco::optional<group &>(popup_ref()) : reloco::optional<group &>(desktop_);
+    const reloco::optional<const group &> root =
+        popup_ref() ? reloco::optional<const group &>(popup_ref()) : reloco::optional<const group &>(desktop_);
     leaf = root->focused_leaf(origin);
     if (leaf && leaf.as_ptr() != top.as_ptr()) {
-      if (const reloco::optional<group &> o = leaf->owner()) {
-        o->for_each([&now, &leaf](view &v) noexcept {
+      if (const reloco::optional<const group &> o = leaf->owner()) {
+        o->for_each([&now, &leaf](const view &v) noexcept {
           if (v.names().as_ptr() == leaf.as_ptr()) {
             v.describe(now);
           }
@@ -502,19 +512,19 @@ MICROVIEW_INLINE void application::announce() noexcept {
       leaf->describe(now);
     }
   }
-  const bool new_top = top.as_ptr() != announced_top_.get();
-  if (!new_top && leaf.as_ptr() == announced_leaf_.get() && now.text() == announced_.text()) {
+  const bool new_top = top.as_ptr() != announced_top_.get().get();
+  if (!new_top && leaf.as_ptr() == announced_leaf_.get().get() && now.text() == announced_.text()) {
     return;
   }
-  announced_top_ = top.as_ptr();
-  announced_leaf_ = leaf.as_ptr();
+  announced_top_.set(top.as_ptr());
+  announced_leaf_.set(leaf.as_ptr());
   announced_ = now;
   description line;
   if (new_top && top) {
     top->describe(line);
     if (top.as_ptr() == modal_ref().as_ptr()) {
-      if (const reloco::optional<group &> g = top->as_group()) {
-        g->for_each([&line](view &v) noexcept {
+      if (const reloco::optional<const group &> g = top->as_group()) {
+        g->for_each([&line](const view &v) noexcept {
           if (!v.focusable() && !v.names()) {
             v.describe(line); // the dialog's texts: a message box's message
           }
@@ -531,8 +541,8 @@ MICROVIEW_INLINE void application::announce() noexcept {
 MICROVIEW_INLINE void application::pick_window(std::size_t i) noexcept {
   // The list was made when it opened: its windows are found again on the desktop, not followed (one may be gone).
   const view *wanted = i < window_list_.size() ? window_list_[i].get() : nullptr;
-  reloco::optional<view &> w{};
-  desktop_.for_each([&w, wanted](view &v) noexcept {
+  reloco::optional<const view &> w{};
+  desktop_.for_each([&w, wanted](const view &v) noexcept {
     if (&v == wanted) {
       w = v;
     }
@@ -547,24 +557,22 @@ MICROVIEW_INLINE void application::pick_window(std::size_t i) noexcept {
 
 MICROVIEW_INLINE void application::close_finished() noexcept {
   while (popup_ref() && popup_ref()->done()) {
-    const reloco::optional<popup &> p = popup_ref();
+    const reloco::optional<const popup &> p = popup_ref();
     popups_.remove(*p);
-    p->open_ = false;
+    p->open_.set(false);
     root_.remove(*p);
-    root_.focus(popup_ref() ? static_cast<view &>(*popup_ref()) : static_cast<view &>(desktop_));
-    end_handler handler = std::move(p->on_end_);
-    p->on_end_ = {};
+    root_.focus(popup_ref() ? static_cast<const view &>(*popup_ref()) : static_cast<const view &>(desktop_));
+    end_handler handler = p->on_end_.take(); // Rust's Cell::take
     if (handler) {
       handler(p->result());
     }
   }
   while (modal_ref() && modal_ref()->ended()) {
-    const reloco::optional<dialog &> d = modal_ref();
+    const reloco::optional<const dialog &> d = modal_ref();
     modals_.remove(*d);
-    d->open_ = false;
+    d->open_.set(false);
     desktop_.remove(*d);
-    end_handler handler = std::move(d->on_end_);
-    d->on_end_ = {};
+    end_handler handler = d->on_end_.take(); // Rust's Cell::take
     if (handler) {
       handler(d->result());
     }
@@ -574,8 +582,8 @@ MICROVIEW_INLINE void application::close_finished() noexcept {
 MICROVIEW_INLINE void application::layout(extent s) noexcept {
   root_.set_bounds({0, 0, s.width, s.height});
   const int status_h = s.height > 1 ? 1 : 0;
-  const int menu_h = menu_ && s.height > 2 ? 1 : 0;
-  if (menu_) {
+  const int menu_h = menu_.get() && s.height > 2 ? 1 : 0;
+  if (menu_.get()) {
     menu_ref()->set_bounds({0, 0, s.width, menu_h});
   }
   desktop_.set_bounds({0, menu_h, s.width, s.height - menu_h - status_h});
@@ -589,12 +597,12 @@ MICROVIEW_INLINE void application::count_clicks(event &e) noexcept {
   }
   const std::uint64_t now = backend_.now_ms();
   const bool again =
-      now != 0 && e.button == last_button_ && e.pos == last_press_ && now - last_press_ms_ <= double_click_ms_;
-  clicks_ = !again ? std::uint8_t{1} : (clicks_ >= 2 ? std::uint8_t{3} : std::uint8_t{2});
-  last_button_ = e.button;
-  last_press_ = e.pos;
-  last_press_ms_ = now;
-  e.clicks = clicks_;
+      now != 0 && e.button == last_button_.get() && e.pos == last_press_.get() && now - last_press_ms_.get() <= double_click_ms_.get();
+  clicks_.set(!again ? std::uint8_t{1} : (clicks_.get() >= 2 ? std::uint8_t{3} : std::uint8_t{2}));
+  last_button_.set(e.button);
+  last_press_.set(e.pos);
+  last_press_ms_.set(now);
+  e.clicks = clicks_.get();
 }
 
 MICROVIEW_INLINE void application::route(event &e) noexcept {
@@ -611,7 +619,7 @@ MICROVIEW_INLINE void application::route(event &e) noexcept {
   }
   if (e.kind == event_kind::key) {
     hide_tooltip();
-    if (hints_root_) {
+    if (hints_root_.get()) {
       pick_focus_hint(e);
       return;
     }
@@ -639,7 +647,7 @@ MICROVIEW_INLINE void application::route(event &e) noexcept {
     finish(e);
     return;
   }
-  if (menu_ && !modal_ref() && e.kind == event_kind::mouse && menu_ref()->bounds().contains(e.pos)) {
+  if (menu_.get() && !modal_ref() && e.kind == event_kind::mouse && menu_ref()->bounds().contains(e.pos)) {
     e.pos = e.pos - menu_ref()->bounds().origin();
     menu_ref()->handle_event(e);
     finish(e);
@@ -649,7 +657,7 @@ MICROVIEW_INLINE void application::route(event &e) noexcept {
       !modal_ref()->bounds().moved(desktop_.bounds().origin()).contains(e.pos) && e.action == mouse_action::press) {
     return; // a modal dialog takes all input
   }
-  if (const command_id global = bound_command(key_bindings_, e, binding_scope::global); global != 0) {
+  if (const command_id global = bound_command(key_bindings_.get(), e, binding_scope::global); global != 0) {
     e = event::make_command(global); // before any view sees the key
   }
   if (e.kind == event_kind::mouse && !desktop_.bounds().contains(e.pos)) {
@@ -665,14 +673,14 @@ MICROVIEW_INLINE void application::route(event &e) noexcept {
     }
     desktop_.handle_event(e);
   }
-  if (menu_ && !modal_ref() && e.kind == event_kind::key) {
+  if (menu_.get() && !modal_ref() && e.kind == event_kind::key) {
     menu_ref()->handle_hotkey(e); // F10, Alt+F: may open a menu or send a command
     if (e.kind == event_kind::command) {
       finish(e);
       return;
     }
   }
-  if (const command_id bound = bound_command(key_bindings_, e, binding_scope::unhandled); bound != 0) {
+  if (const command_id bound = bound_command(key_bindings_.get(), e, binding_scope::unhandled); bound != 0) {
     e = event::make_command(bound); // a key no view took: its command goes the way a button's does
     finish(e);
     return;
@@ -690,36 +698,36 @@ MICROVIEW_INLINE void application::show_focus_hints() noexcept {
   if (popup_ref() || menu_open()) {
     return;
   }
-  const reloco::optional<view &> top = modal_ref() ? reloco::optional<view &>(modal_ref()) : desktop_.current();
-  const reloco::optional<group &> root = top ? top->as_group() : reloco::nullopt;
+  const reloco::optional<const view &> top = modal_ref() ? reloco::optional<const view &>(modal_ref()) : desktop_.current();
+  const reloco::optional<const group &> root = top ? top->as_group() : reloco::nullopt;
   if (!root) {
     return;
   }
   std::size_t stops = 0;
-  root->for_each_focus_stop([&stops](view &) noexcept { ++stops; });
+  root->for_each_focus_stop([&stops](const view &) noexcept { ++stops; });
   if (stops == 0) {
     return;
   }
   hide_tooltip();
-  hints_root_ = root.as_ptr();
+  hints_root_.set(root.as_ptr());
   damage_.add(frame_.bounds());
 }
 
 MICROVIEW_INLINE void application::end_focus_hints() noexcept {
-  if (hints_root_) {
-    hints_root_ = nullptr;
+  if (hints_root_.get()) {
+    hints_root_.set(nullptr);
     damage_.add(frame_.bounds());
   }
 }
 
 MICROVIEW_INLINE void application::pick_focus_hint(event &e) noexcept {
-  const reloco::optional<group &> root = hints_ref();
+  const reloco::optional<const group &> root = hints_ref();
   end_focus_hints();
   if (e.code == key::character && e.mods == modifiers::none) {
     const char32_t ch = e.ch >= U'A' && e.ch <= U'Z' ? e.ch - U'A' + U'a' : e.ch;
     std::size_t i = 0;
-    reloco::optional<view &> picked{};
-    root->for_each_focus_stop([&i, &picked, ch](view &v) noexcept {
+    reloco::optional<const view &> picked{};
+    root->for_each_focus_stop([&i, &picked, ch](const view &v) noexcept {
       if (detail::focus_hint_mark(i++) == ch) {
         picked = v;
       }
@@ -736,8 +744,8 @@ MICROVIEW_INLINE bool application::open_context_menu() noexcept {
     return false;
   }
   point origin;
-  const reloco::optional<view &> leaf = desktop_.focused_leaf(origin);
-  for (reloco::optional<view &> v = leaf; v && v.as_ptr() != &desktop_; v = v->owner()) {
+  const reloco::optional<const view &> leaf = desktop_.focused_leaf(origin);
+  for (reloco::optional<const view &> v = leaf; v && v.as_ptr() != &desktop_; v = v->owner()) {
     const reloco::optional<point> at = v.as_ptr() == leaf.as_ptr() ? v->cursor() : reloco::optional<point>();
     if (v->open_context_menu(at.value_or(point{0, 0}))) {
       return true;
@@ -747,68 +755,68 @@ MICROVIEW_INLINE bool application::open_context_menu() noexcept {
 }
 
 MICROVIEW_INLINE void application::track_pointer(point p) noexcept {
-  pointer_ = p;
+  pointer_.set(p);
   const rect status = status_.bounds();
   status_.set_pointer(status.contains(p) ? p.x - status.x : -1);
-  reloco::optional<view &> target{};
+  reloco::optional<const view &> target{};
   if (desktop_.bounds().contains(p)) {
     point origin;
     target = desktop_.view_at(p - desktop_.bounds().origin(), origin);
   } else if (status.contains(p)) {
     target = status_;
   }
-  if (target.as_ptr() == hover_.get()) {
+  if (target.as_ptr() == hover_.get().get()) {
     return;
   }
   hide_tooltip();
-  if (const reloco::optional<view &> old = hovered_view()) {
-    hover_ = nullptr;
-    old->hovered_ = false;
+  if (const reloco::optional<const view &> old = hovered_view()) {
+    hover_.set(nullptr);
+    old->hovered_.set(false);
     old->hover_changed();
   }
-  hover_ = target.as_ptr();
+  hover_.set(target.as_ptr());
   if (target) {
-    target->hovered_ = true;
+    target->hovered_.set(true);
     target->hover_changed();
     if (!detail::tooltip_of(*target).empty()) {
       tooltip_timer_.on_expiry([this]() noexcept { show_tooltip(); });
-      (void)tooltip_timer_.start(tooltip_delay_ms_);
+      (void)tooltip_timer_.start(tooltip_delay_ms_.get());
     }
   }
 }
 
 MICROVIEW_INLINE void application::show_tooltip() noexcept {
-  if (!hover_ || popup_ref() || menu_open()) {
+  if (!hover_.get() || popup_ref() || menu_open()) {
     return;
   }
   const string_view text = detail::tooltip_of(*hovered_view());
   const extent screen = frame_.size();
   const int width = text_width(text) + 2 < screen.width ? text_width(text) + 2 : screen.width;
-  int x = pointer_.x + 1;
-  int y = pointer_.y + 1;
+  int x = pointer_.get().x + 1;
+  int y = pointer_.get().y + 1;
   if (x + width > screen.width) {
     x = screen.width - width;
   }
   if (y >= screen.height) {
-    y = pointer_.y - 1;
+    y = pointer_.get().y - 1;
   }
-  tooltip_text_ = text;
-  tooltip_rect_ = {x > 0 ? x : 0, y > 0 ? y : 0, width, 1};
-  damage_.add(tooltip_rect_);
+  tooltip_text_.set(text);
+  tooltip_rect_.set({x > 0 ? x : 0, y > 0 ? y : 0, width, 1});
+  damage_.add(tooltip_rect_.get());
 }
 
 MICROVIEW_INLINE void application::hide_tooltip() noexcept {
   tooltip_timer_.stop();
-  if (!tooltip_text_.empty()) {
-    tooltip_text_ = {};
-    damage_.add(tooltip_rect_);
+  if (!tooltip_text_.get().empty()) {
+    tooltip_text_.set({});
+    damage_.add(tooltip_rect_.get());
   }
 }
 
-MICROVIEW_INLINE void application::view_leaving(view &v) noexcept {
+MICROVIEW_INLINE void application::view_leaving(const view &v) noexcept {
   overlays_.for_each([&v](frame_overlay &o) noexcept { o.overlay_view_leaving(v); });
   watchers_.for_each([&v](view_watcher &w) noexcept { w.watched_view_leaving(v); });
-  const auto within = [&v](reloco::optional<view &> w) noexcept {
+  const auto within = [&v](reloco::optional<const view &> w) noexcept {
     for (; w; w = w->owner()) {
       if (w.as_ptr() == &v) {
         return true;
@@ -819,12 +827,12 @@ MICROVIEW_INLINE void application::view_leaving(view &v) noexcept {
   bool hover_within = false;
   bool hints_within = false;
   RELOCO_UNSAFE("hover_ and hints_root_ are cleared when their view leaves, which is here: they are live until then") {
-    hover_within = within(hover_.as_mut());
-    hints_within = within(hints_root_.as_mut());
+    hover_within = within(hover_.get().as_mut());
+    hints_within = within(hints_root_.get().as_mut());
   }
   if (hover_within) {
-    hovered_view()->hovered_ = false;
-    hover_ = nullptr;
+    hovered_view()->hovered_.set(false);
+    hover_.set(nullptr);
     hide_tooltip();
   }
   if (hints_within) {
@@ -833,20 +841,20 @@ MICROVIEW_INLINE void application::view_leaving(view &v) noexcept {
 }
 
 MICROVIEW_INLINE void application::draw_overlays(const theme &colors) noexcept {
-  const canvas screen = canvas(frame_, colors).with_links(links_);
-  if (hints_root_) {
+  canvas screen = canvas(frame_, colors).with_links(links_);
+  if (hints_root_.get()) {
     const style mark = theme::overlay(colors.menu_selected, {{}, {}, attr::bold});
     std::size_t i = 0;
-    hints_ref()->for_each_focus_stop([&screen, &mark, &i](view &v) noexcept {
+    hints_ref()->for_each_focus_stop([&screen, &mark, &i](const view &v) noexcept {
       const char32_t m = detail::focus_hint_mark(i++);
       if (m != U'\0') {
         (void)screen.put(v.screen_origin(), m, mark);
       }
     });
   }
-  if (!tooltip_text_.empty()) {
-    screen.fill(tooltip_rect_, U' ', colors.menu);
-    (void)screen.text({tooltip_rect_.x + 1, tooltip_rect_.y}, tooltip_text_, colors.menu);
+  if (!tooltip_text_.get().empty()) {
+    screen.fill(tooltip_rect_.get(), U' ', colors.menu);
+    (void)screen.text({tooltip_rect_.get().x + 1, tooltip_rect_.get().y}, tooltip_text_.get(), colors.menu);
   }
 }
 

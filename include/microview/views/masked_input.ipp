@@ -64,22 +64,24 @@ MICROVIEW_INLINE bool masked_input::accepts(std::size_t i, char32_t c) const noe
   return true;
 }
 
-MICROVIEW_INLINE void masked_input::clear() noexcept {
+MICROVIEW_INLINE void masked_input::clear() const noexcept {
+  const auto history = history_.borrow_mut();
   for (std::size_t i = 0; i < length_; ++i) {
-    text_[i] = is_slot(i) ? placeholder_ : mask_[i];
+    text_[i] = is_slot(i) ? placeholder_.get() : mask_[i];
   }
-  cursor_ = next_slot(0);
-  history_.clear();
+  cursor_.set(next_slot(0));
+  history->clear();
   invalidate();
   value_changed();
 }
 
-MICROVIEW_INLINE void masked_input::commit(std::size_t at, string_view bytes) noexcept {
+MICROVIEW_INLINE void masked_input::commit(std::size_t at, string_view bytes) const noexcept {
+  const auto history = history_.borrow_mut();
   if (bytes.empty() || string_view(&text_[at], bytes.size()) == bytes) {
     return;
   }
-  history_.seal(); // positions are replaced, never inserted: each change is a step of its own
-  history_.record(at, string_view(&text_[at], bytes.size()), bytes, cursor_, cursor_, edit_kind::other);
+  history->seal(); // positions are replaced, never inserted: each change is a step of its own
+  history->record(at, string_view(&text_[at], bytes.size()), bytes, cursor_.get(), cursor_.get(), edit_kind::other);
   for (std::size_t i = 0; i < bytes.size(); ++i) {
     text_[at + i] = bytes[i];
   }
@@ -87,23 +89,23 @@ MICROVIEW_INLINE void masked_input::commit(std::size_t at, string_view bytes) no
   value_changed();
 }
 
-MICROVIEW_INLINE void masked_input::put(std::size_t at, char ch) noexcept { commit(at, string_view(&ch, 1)); }
+MICROVIEW_INLINE void masked_input::put(std::size_t at, char ch) const noexcept { commit(at, string_view(&ch, 1)); }
 
-MICROVIEW_INLINE void masked_input::clear_recorded() noexcept {
+MICROVIEW_INLINE void masked_input::clear_recorded() const noexcept {
   reloco::array<char, 32> chunk{};
   for (std::size_t at = 0; at < length_; at += chunk.size()) {
     const std::size_t n = length_ - at < chunk.size() ? length_ - at : chunk.size();
     for (std::size_t i = 0; i < n; ++i) {
-      chunk[i] = is_slot(at + i) ? placeholder_ : mask_[at + i];
+      chunk[i] = is_slot(at + i) ? placeholder_.get() : mask_[at + i];
     }
     commit(at, string_view(chunk.data(), n));
   }
-  cursor_ = next_slot(0);
+  cursor_.set(next_slot(0));
 }
 
-MICROVIEW_INLINE void masked_input::paste(string_view text) noexcept {
+MICROVIEW_INLINE void masked_input::paste(string_view text) const noexcept {
   reloco::array<char, 32> chunk{};
-  std::size_t at = cursor_;
+  std::size_t at = cursor_.get();
   std::size_t from = 0; // the next character of text to place
   while (at < length_ && from < text.size()) {
     const std::size_t start = at;
@@ -126,39 +128,41 @@ MICROVIEW_INLINE void masked_input::paste(string_view text) noexcept {
     commit(start, string_view(chunk.data(), at - start));
   }
   const std::size_t n = next_slot(at);
-  cursor_ = n < length_ ? n : previous_slot(length_);
+  cursor_.set(n < length_ ? n : previous_slot(length_));
 }
 
-MICROVIEW_INLINE bool masked_input::undo() noexcept {
+MICROVIEW_INLINE bool masked_input::undo() const noexcept {
+  const auto history = history_.borrow_mut();
   edit_history::change c;
-  if (!history_.undo(c)) {
+  if (!history->undo(c)) {
     return false;
   }
   for (std::size_t i = 0; i < c.removed.size() && c.at + i < length_; ++i) {
     text_[c.at + i] = c.removed[i];
   }
-  cursor_ = c.cursor < length_ ? c.cursor : previous_slot(length_);
+  cursor_.set(c.cursor < length_ ? c.cursor : previous_slot(length_));
   invalidate();
   value_changed();
   return true;
 }
 
-MICROVIEW_INLINE bool masked_input::redo() noexcept {
+MICROVIEW_INLINE bool masked_input::redo() const noexcept {
+  const auto history = history_.borrow_mut();
   edit_history::change c;
-  if (!history_.redo(c)) {
+  if (!history->redo(c)) {
     return false;
   }
   for (std::size_t i = 0; i < c.inserted.size() && c.at + i < length_; ++i) {
     text_[c.at + i] = c.inserted[i];
   }
   const std::size_t n = next_slot(c.at + c.inserted.size());
-  cursor_ = n < length_ ? n : previous_slot(length_);
+  cursor_.set(n < length_ ? n : previous_slot(length_));
   invalidate();
   value_changed();
   return true;
 }
 
-MICROVIEW_INLINE void masked_input::edit_command(command_id c) noexcept {
+MICROVIEW_INLINE void masked_input::edit_command(command_id c) const noexcept {
   const reloco::optional<view_host &> h = host();
   if (c == commands::undo || c == commands::redo) {
     (void)(c == commands::undo ? undo() : redo());
@@ -174,17 +178,17 @@ MICROVIEW_INLINE void masked_input::edit_command(command_id c) noexcept {
   }
 }
 
-MICROVIEW_INLINE void masked_input::set_placeholder(char c) noexcept {
+MICROVIEW_INLINE void masked_input::set_placeholder(char c) const noexcept {
   for (std::size_t i = 0; i < length_; ++i) {
-    if (is_slot(i) && text_[i] == placeholder_) {
+    if (is_slot(i) && text_[i] == placeholder_.get()) {
       text_[i] = c;
     }
   }
-  placeholder_ = c;
+  placeholder_.set(c);
   invalidate();
 }
 
-MICROVIEW_INLINE void masked_input::set_text(string_view value) noexcept {
+MICROVIEW_INLINE void masked_input::set_text(string_view value) const noexcept {
   clear();
   std::size_t at = next_slot(0);
   for (const char ch : value) {
@@ -196,14 +200,14 @@ MICROVIEW_INLINE void masked_input::set_text(string_view value) noexcept {
       at = next_slot(at + 1);
     }
   }
-  cursor_ = at < length_ ? at : previous_slot(length_);
+  cursor_.set(at < length_ ? at : previous_slot(length_));
   invalidate();
   value_changed();
 }
 
 MICROVIEW_INLINE bool masked_input::complete() const noexcept {
   for (std::size_t i = 0; i < length_; ++i) {
-    if (is_slot(i) && text_[i] == placeholder_) {
+    if (is_slot(i) && text_[i] == placeholder_.get()) {
       return false;
     }
   }
@@ -212,7 +216,7 @@ MICROVIEW_INLINE bool masked_input::complete() const noexcept {
 
 MICROVIEW_INLINE bool masked_input::empty() const noexcept {
   for (std::size_t i = 0; i < length_; ++i) {
-    if (is_slot(i) && text_[i] != placeholder_) {
+    if (is_slot(i) && text_[i] != placeholder_.get()) {
       return false;
     }
   }
@@ -235,55 +239,56 @@ MICROVIEW_INLINE std::size_t masked_input::previous_slot(std::size_t i) const no
   return i;
 }
 
-MICROVIEW_INLINE void masked_input::move_to(std::size_t i) noexcept {
-  if (i != cursor_) {
-    history_.seal();
-    cursor_ = i;
+MICROVIEW_INLINE void masked_input::move_to(std::size_t i) const noexcept {
+  const auto history = history_.borrow_mut();
+  if (i != cursor_.get()) {
+    history->seal();
+    cursor_.set(i);
     invalidate();
   }
 }
 
-MICROVIEW_INLINE bool masked_input::handle_key(const event &e) noexcept {
+MICROVIEW_INLINE bool masked_input::handle_key(const event &e) const noexcept {
   if (e.is_key(key::left)) {
-    move_to(previous_slot(cursor_));
+    move_to(previous_slot(cursor_.get()));
   } else if (e.is_key(key::right)) {
-    const std::size_t n = next_slot(cursor_ + 1);
-    move_to(n < length_ ? n : cursor_);
+    const std::size_t n = next_slot(cursor_.get() + 1);
+    move_to(n < length_ ? n : cursor_.get());
   } else if (e.is_key(key::home)) {
     move_to(next_slot(0));
   } else if (e.is_key(key::end)) {
     move_to(previous_slot(length_));
   } else if (e.is_key(key::backspace)) {
     // The cursor stays on the last position once it is filled: Backspace then clears that one.
-    const bool last_filled = cursor_ == previous_slot(length_) && is_slot(cursor_) && text_[cursor_] != placeholder_;
-    const std::size_t at = last_filled ? cursor_ : previous_slot(cursor_);
-    if (at != cursor_ || last_filled) {
-      put(at, placeholder_);
-      cursor_ = at;
+    const bool last_filled = cursor_.get() == previous_slot(length_) && is_slot(cursor_.get()) && text_[cursor_.get()] != placeholder_.get();
+    const std::size_t at = last_filled ? cursor_.get() : previous_slot(cursor_.get());
+    if (at != cursor_.get() || last_filled) {
+      put(at, placeholder_.get());
+      cursor_.set(at);
       invalidate();
     }
   } else if (e.is_key(key::del)) {
-    if (is_slot(cursor_)) {
-      put(cursor_, placeholder_);
+    if (is_slot(cursor_.get())) {
+      put(cursor_.get(), placeholder_.get());
     }
   } else if (e.code == key::character && !has(e.mods, modifiers::ctrl) && !has(e.mods, modifiers::alt)) {
     // A literal typed where it stands (or just after the cursor) moves past it.
-    for (std::size_t i = cursor_; i < length_ && !is_slot(i); ++i) {
+    for (std::size_t i = cursor_.get(); i < length_ && !is_slot(i); ++i) {
       if (detail::masks::ascii(e.ch) == mask_[i]) {
-        move_to(next_slot(i + 1) < length_ ? next_slot(i + 1) : cursor_);
+        move_to(next_slot(i + 1) < length_ ? next_slot(i + 1) : cursor_.get());
         return true;
       }
     }
-    if (cursor_ > 0 && cursor_ - 1 < length_ && !is_slot(cursor_ - 1) &&
-        detail::masks::ascii(e.ch) == mask_[cursor_ - 1]) {
+    if (cursor_.get() > 0 && cursor_.get() - 1 < length_ && !is_slot(cursor_.get() - 1) &&
+        detail::masks::ascii(e.ch) == mask_[cursor_.get() - 1]) {
       return true; // just went past it
     }
-    if (!accepts(cursor_, e.ch)) {
+    if (!accepts(cursor_.get(), e.ch)) {
       return true; // taken, and refused: nothing else should see it
     }
-    put(cursor_, detail::masks::ascii(e.ch));
-    const std::size_t n = next_slot(cursor_ + 1);
-    cursor_ = n < length_ ? n : cursor_;
+    put(cursor_.get(), detail::masks::ascii(e.ch));
+    const std::size_t n = next_slot(cursor_.get() + 1);
+    cursor_.set(n < length_ ? n : cursor_.get());
     invalidate();
   } else {
     return false;
@@ -291,7 +296,7 @@ MICROVIEW_INLINE bool masked_input::handle_key(const event &e) noexcept {
   return true;
 }
 
-MICROVIEW_INLINE void masked_input::handle_event(event &e) noexcept {
+MICROVIEW_INLINE void masked_input::handle_event(event &e) const noexcept {
   if (e.kind == event_kind::mouse) {
     if (e.button == mouse_button::left && e.action == mouse_action::press) {
       const std::size_t at = to_size(e.pos.x > 1 ? e.pos.x - 1 : 0);
@@ -315,30 +320,30 @@ MICROVIEW_INLINE void masked_input::handle_event(event &e) noexcept {
   }
 }
 
-MICROVIEW_INLINE void masked_input::draw(canvas &c) noexcept {
+MICROVIEW_INLINE void masked_input::draw(canvas &c) const noexcept {
   const theme &t = c.colors();
   const style &st = focused() ? t.input_focused : t.input;
   const style blank = theme::overlay(st, t.muted);
   c.fill(c.bounds(), U' ', st);
   int x = 1;
   for (std::size_t i = 0; i < length_; ++i, ++x) {
-    const bool unfilled = is_slot(i) && text_[i] == placeholder_;
+    const bool unfilled = is_slot(i) && text_[i] == placeholder_.get();
     (void)c.text({x, 0}, string_view(&text_[i], 1), unfilled || !is_slot(i) ? blank : st);
   }
 }
 
 MICROVIEW_INLINE reloco::optional<point> masked_input::cursor() const noexcept {
-  return point{1 + reloco::checked_cast<int>(cursor_).unwrap_or(0), 0};
+  return point{1 + reloco::checked_cast<int>(cursor_.get()).unwrap_or(0), 0};
 }
 
-MICROVIEW_INLINE result<void> masked_input::validate() noexcept {
+MICROVIEW_INLINE result<void> masked_input::validate() const noexcept {
   if (empty() || complete()) {
     return {};
   }
   return reloco::unexpected(error::invalid_argument);
 }
 
-MICROVIEW_INLINE void masked_input::describe(description &d) noexcept {
+MICROVIEW_INLINE void masked_input::describe(description &d) const noexcept {
   d.add("edit");
   d.add(empty() ? string_view("blank") : text());
   if (!empty() && !complete()) {

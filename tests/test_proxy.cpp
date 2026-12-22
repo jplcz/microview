@@ -48,8 +48,8 @@ const reloco::array<string_view, 6> names{{"pear", "Apple", "fig", "apple", "Ban
 std::string rows_of(const item_model &m) {
   std::string out;
   for (std::size_t r = 0; r < m.row_count({}); ++r) {
-    const result<item_value> v = m.data(m.index(r, 0, {}), item_role::display);
-    const reloco::optional<string_view> s = v ? v->text() : reloco::nullopt;
+    const result<item_ref> v = m.data(m.index(r, 0, {}), item_role::display);
+    const reloco::optional<string_view> s = v ? (*v)->text() : reloco::nullopt;
     out += (out.empty() ? "" : " ") + (s ? std::string(s->data(), s->size()) : std::string("?"));
   }
   return out;
@@ -60,12 +60,12 @@ struct files final : table_model {
   std::array<std::pair<string_view, int>, 4> rows_{{{"b.txt", 30}, {"a.c", 1200}, {"c", 5}, {"d.md", 30}}};
   std::size_t rows() const noexcept override { return rows_.size(); }
   std::size_t columns() const noexcept override { return 2; }
-  result<item_value> data(const model_index &i, item_role role) const noexcept override {
+  result<item_ref> data(const model_index &i, item_role role) const noexcept override {
     if (role != item_role::display || !i.valid()) {
-      return item_value{};
+      return lend(item_value{});
     }
     const auto &r = rows_[i.row()];
-    return i.column() == 0 ? make_value(r.first) : make_value(r.second);
+    return lend(i.column() == 0 ? make_value(r.first) : make_value(r.second));
   }
 };
 
@@ -120,8 +120,8 @@ TEST(Proxy, ItSortsStablyInEitherDirection) {
   ASSERT_TRUE(proxy.sort(1, true)); // by size; 30 and 30 keep their order
   std::string order;
   for (std::size_t r = 0; r < proxy.row_count({}); ++r) {
-    const result<item_value> v = proxy.data(proxy.index(r, 0, {}), item_role::display);
-    const string_view t = v->text().value();
+    const result<item_ref> v = proxy.data(proxy.index(r, 0, {}), item_role::display);
+    const string_view t = (*v)->text().value();
     order += std::string(t.data(), t.size()) + " ";
   }
   EXPECT_EQ(order, "c b.txt d.md a.c ");
@@ -169,7 +169,7 @@ TEST(Proxy, ChangesToTheSourceShowThroughAndKeepTheOrder) {
   EXPECT_EQ(rows_of(proxy), "Apple apple grape plum");
   // Editing through the proxy edits the source, and the row moves to its new place.
   ASSERT_TRUE(proxy.set_data(proxy.index(0, 0, {}), value_of(string_view("zap")), item_role::edit));
-  EXPECT_EQ(list.text(0), "zap");
+  EXPECT_EQ(*list.text(0), "zap");
   EXPECT_EQ(rows_of(proxy), "apple grape plum zap");
   list.clear();
   EXPECT_EQ(proxy.row_count({}), 0U);
@@ -214,9 +214,9 @@ TEST(Proxy, SourceAndProxyMayGoInEitherOrder) {
   }
   EXPECT_FALSE(proxy.source());
   EXPECT_EQ(proxy.row_count({}), 0U);
-  const result<item_value> nothing = proxy.data(proxy.index(0, 0, {}), item_role::display);
+  const result<item_ref> nothing = proxy.data(proxy.index(0, 0, {}), item_role::display);
   ASSERT_TRUE(nothing.has_value());
-  EXPECT_TRUE(nothing->is_none());
+  EXPECT_TRUE((*nothing)->is_none());
 
   string_list_model lasting;
   ASSERT_TRUE(lasting.assign(names));

@@ -24,6 +24,7 @@ namespace {
 using test_reactor = reloco::io::basic_reactor<reloco::io::manual_platform>;
 
 std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 // Input that arrives like a driver's receive queue: events in the backend, then a wake-up of the wait object.
 struct ui_fixture {
@@ -267,6 +268,39 @@ TEST(ViewTimer, FiresFromTheLoopOnceOrRepeatedly) {
   } // destroyed while armed: unlinked
   f.at(3000);
   EXPECT_EQ(fired, 4);
+}
+
+TEST(ViewTimer, AHandlerMayDestroyItsTimerOrReplaceItself) {
+  timed_screen f;
+  label l({0, 0, 10, 1}, "");
+  f.app.desktop().insert(l);
+  ASSERT_TRUE(f.app.start());
+  int fired = 0;
+  {
+    reloco::optional<view_timer> t;
+    t.emplace(l);
+    t->on_expiry([&t, &fired]() noexcept {
+      ++fired;
+      t.reset(); // the timer goes while its handler runs
+    });
+    ASSERT_TRUE(t->start(10, true));
+    f.at(1010);
+    EXPECT_EQ(fired, 1);
+    EXPECT_FALSE(t.has_value());
+    EXPECT_EQ(f.app.next_timer_ms(), -1);
+  }
+  view_timer r(l);
+  r.on_expiry([&r, &fired]() noexcept {
+    fired += 10;
+    r.on_expiry([&fired]() noexcept { fired += 100; }); // the next expiry runs this one
+  });
+  ASSERT_TRUE(r.start(10, true));
+  f.at(1020);
+  EXPECT_EQ(fired, 11);
+  f.at(1030);
+  EXPECT_EQ(fired, 111);
+  f.at(1040); // the replacement stays
+  EXPECT_EQ(fired, 211);
 }
 
 TEST(ViewTimer, NeedsAScreenAndAClock) {

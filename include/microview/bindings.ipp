@@ -95,20 +95,20 @@ using key_buffer = reloco::array<char, 128>;
 
 // ---- the kinds microview binds ----
 
-inline result<reloco::json> read_input(view &v, reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept {
-  return text_value(object_cast<input_line>(v).value().text(), alloc);
+inline result<reloco::json> read_input(const view &v, reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept {
+  return text_value(*object_cast<input_line>(v).value().text(), alloc);
 }
-inline bool write_input(view &v, const reloco::json &j) noexcept {
+inline bool write_input(const view &v, const reloco::json &j) noexcept {
   const result<string_view> s = j.is_string() ? j.get<string_view>() : reloco::unexpected(error::invalid_argument);
-  return s && object_cast<input_line>(v).value().text() == *s
+  return s && *object_cast<input_line>(v).value().text() == *s
              ? true
              : s && static_cast<bool>(object_cast<input_line>(v).value().set_text(*s));
 }
 
-inline result<reloco::json> read_masked(view &v, reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept {
+inline result<reloco::json> read_masked(const view &v, reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept {
   return text_value(object_cast<masked_input>(v).value().text(), alloc);
 }
-inline bool write_masked(view &v, const reloco::json &j) noexcept {
+inline bool write_masked(const view &v, const reloco::json &j) noexcept {
   const result<string_view> s = j.is_string() ? j.get<string_view>() : reloco::unexpected(error::invalid_argument);
   if (s && object_cast<masked_input>(v).value().text() != *s) {
     object_cast<masked_input>(v).value().set_text(*s);
@@ -116,10 +116,10 @@ inline bool write_masked(view &v, const reloco::json &j) noexcept {
   return static_cast<bool>(s);
 }
 
-inline result<reloco::json> read_check(view &v, reloco::allocator_ref /*alloc*/) noexcept {
+inline result<reloco::json> read_check(const view &v, reloco::allocator_ref /*alloc*/) noexcept {
   return reloco::json(object_cast<check_box>(v).value().checked());
 }
-inline bool write_check(view &v, const reloco::json &j) noexcept {
+inline bool write_check(const view &v, const reloco::json &j) noexcept {
   const result<bool> b = j.is_boolean() ? j.get<bool>() : reloco::unexpected(error::invalid_argument);
   if (b) {
     object_cast<check_box>(v).value().set_checked(*b);
@@ -127,10 +127,10 @@ inline bool write_check(view &v, const reloco::json &j) noexcept {
   return static_cast<bool>(b);
 }
 
-inline result<reloco::json> read_radio(view &v, reloco::allocator_ref /*alloc*/) noexcept {
+inline result<reloco::json> read_radio(const view &v, reloco::allocator_ref /*alloc*/) noexcept {
   return index_value(object_cast<radio_buttons>(v).value().value());
 }
-inline bool write_radio(view &v, const reloco::json &j) noexcept {
+inline bool write_radio(const view &v, const reloco::json &j) noexcept {
   const result<std::int64_t> n = integer_of(j);
   auto &r = object_cast<radio_buttons>(v).value();
   if (!n || *n < 0 || to_size(*n) >= r.items().size()) {
@@ -140,10 +140,10 @@ inline bool write_radio(view &v, const reloco::json &j) noexcept {
   return true;
 }
 
-inline result<reloco::json> read_list(view &v, reloco::allocator_ref /*alloc*/) noexcept {
+inline result<reloco::json> read_list(const view &v, reloco::allocator_ref /*alloc*/) noexcept {
   return index_value(object_cast<list_box>(v).value().current());
 }
-inline bool write_list(view &v, const reloco::json &j) noexcept {
+inline bool write_list(const view &v, const reloco::json &j) noexcept {
   const result<std::int64_t> n = integer_of(j);
   if (!n || *n < 0) {
     return false;
@@ -152,10 +152,10 @@ inline bool write_list(view &v, const reloco::json &j) noexcept {
   return true;
 }
 
-inline result<reloco::json> read_spin(view &v, reloco::allocator_ref /*alloc*/) noexcept {
+inline result<reloco::json> read_spin(const view &v, reloco::allocator_ref /*alloc*/) noexcept {
   return reloco::json(object_cast<spin_box>(v).value().value());
 }
-inline bool write_spin(view &v, const reloco::json &j) noexcept {
+inline bool write_spin(const view &v, const reloco::json &j) noexcept {
   const result<std::int64_t> n = integer_of(j);
   if (n) {
     object_cast<spin_box>(v).value().set_value(*n);
@@ -163,17 +163,17 @@ inline bool write_spin(view &v, const reloco::json &j) noexcept {
   return static_cast<bool>(n);
 }
 
-inline result<reloco::json> shows_only(view & /*v*/, reloco::allocator_ref /*alloc*/) noexcept {
+inline result<reloco::json> shows_only(const view & /*v*/, reloco::allocator_ref /*alloc*/) noexcept {
   return reloco::unexpected(error::unsupported_operation);
 }
-inline bool write_progress(view &v, const reloco::json &j) noexcept {
+inline bool write_progress(const view &v, const reloco::json &j) noexcept {
   const result<std::int64_t> n = integer_of(j);
   if (n) {
     object_cast<progress_bar>(v).value().set_value(*n);
   }
   return static_cast<bool>(n);
 }
-template <typename T> bool write_text(view &v, const reloco::json &j) noexcept {
+template <typename T> bool write_text(const view &v, const reloco::json &j) noexcept {
   const result<string_view> s = j.is_string() ? j.get<string_view>() : reloco::unexpected(error::invalid_argument);
   if (s) {
     object_cast<T>(v).value().set_text(*s); // a view of the document's string: refresh() after changing it in place
@@ -301,7 +301,7 @@ MICROVIEW_INLINE result<void> data_bindings::set(string_view pointer, const relo
   return {};
 }
 
-MICROVIEW_INLINE reloco::optional<const binding_kind &> data_bindings::kind_of(view &v) const noexcept {
+MICROVIEW_INLINE reloco::optional<const binding_kind &> data_bindings::kind_of(const view &v) const noexcept {
   for (const binding_kind &k : kinds_) {
     if (v.is_a(k.type)) {
       return k;
@@ -315,7 +315,7 @@ MICROVIEW_INLINE reloco::optional<const binding_kind &> data_bindings::kind_of(v
   return reloco::nullopt;
 }
 
-MICROVIEW_INLINE result<void> data_bindings::bind(view &v, string_view pointer) noexcept {
+MICROVIEW_INLINE result<void> data_bindings::bind(const view &v, string_view pointer) noexcept {
   if (!pointer.empty() && pointer[0] != '/') {
     return reloco::unexpected(error::invalid_argument);
   }
@@ -341,7 +341,7 @@ MICROVIEW_INLINE result<void> data_bindings::bind(view &v, string_view pointer) 
 
 MICROVIEW_INLINE result<void> data_bindings::bind_all(view_set &set) noexcept {
   result<void> out{};
-  set.for_each_binding([this, &out](view &v, string_view pointer) noexcept {
+  set.for_each_binding([this, &out](const view &v, string_view pointer) noexcept {
     if (const result<void> r = bind(v, pointer); !r && out) {
       out = r; // the first failure; the others are bound still
     }
@@ -349,7 +349,7 @@ MICROVIEW_INLINE result<void> data_bindings::bind_all(view_set &set) noexcept {
   return out;
 }
 
-MICROVIEW_INLINE void data_bindings::unbind(view &v) noexcept {
+MICROVIEW_INLINE void data_bindings::unbind(const view &v) noexcept {
   bound_.retain([&v](const binding &b) noexcept { return b.v.get() != &v; });
 }
 
@@ -402,7 +402,7 @@ MICROVIEW_INLINE result<void> data_bindings::take(binding &b, bool tell) noexcep
   return r;
 }
 
-MICROVIEW_INLINE void data_bindings::watched_value_changed(view &v) noexcept {
+MICROVIEW_INLINE void data_bindings::watched_value_changed(const view &v) noexcept {
   if (showing_) {
     return; // shown a value by the bindings: no news
   }
@@ -414,9 +414,9 @@ MICROVIEW_INLINE void data_bindings::watched_value_changed(view &v) noexcept {
   }
 }
 
-MICROVIEW_INLINE void data_bindings::watched_view_leaving(view &v) noexcept {
+MICROVIEW_INLINE void data_bindings::watched_view_leaving(const view &v) noexcept {
   bound_.retain([&v](const binding &b) noexcept {
-    for (reloco::optional<view &> w = view_of(b); w; w = w->owner()) {
+    for (reloco::optional<const view &> w = view_of(b); w; w = w->owner()) {
       if (w.as_ptr() == &v) {
         return false;
       }

@@ -21,6 +21,7 @@ using namespace microview;
 namespace {
 
 std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};

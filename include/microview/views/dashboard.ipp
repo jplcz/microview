@@ -41,7 +41,7 @@ MICROVIEW_INLINE char32_t vertical_eighth(std::uint64_t eighths) noexcept {
   return blocks[eighths > 8 ? 8 : eighths];
 }
 
-MICROVIEW_INLINE void draw_bar(const canvas &c, point at, int width, std::uint64_t units, const style &fill,
+MICROVIEW_INLINE void draw_bar(canvas &c, point at, int width, std::uint64_t units, const style &fill,
                                const style &track) noexcept {
   for (int x = 0; x < width; ++x) {
     const std::uint64_t start = to_size(x) * 8U;
@@ -64,42 +64,42 @@ struct number_text : bounded_text<32> {
 
 } // namespace detail::dashboard
 
-MICROVIEW_INLINE void sparkline::push(std::int64_t sample) noexcept {
+MICROVIEW_INLINE void sparkline::push(std::int64_t sample) const noexcept {
   if (samples_.empty()) {
     return;
   }
-  if (count_ < samples_.size()) {
-    samples_[(head_ + count_) % samples_.size()] = sample;
-    ++count_;
+  if (count_.get() < samples_.size()) {
+    samples_[(head_.get() + count_.get()) % samples_.size()] = sample;
+    count_.set(count_.get() + 1);
   } else {
-    samples_[head_] = sample;
-    head_ = (head_ + 1) % samples_.size();
+    samples_[head_.get()] = sample;
+    head_.set((head_.get() + 1) % samples_.size());
   }
   invalidate();
 }
 
-MICROVIEW_INLINE void sparkline::draw(canvas &c) noexcept {
+MICROVIEW_INLINE void sparkline::draw(canvas &c) const noexcept {
   const theme &t = c.colors();
   const style &body = body_style(t);
   c.fill(c.bounds(), U' ', body);
   const int w = size().width;
   const int h = size().height;
-  const std::size_t shown = count_ < to_size(w) ? count_ : to_size(w);
+  const std::size_t shown = count_.get() < to_size(w) ? count_.get() : to_size(w);
   if (shown == 0 || h <= 0) {
     return;
   }
-  const std::size_t first = count_ - shown;
-  std::int64_t lo = lo_;
-  std::int64_t hi = hi_;
-  if (!fixed_) {
+  const std::size_t first = count_.get() - shown;
+  std::int64_t lo = lo_.get();
+  std::int64_t hi = hi_.get();
+  if (!fixed_.get()) {
     lo = sample(first);
     hi = lo;
-    for (std::size_t i = first; i < count_; ++i) {
+    for (std::size_t i = first; i < count_.get(); ++i) {
       lo = sample(i) < lo ? sample(i) : lo;
       hi = sample(i) > hi ? sample(i) : hi;
     }
   }
-  const style ink = detail::dashboard::colored(body, color_.is_default() ? t.chart_color() : color_);
+  const style ink = detail::dashboard::colored(body, color_.get().is_default() ? t.chart_color() : color_.get());
   const std::uint64_t levels = to_size(h) * 8U;
   const int x0 = w - to_int(shown); // newest at the right edge
   for (std::size_t i = 0; i < shown; ++i) {
@@ -116,7 +116,7 @@ MICROVIEW_INLINE void sparkline::draw(canvas &c) noexcept {
   }
 }
 
-MICROVIEW_INLINE void gauge::draw(canvas &c) noexcept {
+MICROVIEW_INLINE void gauge::draw(canvas &c) const noexcept {
   const theme &t = c.colors();
   const style &body = body_style(t);
   c.fill(c.bounds(), U' ', body);
@@ -124,7 +124,7 @@ MICROVIEW_INLINE void gauge::draw(canvas &c) noexcept {
   if (!label_.empty()) {
     x = c.text({0, 0}, label_, body) + 1;
   }
-  const detail::dashboard::number_text number(value_, unit_);
+  const detail::dashboard::number_text number(value_.get(), unit_.get());
   const int value_width = text_width(number.view());
   const int bar_width = size().width - x - value_width - 1;
   const int lvl = level();
@@ -133,37 +133,37 @@ MICROVIEW_INLINE void gauge::draw(canvas &c) noexcept {
   const style fill =
       lvl == 0 ? detail::dashboard::colored(t.list, t.chart_color()) : theme::overlay(track, level_style);
   if (bar_width > 0) {
-    const std::uint64_t units = detail::dashboard::scale(value_, min_, max_, to_size(bar_width) * 8U);
+    const std::uint64_t units = detail::dashboard::scale(value_.get(), min_.get(), max_.get(), to_size(bar_width) * 8U);
     detail::dashboard::draw_bar(c, {x, 0}, bar_width, units, fill, track);
   }
   const style value_style = lvl == 0 ? body : theme::overlay(body, level_style);
   (void)c.text({size().width - value_width, 0}, number.view(), value_style);
 }
 
-MICROVIEW_INLINE void bar_chart::draw(canvas &c) noexcept {
+MICROVIEW_INLINE void bar_chart::draw(canvas &c) const noexcept {
   const theme &t = c.colors();
   const style &body = body_style(t);
   c.fill(c.bounds(), U' ', body);
   int label_width = 0;
-  std::int64_t top = maximum_;
+  std::int64_t top = maximum_.get();
   int value_width = 0;
-  for (const bar &b : bars_) {
+  for (const bar &b : bars_.get()) {
     const int lw = text_width(b.label);
     label_width = lw > label_width ? lw : label_width;
-    if (maximum_ <= 0) {
+    if (maximum_.get() <= 0) {
       top = b.value > top ? b.value : top;
     }
-    if (show_values_) {
+    if (show_values_.get()) {
       const detail::dashboard::number_text number(b.value, {});
       const int vw = text_width(number.view());
       value_width = vw > value_width ? vw : value_width;
     }
   }
   const int bar_x = label_width > 0 ? label_width + 1 : 0;
-  const int bar_width = size().width - bar_x - (show_values_ ? value_width + 1 : 0);
+  const int bar_width = size().width - bar_x - (show_values_.get() ? value_width + 1 : 0);
   const style track = detail::dashboard::colored(body, body.bg);
   int y = 0;
-  for (const bar &b : bars_) {
+  for (const bar &b : bars_.get()) {
     if (y >= size().height) {
       break;
     }
@@ -173,7 +173,7 @@ MICROVIEW_INLINE void bar_chart::draw(canvas &c) noexcept {
       const std::uint64_t units = detail::dashboard::scale(b.value, 0, top, to_size(bar_width) * 8U);
       detail::dashboard::draw_bar(c, {bar_x, y}, bar_width, units, fill, track);
     }
-    if (show_values_) {
+    if (show_values_.get()) {
       const detail::dashboard::number_text number(b.value, {});
       (void)c.text({size().width - text_width(number.view()), y}, number.view(), body);
     }
@@ -186,26 +186,26 @@ MICROVIEW_INLINE std::size_t log_view::length_at(std::size_t i) const noexcept {
          (static_cast<std::size_t>(static_cast<unsigned char>(at(i + 1))) << 8U);
 }
 
-MICROVIEW_INLINE void log_view::drop_oldest() noexcept {
-  if (lines_ == 0) {
+MICROVIEW_INLINE void log_view::drop_oldest() const noexcept {
+  if (lines_.get() == 0) {
     return;
   }
   const std::size_t record = length_at(1) + 5U;
-  head_ = (head_ + record) % bytes_.size();
-  used_ -= record;
-  --lines_;
-  back_ = back_ < scroll_limit() ? back_ : scroll_limit();
+  head_.set((head_.get() + record) % bytes_.size());
+  used_.set(used_.get() - (record));
+  lines_.set(lines_.get() - 1);
+  back_.set(back_.get() < scroll_limit() ? back_.get() : scroll_limit());
 }
 
-MICROVIEW_INLINE void log_view::clear() noexcept {
-  head_ = 0;
-  used_ = 0;
-  lines_ = 0;
-  back_ = 0;
+MICROVIEW_INLINE void log_view::clear() const noexcept {
+  head_.set(0);
+  used_.set(0);
+  lines_.set(0);
+  back_.set(0);
   invalidate();
 }
 
-MICROVIEW_INLINE void log_view::append(string_view text, log_level level) noexcept {
+MICROVIEW_INLINE void log_view::append(string_view text, log_level level) const noexcept {
   if (bytes_.size() < 6) {
     return;
   }
@@ -215,10 +215,10 @@ MICROVIEW_INLINE void log_view::append(string_view text, log_level level) noexce
   const std::size_t room = bytes_.size() - 5U;
   n = n < room ? n : room;
   n = n < 0xFFFFU ? n : 0xFFFFU;
-  while (used_ + n + 5U > bytes_.size()) {
+  while (used_.get() + n + 5U > bytes_.size()) {
     drop_oldest();
   }
-  const std::size_t at = used_;
+  const std::size_t at = used_.get();
   const char lo = static_cast<char>(n & 0xFFU);
   const char hi = static_cast<char>((n >> 8U) & 0xFFU);
   set(at, static_cast<char>(level));
@@ -229,30 +229,30 @@ MICROVIEW_INLINE void log_view::append(string_view text, log_level level) noexce
   }
   set(at + 3 + n, lo);
   set(at + 4 + n, hi);
-  used_ += n + 5U;
-  ++lines_;
-  if (back_ > 0) {
-    back_ = back_ + 1 < scroll_limit() ? back_ + 1 : scroll_limit(); // a scrolled-back view stays on its lines
+  used_.set(used_.get() + (n + 5U));
+  lines_.set(lines_.get() + 1);
+  if (back_.get() > 0) {
+    back_.set(back_.get() + 1 < scroll_limit() ? back_.get() + 1 : scroll_limit()); // a scrolled-back view stays on its lines
   }
   invalidate();
 }
 
 MICROVIEW_INLINE std::size_t log_view::record_of(std::size_t i) const noexcept {
   // Walk back from the end: the trailing lengths lead from one record to the one before.
-  std::size_t end = used_;
-  for (std::size_t k = lines_; k > i + 1; --k) {
+  std::size_t end = used_.get();
+  for (std::size_t k = lines_.get(); k > i + 1; --k) {
     end -= length_at(end - 2) + 5U;
   }
   return end - length_at(end - 2) - 5U;
 }
 
 MICROVIEW_INLINE log_level log_view::write_line(std::size_t i, const reloco::sink &out) const noexcept {
-  if (i >= lines_) {
+  if (i >= lines_.get()) {
     return log_level::info;
   }
   const std::size_t r = record_of(i);
   const std::size_t n = length_at(r + 1);
-  const std::size_t start = (head_ + r + 3) % bytes_.size();
+  const std::size_t start = (head_.get() + r + 3) % bytes_.size();
   const std::size_t first_part = start + n <= bytes_.size() ? n : bytes_.size() - start;
   out.write(string_view(bytes_.subspan(start, first_part)));
   if (first_part < n) {
@@ -261,9 +261,9 @@ MICROVIEW_INLINE log_level log_view::write_line(std::size_t i, const reloco::sin
   return static_cast<log_level>(static_cast<unsigned char>(at(r)) & 3U);
 }
 
-MICROVIEW_INLINE void log_view::scroll_back(std::ptrdiff_t lines) noexcept {
+MICROVIEW_INLINE void log_view::scroll_back(std::ptrdiff_t lines) const noexcept {
   const std::size_t limit = scroll_limit();
-  std::size_t want = back_;
+  std::size_t want = back_.get();
   if (lines >= 0) {
     want += reloco::checked_cast<std::size_t>(lines).unwrap_or(SIZE_MAX - want);
   } else {
@@ -271,22 +271,22 @@ MICROVIEW_INLINE void log_view::scroll_back(std::ptrdiff_t lines) noexcept {
     want = down < want ? want - down : 0;
   }
   want = want < limit ? want : limit;
-  if (want != back_) {
-    back_ = want;
+  if (want != back_.get()) {
+    back_.set(want);
     invalidate();
   }
 }
 
-MICROVIEW_INLINE void log_view::draw(canvas &c) noexcept {
+MICROVIEW_INLINE void log_view::draw(canvas &c) const noexcept {
   const theme &t = c.colors();
   const style &body = t.list;
   c.fill(c.bounds(), U' ', body);
   const std::size_t h = to_size(size().height);
-  const std::size_t last = lines_ > back_ ? lines_ - back_ : 0; // one past the newest shown
+  const std::size_t last = lines_.get() > back_.get() ? lines_.get() - back_.get() : 0; // one past the newest shown
   const std::size_t first = last > h ? last - h : 0;
   // Walk once from the newest shown record back to the first, then draw forwards from there.
-  std::size_t end = used_;
-  for (std::size_t k = lines_; k > last; --k) {
+  std::size_t end = used_.get();
+  for (std::size_t k = lines_.get(); k > last; --k) {
     end -= length_at(end - 2) + 5U;
   }
   std::size_t r = end;
@@ -305,7 +305,7 @@ MICROVIEW_INLINE void log_view::draw(canvas &c) noexcept {
       st = theme::overlay(body, t.muted);
     }
     const int y = to_int(i - first);
-    const std::size_t start = (head_ + r + 3) % bytes_.size();
+    const std::size_t start = (head_.get() + r + 3) % bytes_.size();
     const std::size_t first_part = start + n <= bytes_.size() ? n : bytes_.size() - start;
     const int x = c.text({0, y}, string_view(bytes_.subspan(start, first_part)), st);
     if (first_part < n) {
@@ -313,13 +313,13 @@ MICROVIEW_INLINE void log_view::draw(canvas &c) noexcept {
     }
     r += n + 5U;
   }
-  if (back_ > 0 && size().width > 4) {
+  if (back_.get() > 0 && size().width > 4) {
     const style tag{body.bg, body.fg, attr::none};
     (void)c.text({size().width - 3, 0}, " ↑ ", tag);
   }
 }
 
-MICROVIEW_INLINE void log_view::handle_event(event &e) noexcept {
+MICROVIEW_INLINE void log_view::handle_event(event &e) const noexcept {
   const std::ptrdiff_t page = size().height > 1 ? size().height - 1 : 1;
   if (e.kind == event_kind::mouse) {
     if (e.button == mouse_button::wheel_up || e.button == mouse_button::wheel_down) {
@@ -331,7 +331,7 @@ MICROVIEW_INLINE void log_view::handle_event(event &e) noexcept {
   if (e.kind != event_kind::key || e.mods != modifiers::none) {
     return;
   }
-  const std::ptrdiff_t all = reloco::checked_cast<std::ptrdiff_t>(lines_).unwrap_or(PTRDIFF_MAX);
+  const std::ptrdiff_t all = reloco::checked_cast<std::ptrdiff_t>(lines_.get()).unwrap_or(PTRDIFF_MAX);
   if (e.code == key::up) {
     scroll_back(1);
   } else if (e.code == key::down) {
@@ -350,11 +350,11 @@ MICROVIEW_INLINE void log_view::handle_event(event &e) noexcept {
   e.clear();
 }
 
-MICROVIEW_INLINE void gauge::describe(description &d) noexcept {
+MICROVIEW_INLINE void gauge::describe(description &d) const noexcept {
   d.add("gauge");
   d.add(label_);
-  d.add_number(value_);
-  d.add(unit_);
+  d.add_number(value_.get());
+  d.add(unit_.get());
 }
 
 MICROVIEW_INLINE MICROVIEW_IMPL(sparkline) MICROVIEW_INLINE MICROVIEW_IMPL(gauge) MICROVIEW_INLINE

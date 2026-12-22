@@ -40,6 +40,7 @@ std::string row(const memory_backend &m, int y) {
 bool contains(const std::string &s, const std::string &part) { return s.find(part) != std::string::npos; }
 
 std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 string_view at(reloco::span<const string_view> s, std::size_t i) { return s[i]; }
 
@@ -80,7 +81,7 @@ protected:
 };
 
 // Opens @p d, handles the queued input and gives the command that ended it (0 while it is still open).
-command_id run_dialog(application &app, dialog &d) {
+command_id run_dialog(application &app, const dialog &d) {
   command_id ended = 0;
   app.open(d, [&ended](command_id c) noexcept { ended = c; });
   EXPECT_TRUE(app.pump());
@@ -272,8 +273,8 @@ TEST(ContextMenu, PopupMenuGivesThePickAndZeroOnAClickOutside) {
   class opener : public view {
   public:
     opener(command_id &out) noexcept : view({0, 0, 40, 12}), out_(&out) { set_focusable(true); }
-    void draw(canvas &) noexcept override {}
-    void handle_event(event &e) noexcept override {
+    void draw(canvas &) const noexcept override {}
+    void handle_event(event &e) const noexcept override {
       if (e.is_char(U'm')) {
         e.clear();
         const reloco::value_ptr<command_id> out = out_; // near the corner: moved to fit

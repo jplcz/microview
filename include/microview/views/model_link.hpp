@@ -49,13 +49,13 @@ public:
   [[nodiscard]] virtual reloco::optional<std::size_t> model_current_row() const noexcept = 0;
 
   /** @brief Rows came or went; @p current is where the current row is now, none when it went. */
-  virtual void model_rows_changed(reloco::optional<std::size_t> current) noexcept = 0;
+  virtual void model_rows_changed(reloco::optional<std::size_t> current) const noexcept = 0;
 
   /** @brief Values or header titles changed: draw again. */
-  virtual void model_values_changed() noexcept = 0;
+  virtual void model_values_changed() const noexcept = 0;
 
   /** @brief The model is being destroyed: show no rows. */
-  virtual void model_detached() noexcept = 0;
+  virtual void model_detached() const noexcept = 0;
 };
 
 /** @brief Follows a model for a `model_client`; see the file comment. */
@@ -63,9 +63,9 @@ class RELOCO_POINTER MICROVIEW_API model_link final : public model_listener {
 public:
   /** @brief A link for @p client, which is @p owner (the view whose timer loads rows later); both own the link. */
   // the client owns the link, so outlives it.
-  model_link(model_client &client RELOCO_LIFETIMEBOUND, view &owner RELOCO_LIFETIMEBOUND) noexcept
+  model_link(const model_client &client RELOCO_LIFETIMEBOUND, const view &owner RELOCO_LIFETIMEBOUND) noexcept
       : client_(&client), later_(owner) {
-    later_.on_expiry([this]() noexcept { show_rows(shown_first_, shown_count_); });
+    later_.on_expiry([this]() noexcept { show_rows(shown_first_.get(), shown_count_.get()); });
   }
   ~model_link() override;
   model_link(const model_link &) = delete;
@@ -74,53 +74,53 @@ public:
   model_link &operator=(model_link &&) = delete;
 
   /** @brief Follows @p model (it must outlive the link, or tell it when it goes, which models do). */
-  void follow(item_model &model) noexcept { model.listen(*this); }
+  void follow(const item_model &model) const noexcept { model.listen(*this); }
 
   /** @brief Stops following the model. */
-  void drop() noexcept;
+  void drop() const noexcept;
 
   /** @brief The model followed; none when it follows none. */
-  [[nodiscard]] reloco::optional<item_model &> model() const noexcept { return listened(); }
+  [[nodiscard]] reloco::optional<const item_model &> model() const noexcept { return listened(); }
 
   /** @brief The model's row count at the top level; 0 without a model. */
   [[nodiscard]] std::size_t rows() const noexcept;
 
   /** @brief The view shows @p visible rows from @p first: loads more rows if those come near the end. */
-  void show_rows(std::size_t first, std::size_t visible) noexcept;
+  void show_rows(std::size_t first, std::size_t visible) const noexcept;
 
 private:
-  void data_changed(const model_index &first, const model_index &last) noexcept override;
-  void header_changed(orientation o, std::size_t first, std::size_t last) noexcept override;
-  void rows_inserting(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-  void rows_inserted(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-  void rows_removing(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-  void rows_removed(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-  void columns_inserted(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-  void columns_removed(const model_index &parent, std::size_t first, std::size_t last) noexcept override;
-  void model_resetting() noexcept override;
-  void model_reset() noexcept override;
-  void model_gone() noexcept override;
+  void data_changed(const model_index &first, const model_index &last) const noexcept override;
+  void header_changed(orientation o, std::size_t first, std::size_t last) const noexcept override;
+  void rows_inserting(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+  void rows_inserted(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+  void rows_removing(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+  void rows_removed(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+  void columns_inserted(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+  void columns_removed(const model_index &parent, std::size_t first, std::size_t last) const noexcept override;
+  void model_resetting() const noexcept override;
+  void model_reset() const noexcept override;
+  void model_gone() const noexcept override;
 
   // Remembers the key of the client's current row, before a change.
-  void remember() noexcept;
+  void remember() const noexcept;
   // Finds that row again and tells the client, after a change.
-  void restore() noexcept;
+  void restore() const noexcept;
 
   // The view this link is a member of.
-  [[nodiscard]] model_client &client() const noexcept {
+  [[nodiscard]] const model_client &client() const noexcept {
     RELOCO_UNSAFE("client_ is the view this link is a member of (list_box, table_view): it lives as long as the link") {
       return *client_;
     }
   }
 
-  reloco::value_ptr<model_client> client_;
-  item_key key_{};
-  bool keyed_ = false;
+  reloco::value_ptr<const model_client> client_;
+  reloco::cell<item_key> key_{};
+  reloco::cell<bool> keyed_{false};
   view_timer later_;            // loads rows asked for while the model told of a change
-  std::size_t shown_first_ = 0; // what the view showed when it last asked
-  std::size_t shown_count_ = 0;
-  bool fetching_ = false; // in show_rows: the model's changes call the view, which calls show_rows again
-  bool telling_ = false;  // in a call to the client, from a model's notification
+  reloco::cell<std::size_t> shown_first_{0}; // what the view showed when it last asked
+  reloco::cell<std::size_t> shown_count_{0};
+  reloco::cell<bool> fetching_{false}; // in show_rows: the model's changes call the view, which calls show_rows again
+  reloco::cell<bool> telling_{false};  // in a call to the client, from a model's notification
 };
 
 } // namespace microview

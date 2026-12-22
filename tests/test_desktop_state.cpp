@@ -68,7 +68,7 @@ TEST(DesktopState, SavesAndRestoresBoundsOrderZoomAndFocus) {
   EXPECT_EQ(f.app.desktop().current().as_ptr(), &f.b);
   // b is above a: the desktop's top child is b.
   view *top = nullptr;
-  f.app.desktop().for_each([&top](view &v) noexcept { top = &v; });
+  f.app.desktop().for_each([&top](const view &v) noexcept { top = &v; });
   EXPECT_EQ(top, &f.b);
 }
 

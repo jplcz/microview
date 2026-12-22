@@ -10,7 +10,7 @@ namespace microview {
 
 namespace detail::desktop_state {
 
-[[nodiscard]] inline reloco::optional<window &> find(reloco::span<const tracked_window> windows,
+[[nodiscard]] inline reloco::optional<const window &> find(reloco::span<const tracked_window> windows,
                                                      string_view id) noexcept {
   for (const tracked_window &t : windows) {
     if (t.target && t.id == id) {
@@ -38,10 +38,10 @@ namespace detail::desktop_state {
 MICROVIEW_INLINE void capture_desktop(application &app, reloco::span<const tracked_window> windows,
                                       desktop_state &out) noexcept {
   out = desktop_state{};
-  class desktop &d = app.desktop();
+  const class desktop &d = app.desktop(); // read only
   // The desktop's children from the bottom: their place in that order is z.
   int z = 0;
-  d.for_each([&windows, &out, &z, &d](view &v) noexcept {
+  d.for_each([&windows, &out, &z, &d](const view &v) noexcept {
     for (const tracked_window &t : windows) {
       if (!t.target || t.target.as_ptr() != &v || out.windows.full()) {
         continue;
@@ -80,7 +80,7 @@ MICROVIEW_INLINE void capture_desktop(application &app, reloco::span<const track
 
 MICROVIEW_INLINE void apply_desktop(application &app, reloco::span<const tracked_window> windows,
                                     const desktop_state &state) noexcept {
-  class desktop &d = app.desktop();
+  const class desktop &d = app.desktop();
   const extent area = d.size();
   // Bottom first, so that bringing each to the front leaves them in order.
   int next = -1;
@@ -100,7 +100,7 @@ MICROVIEW_INLINE void apply_desktop(application &app, reloco::span<const tracked
       if (s.z != lowest) {
         continue;
       }
-      const reloco::optional<window &> w = detail::desktop_state::find(windows, s.id.view());
+      const reloco::optional<const window &> w = detail::desktop_state::find(windows, s.id.view());
       if (!w) {
         continue;
       }
@@ -125,7 +125,7 @@ MICROVIEW_INLINE void apply_desktop(application &app, reloco::span<const tracked
     }
     next = lowest;
   }
-  if (const reloco::optional<window &> w = detail::desktop_state::find(windows, state.focused.view());
+  if (const reloco::optional<const window &> w = detail::desktop_state::find(windows, state.focused.view());
       w && w->owner().as_ptr() == &d) {
     d.focus(*w);
   }

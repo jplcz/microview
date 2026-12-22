@@ -55,7 +55,7 @@ public:
    * must too) and @p alloc.
    */
   explicit live_document(
-      group &place RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS,
+      const group &place RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS,
       const view_load_options &options RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS = default_live_options,
       reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept;
   ~live_document();
@@ -78,11 +78,11 @@ public:
   [[nodiscard]] view_set &views() & noexcept RELOCO_LIFETIMEBOUND { return sets_[current_]; }
   view_set &views() && = delete;
   /** @brief The root shown; null before the first load that worked. */
-  [[nodiscard]] reloco::optional<view &> root() const noexcept {
+  [[nodiscard]] reloco::optional<const view &> root() const noexcept {
     RELOCO_UNSAFE("root_ is null or the root of the current set, which this document owns") { return root_.as_mut(); }
   }
   /** @brief The group the views are shown in. */
-  [[nodiscard]] group &place() const noexcept RELOCO_LIFETIMEBOUND { return place_; }
+  [[nodiscard]] const group &place() const noexcept RELOCO_LIFETIMEBOUND { return place_; }
   /** @brief The last mistake told (empty after a load that worked). */
   [[nodiscard]] const view_load_error &last_error() const & noexcept RELOCO_LIFETIMEBOUND { return last_error_; }
   const view_load_error &last_error() const && = delete;
@@ -93,11 +93,11 @@ private:
   // Focuses the view @p id of the views shown, and the groups on the way to it.
   void focus_id(string_view id) noexcept;
 
-  group &place_;
+  const group &place_;
   const view_load_options &options_;
   reloco::array<view_set, 2> sets_;
   std::size_t current_{0};
-  reloco::value_ptr<view> root_{};
+  reloco::value_ptr<const view> root_{};
   loaded_fn loaded_{};
   error_fn error_{};
   view_load_error last_error_{};

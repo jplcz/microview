@@ -19,7 +19,7 @@ using namespace microview;
 
 namespace {
 
-std::string tree(view &root, bool hidden_too = false) {
+std::string tree(const view &root, bool hidden_too = false) {
   std::string out;
   reloco::sink s;
   s.ctx = &out;
@@ -32,7 +32,7 @@ std::string tree(view &root, bool hidden_too = false) {
 
 struct plain final : view {
   using view::view;
-  void draw(canvas & /*c*/) noexcept override {}
+  void draw(canvas & /*c*/) const noexcept override {}
 };
 
 } // namespace

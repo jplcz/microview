@@ -13,13 +13,13 @@
 namespace microview {
 
 MICROVIEW_INLINE diff_view::diff_view(rect bounds, reloco::allocator_ref alloc) noexcept
-    : view(bounds), left_(alloc), right_(alloc), rows_(alloc) {
+    : view(bounds), left_(std::in_place, alloc), right_(std::in_place, alloc), rows_(std::in_place, alloc) {
   set_focusable(true);
 }
 
 MICROVIEW_INLINE diff_view::~diff_view() = default;
 
-MICROVIEW_INLINE result<void> diff_view::split(string_view text, reloco::vector<string_view> &lines) noexcept {
+MICROVIEW_INLINE result<void> diff_view::split(string_view text, reloco::vector<string_view> &lines) const noexcept {
   lines.clear();
   std::size_t from = 0;
   while (from < text.size()) {
@@ -33,23 +33,26 @@ MICROVIEW_INLINE result<void> diff_view::split(string_view text, reloco::vector<
   return {};
 }
 
-MICROVIEW_INLINE result<void> diff_view::set_texts(string_view left, string_view right) noexcept {
-  current_ = 0;
-  top_ = 0;
-  scroll_ = 0;
+MICROVIEW_INLINE result<void> diff_view::set_texts(string_view left, string_view right) const noexcept {
+  const auto right_ref = right_.borrow_mut();
+  const auto left_ref = left_.borrow_mut();
+  const auto rows = rows_.borrow_mut();
+  current_.set(0);
+  top_.set(0);
+  scroll_.set(0);
   invalidate();
-  if (const result<void> r = split(left, left_); !r) {
-    rows_.clear();
+  if (const result<void> r = split(left, (*left_ref)); !r) {
+    rows->clear();
     return r;
   }
-  if (const result<void> r = split(right, right_); !r) {
-    rows_.clear();
+  if (const result<void> r = split(right, (*right_ref)); !r) {
+    rows->clear();
     return r;
   }
   if (const result<void> r = compare(); !r) {
-    left_.clear();
-    right_.clear();
-    rows_.clear();
+    left_ref->clear();
+    right_ref->clear();
+    rows->clear();
     return r;
   }
   return {};
@@ -57,12 +60,15 @@ MICROVIEW_INLINE result<void> diff_view::set_texts(string_view left, string_view
 
 // Myers' O(ND) algorithm: for each number of differences d, the furthest each diagonal k = x - y reaches. Every d's
 // furthest points are kept (diagonals -d-1 to d+1) to walk the path back from the end.
-MICROVIEW_INLINE result<void> diff_view::compare() noexcept {
+MICROVIEW_INLINE result<void> diff_view::compare() const noexcept {
+  const auto right_ref = right_.borrow();
+  const auto left_ref = left_.borrow();
+  const auto rows = rows_.borrow_mut();
   using index = std::ptrdiff_t;
-  rows_.clear();
-  const reloco::allocator_ref alloc = rows_.get_allocator();
-  const result<index> left_count = reloco::checked_cast<index>(left_.size());
-  const result<index> right_count = reloco::checked_cast<index>(right_.size());
+  rows->clear();
+  const reloco::allocator_ref alloc = rows->get_allocator();
+  const result<index> left_count = reloco::checked_cast<index>(left_ref->size());
+  const result<index> right_count = reloco::checked_cast<index>(right_ref->size());
   if (!left_count || !right_count) {
     return reloco::unexpected(error::out_of_range);
   }
@@ -81,7 +87,7 @@ MICROVIEW_INLINE result<void> diff_view::compare() noexcept {
     for (index k = -d; k <= d; k += 2) {
       index x = k == -d || (k != d && reach[at(k - 1)] < reach[at(k + 1)]) ? reach[at(k + 1)] : reach[at(k - 1)] + 1;
       index y = x - k;
-      while (x < n && y < m && left_[to_size(x)] == right_[to_size(y)]) {
+      while (x < n && y < m && (*left_ref)[to_size(x)] == (*right_ref)[to_size(y)]) {
         ++x;
         ++y;
       }
@@ -116,11 +122,11 @@ MICROVIEW_INLINE result<void> diff_view::compare() noexcept {
     y = prev_y;
   }
   // In order, with each run of removed and added lines paired up as changed ones.
-  RELOCO_RETURN_IF_ERROR(rows_.try_reserve(path.size()));
+  RELOCO_RETURN_IF_ERROR(rows->try_reserve(path.size()));
   std::size_t i = path.size();
   while (i > 0) {
     if (path[i - 1].kind == diff_kind::same) {
-      RELOCO_RETURN_IF_ERROR(rows_.try_push_back(path[--i]));
+      RELOCO_RETURN_IF_ERROR(rows->try_push_back(path[--i]));
       continue;
     }
     std::size_t end = i; // the run is path[end, i), last first
@@ -147,13 +153,13 @@ MICROVIEW_INLINE result<void> diff_view::compare() noexcept {
     };
     for (; r < paired; ++r, ++a) {
       RELOCO_RETURN_IF_ERROR(
-          rows_.try_push_back({nth(diff_kind::removed, r).left, nth(diff_kind::added, a).right, diff_kind::changed}));
+          rows->try_push_back({nth(diff_kind::removed, r).left, nth(diff_kind::added, a).right, diff_kind::changed}));
     }
     for (; r < removed; ++r) {
-      RELOCO_RETURN_IF_ERROR(rows_.try_push_back(nth(diff_kind::removed, r)));
+      RELOCO_RETURN_IF_ERROR(rows->try_push_back(nth(diff_kind::removed, r)));
     }
     for (; a < added; ++a) {
-      RELOCO_RETURN_IF_ERROR(rows_.try_push_back(nth(diff_kind::added, a)));
+      RELOCO_RETURN_IF_ERROR(rows->try_push_back(nth(diff_kind::added, a)));
     }
     i = end;
   }
@@ -161,26 +167,29 @@ MICROVIEW_INLINE result<void> diff_view::compare() noexcept {
 }
 
 MICROVIEW_INLINE std::size_t diff_view::change_count() const noexcept {
+  const auto rows = rows_.borrow();
   std::size_t n = 0;
-  for (std::size_t i = 0; i < rows_.size(); ++i) {
+  for (std::size_t i = 0; i < rows->size(); ++i) {
     n += starts_change(i) ? std::size_t{1} : std::size_t{0};
   }
   return n;
 }
 
-MICROVIEW_INLINE void diff_view::set_current_row(std::size_t row) noexcept {
-  current_ = rows_.empty() ? 0 : (row < rows_.size() ? row : rows_.size() - 1);
+MICROVIEW_INLINE void diff_view::set_current_row(std::size_t row) const noexcept {
+  const auto rows = rows_.borrow();
+  current_.set(rows->empty() ? 0 : (row < rows->size() ? row : rows->size() - 1));
   const std::size_t height = to_size(size().height > 0 ? size().height : 1);
-  if (current_ < top_) {
-    top_ = current_;
-  } else if (current_ >= top_ + height) {
-    top_ = current_ - height + 1;
+  if (current_.get() < top_.get()) {
+    top_.set(current_.get());
+  } else if (current_.get() >= top_.get() + height) {
+    top_.set(current_.get() - height + 1);
   }
   invalidate();
 }
 
-MICROVIEW_INLINE bool diff_view::next_change() noexcept {
-  for (std::size_t i = current_ + 1; i < rows_.size(); ++i) {
+MICROVIEW_INLINE bool diff_view::next_change() const noexcept {
+  const auto rows = rows_.borrow();
+  for (std::size_t i = current_.get() + 1; i < rows->size(); ++i) {
     if (starts_change(i)) {
       set_current_row(i);
       return true;
@@ -189,8 +198,8 @@ MICROVIEW_INLINE bool diff_view::next_change() noexcept {
   return false;
 }
 
-MICROVIEW_INLINE bool diff_view::previous_change() noexcept {
-  for (std::size_t i = current_; i > 0; --i) {
+MICROVIEW_INLINE bool diff_view::previous_change() const noexcept {
+  for (std::size_t i = current_.get(); i > 0; --i) {
     if (starts_change(i - 1)) {
       set_current_row(i - 1);
       return true;
@@ -199,25 +208,26 @@ MICROVIEW_INLINE bool diff_view::previous_change() noexcept {
   return false;
 }
 
-MICROVIEW_INLINE bool diff_view::handle_key(const event &e) noexcept {
+MICROVIEW_INLINE bool diff_view::handle_key(const event &e) const noexcept {
+  const auto rows = rows_.borrow();
   const std::size_t page = to_size(size().height > 1 ? size().height - 1 : 1);
   if (e.is_key(key::up)) {
-    set_current_row(current_ > 0 ? current_ - 1 : 0);
+    set_current_row(current_.get() > 0 ? current_.get() - 1 : 0);
   } else if (e.is_key(key::down)) {
-    set_current_row(current_ + 1);
+    set_current_row(current_.get() + 1);
   } else if (e.is_key(key::page_up)) {
-    set_current_row(current_ > page ? current_ - page : 0);
+    set_current_row(current_.get() > page ? current_.get() - page : 0);
   } else if (e.is_key(key::page_down)) {
-    set_current_row(current_ + page);
+    set_current_row(current_.get() + page);
   } else if (e.is_key(key::home) || e.is_key(key::home, modifiers::ctrl)) {
     set_current_row(0);
   } else if (e.is_key(key::end) || e.is_key(key::end, modifiers::ctrl)) {
-    set_current_row(rows_.size());
+    set_current_row(rows->size());
   } else if (e.is_key(key::left)) {
-    scroll_ = scroll_ > 4 ? scroll_ - 4 : 0;
+    scroll_.set(scroll_.get() > 4 ? scroll_.get() - 4 : 0);
     invalidate();
   } else if (e.is_key(key::right)) {
-    scroll_ += 4;
+    scroll_.set(scroll_.get() + (4));
     invalidate();
   } else if (e.is_char(U'n') || e.is_key(key::f7)) {
     (void)next_change();
@@ -229,16 +239,17 @@ MICROVIEW_INLINE bool diff_view::handle_key(const event &e) noexcept {
   return true;
 }
 
-MICROVIEW_INLINE void diff_view::handle_event(event &e) noexcept {
+MICROVIEW_INLINE void diff_view::handle_event(event &e) const noexcept {
+  const auto rows = rows_.borrow();
   if (e.kind == event_kind::mouse) {
     if (e.button == mouse_button::wheel_up || e.button == mouse_button::wheel_down) {
       const std::size_t height = to_size(size().height);
-      const std::size_t most = rows_.size() > height ? rows_.size() - height : 0;
-      top_ = e.button == mouse_button::wheel_up ? (top_ > 3 ? top_ - 3 : 0) : (top_ + 3 < most ? top_ + 3 : most);
+      const std::size_t most = rows->size() > height ? rows->size() - height : 0;
+      top_.set(e.button == mouse_button::wheel_up ? (top_.get() > 3 ? top_.get() - 3 : 0) : (top_.get() + 3 < most ? top_.get() + 3 : most));
       invalidate();
       e.clear();
     } else if (e.button == mouse_button::left && e.action == mouse_action::press && e.pos.y >= 0) {
-      set_current_row(top_ + to_size(e.pos.y));
+      set_current_row(top_.get() + to_size(e.pos.y));
       e.clear();
     }
     return;
@@ -248,7 +259,7 @@ MICROVIEW_INLINE void diff_view::handle_event(event &e) noexcept {
   }
 }
 
-MICROVIEW_INLINE void diff_view::draw_side(const canvas &c, int y, std::size_t line, bool left, const style &st,
+MICROVIEW_INLINE void diff_view::draw_side(canvas &c, int y, std::size_t line, bool left, const style &st,
                                            int number_width) const noexcept {
   const style number = theme::overlay(st, c.colors().muted);
   c.fill({0, y, c.size().width, 1}, U' ', st);
@@ -256,35 +267,38 @@ MICROVIEW_INLINE void diff_view::draw_side(const canvas &c, int y, std::size_t l
     return;
   }
   (void)c.print({0, y}, number, "{:>{}}", line + 1, number_width);
-  const canvas text = c.sub({number_width + 1, y, c.size().width - number_width - 1, 1});
+  canvas text = c.sub({number_width + 1, y, c.size().width - number_width - 1, 1});
   const string_view s = left ? left_line(line) : right_line(line);
   // Sideways scroll by whole bytes, at a character boundary.
-  std::size_t from = to_size(scroll_);
+  std::size_t from = to_size(scroll_.get());
   while (from < s.size() && (static_cast<unsigned char>(s[from]) & 0xc0U) == 0x80U) {
     ++from;
   }
   (void)text.text({0, 0}, from < s.size() ? s.substr(from) : string_view{}, st);
 }
 
-MICROVIEW_INLINE void diff_view::draw(canvas &c) noexcept {
+MICROVIEW_INLINE void diff_view::draw(canvas &c) const noexcept {
+  const auto right_ref = right_.borrow();
+  const auto left_ref = left_.borrow();
+  const auto rows = rows_.borrow();
   const theme &t = c.colors();
   const int half = (size().width - 1) / 2;
-  const std::size_t lines = left_.size() > right_.size() ? left_.size() : right_.size();
+  const std::size_t lines = left_ref->size() > right_ref->size() ? left_ref->size() : right_ref->size();
   int number_width = 3;
   for (std::size_t n = 1000; n <= lines; n *= 10) {
     ++number_width;
   }
-  const canvas left_side = c.sub({0, 0, half, size().height});
-  const canvas right_side = c.sub({half + 1, 0, size().width - half - 1, size().height});
+  canvas left_side = c.sub({0, 0, half, size().height});
+  canvas right_side = c.sub({half + 1, 0, size().width - half - 1, size().height});
   c.fill(c.bounds(), U' ', t.list);
   for (int y = 0; y < size().height; ++y) {
     (void)c.put({half, y}, U'│', t.list);
-    const std::size_t i = top_ + to_size(y);
-    if (i >= rows_.size()) {
+    const std::size_t i = top_.get() + to_size(y);
+    if (i >= rows->size()) {
       continue;
     }
-    const diff_row &r = rows_[i];
-    const style &body = i == current_ ? (focused() ? t.list_focused : t.list_selected) : t.list;
+    const diff_row &r = (*rows)[i];
+    const style &body = i == current_.get() ? (focused() ? t.list_focused : t.list_selected) : t.list;
     const style &mark = r.kind == diff_kind::changed ? t.warning : (r.kind == diff_kind::same ? t.muted : t.error);
     const style left_style = r.kind == diff_kind::same ? body : theme::overlay(body, mark);
     const style right_style =
@@ -294,14 +308,15 @@ MICROVIEW_INLINE void diff_view::draw(canvas &c) noexcept {
   }
 }
 
-MICROVIEW_INLINE void diff_view::describe(description &d) noexcept {
+MICROVIEW_INLINE void diff_view::describe(description &d) const noexcept {
+  const auto rows = rows_.borrow();
   d.add("diff");
-  if (rows_.empty()) {
+  if (rows->empty()) {
     return;
   }
-  const diff_row &r = rows_[current_];
+  const diff_row &r = (*rows)[current_.get()];
   d.add("row");
-  d.add_position(current_ + 1, rows_.size());
+  d.add_position(current_.get() + 1, rows->size());
   if (r.kind != diff_kind::same) {
     d.add(r.kind == diff_kind::removed ? "removed" : (r.kind == diff_kind::added ? "added" : "changed"));
   }

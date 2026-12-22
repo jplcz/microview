@@ -62,7 +62,7 @@ public:
     const int room = length_ - at_;
     len = len < room ? len : (room > 0 ? room : 0);
     const span_of_cells out{at_, len};
-    at_ += len + gap_;
+    at_ += len + gap_.get();
     return out;
   }
 
@@ -70,7 +70,7 @@ private:
   int length_{0};
   int spare_{0};
   int weights_{0};
-  int gap_{0};
+  reloco::cell<int> gap_{0};
   int seen_{0};
   int given_{0};
   int at_{0};
@@ -85,7 +85,7 @@ private:
 
 /** @brief A view and how to size it, for `lay_out`. */
 struct RELOCO_POINTER layout_item {
-  reloco::optional<view &> item{};
+  reloco::optional<const view &> item{};
   int size{0};   ///< Cells along the direction.
   int weight{0}; ///< Share of what is left over.
 };
@@ -106,27 +106,27 @@ public:
 
   /** @brief Adds @p v after the others and lays the box out again. */
   // a child, unlinked by the group when either is destroyed.
-  void add(view &v) noexcept {
+  void add(const view &v) const noexcept {
     insert(v);
     relayout();
   }
 
   [[nodiscard]] box_direction direction() const noexcept { return direction_; }
-  [[nodiscard]] int gap() const noexcept { return gap_; }
-  void set_gap(int gap) noexcept {
-    gap_ = gap > 0 ? gap : 0;
+  [[nodiscard]] int gap() const noexcept { return gap_.get(); }
+  void set_gap(int gap) const noexcept {
+    gap_.set(gap > 0 ? gap : 0);
     relayout();
   }
 
   /** @brief Places the children again from their layout hints. */
-  void relayout() noexcept;
+  void relayout() const noexcept;
 
 protected:
-  void resized(extent old_size) noexcept override;
+  void resized(extent old_size) const noexcept override;
 
 private:
   box_direction direction_{box_direction::row};
-  int gap_{0};
+  reloco::cell<int> gap_{0};
 };
 
 /** @brief A row or a column of a `grid`: @p size cells, and a share @p weight of what is left over. */
@@ -171,53 +171,53 @@ public:
 
   /** @brief Adds @p v after the others (into the next cell) and lays the grid out again. */
   // a child, unlinked by the group when either is destroyed.
-  void add(view &v) noexcept {
+  void add(const view &v) const noexcept {
     insert(v);
     relayout();
   }
 
   // kept, as the constructor's are; the caller keeps them alive.
   void set_tracks(reloco::span<const grid_track> columns RELOCO_LIFETIME_CAPTURE_BY_THIS,
-                  reloco::span<const grid_track> rows RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    columns_ = columns;
-    rows_ = rows;
+                  reloco::span<const grid_track> rows RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept {
+    columns_.set(columns);
+    rows_.set(rows);
     relayout();
   }
   /** @brief The cells of the children, in the order they were added. */
   // kept, as the tracks are; the caller keeps them alive.
-  void set_cells(reloco::span<const grid_cell> cells RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    cells_ = cells;
+  void set_cells(reloco::span<const grid_cell> cells RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept {
+    cells_.set(cells);
     relayout();
   }
   /** @brief Cells between columns and between rows. */
-  void set_gap(int column_gap, int row_gap) noexcept {
-    column_gap_ = column_gap > 0 ? column_gap : 0;
-    row_gap_ = row_gap > 0 ? row_gap : 0;
+  void set_gap(int column_gap, int row_gap) const noexcept {
+    column_gap_.set(column_gap > 0 ? column_gap : 0);
+    row_gap_.set(row_gap > 0 ? row_gap : 0);
     relayout();
   }
 
-  [[nodiscard]] reloco::span<const grid_track> columns() const noexcept { return columns_; }
-  [[nodiscard]] reloco::span<const grid_track> rows() const noexcept { return rows_; }
-  [[nodiscard]] reloco::span<const grid_cell> cells() const noexcept { return cells_; }
-  [[nodiscard]] int column_gap() const noexcept { return column_gap_; }
-  [[nodiscard]] int row_gap() const noexcept { return row_gap_; }
+  [[nodiscard]] reloco::span<const grid_track> columns() const noexcept { return columns_.get(); }
+  [[nodiscard]] reloco::span<const grid_track> rows() const noexcept { return rows_.get(); }
+  [[nodiscard]] reloco::span<const grid_cell> cells() const noexcept { return cells_.get(); }
+  [[nodiscard]] int column_gap() const noexcept { return column_gap_.get(); }
+  [[nodiscard]] int row_gap() const noexcept { return row_gap_.get(); }
   /** @brief The cell of the child added @p index-th: given, or flowed into. */
   [[nodiscard]] grid_cell cell_of(std::size_t index) const noexcept;
   /** @brief The area, in the grid, of @p cell. */
   [[nodiscard]] rect area_of(grid_cell cell) const noexcept;
 
   /** @brief Places the children again in their cells. */
-  void relayout() noexcept;
+  void relayout() const noexcept;
 
 protected:
-  void resized(extent old_size) noexcept override;
+  void resized(extent old_size) const noexcept override;
 
 private:
-  reloco::span<const grid_track> columns_;
-  reloco::span<const grid_track> rows_;
-  reloco::span<const grid_cell> cells_{};
-  int column_gap_{0};
-  int row_gap_{0};
+  reloco::cell<reloco::span<const grid_track>> columns_{};
+  reloco::cell<reloco::span<const grid_track>> rows_{};
+  reloco::cell<reloco::span<const grid_cell>> cells_{};
+  reloco::cell<int> column_gap_{0};
+  reloco::cell<int> row_gap_{0};
 };
 
 /**
@@ -237,13 +237,13 @@ class RELOCO_POINTER MICROVIEW_API splitter : public group {
 public:
   MICROVIEW_OBJECT(splitter, group);
   splitter(rect bounds, box_direction direction) noexcept : group(bounds), direction_(direction) {
-    position_ = length() / 2;
+    position_.set(length() / 2);
     set_focusable(true);
   }
 
   /** @brief Makes @p first and @p second its children, the panes: the first two children are, in order. */
   // children, unlinked by the group when either is destroyed.
-  void set_panes(view &first, view &second) noexcept {
+  void set_panes(const view &first, const view &second) const noexcept {
     insert(first);
     insert(second);
     relayout();
@@ -251,37 +251,37 @@ public:
 
   [[nodiscard]] box_direction direction() const noexcept { return direction_; }
   /** @brief The first pane's size along the direction. */
-  [[nodiscard]] int position() const noexcept { return position_; }
-  [[nodiscard]] int first_minimum() const noexcept { return min_first_; }
-  [[nodiscard]] int second_minimum() const noexcept { return min_second_; }
+  [[nodiscard]] int position() const noexcept { return position_.get(); }
+  [[nodiscard]] int first_minimum() const noexcept { return min_first_.get(); }
+  [[nodiscard]] int second_minimum() const noexcept { return min_second_.get(); }
   /** @brief Moves the divider to @p p cells from the start, as far as the minimums allow. */
-  void set_position(int p) noexcept;
+  void set_position(int p) const noexcept;
   /** @brief The least each pane keeps (1 by default) while there is room for both. */
-  void set_minimums(int first, int second) noexcept {
-    min_first_ = first > 0 ? first : 0;
-    min_second_ = second > 0 ? second : 0;
-    set_position(position_);
+  void set_minimums(int first, int second) const noexcept {
+    min_first_.set(first > 0 ? first : 0);
+    min_second_.set(second > 0 ? second : 0);
+    set_position(position_.get());
   }
-  [[nodiscard]] bool dragging() const noexcept { return dragging_; }
+  [[nodiscard]] bool dragging() const noexcept { return dragging_.get(); }
 
   /** @brief Places the panes and the divider from the position. */
-  void relayout() noexcept;
+  void relayout() const noexcept;
 
-  void handle_event(event &e) noexcept override;
+  void handle_event(event &e) const noexcept override;
 
 protected:
-  void draw_background(canvas &c) noexcept override;
+  void draw_background(canvas &c) const noexcept override;
 
-  void resized(extent old_size) noexcept override;
+  void resized(extent old_size) const noexcept override;
 
 private:
   [[nodiscard]] int length() const noexcept { return direction_ == box_direction::row ? size().width : size().height; }
 
   box_direction direction_{box_direction::row};
-  int position_{0};
-  int min_first_{1};
-  int min_second_{1};
-  bool dragging_{false};
+  reloco::cell<int> position_{0};
+  reloco::cell<int> min_first_{1};
+  reloco::cell<int> min_second_{1};
+  reloco::cell<bool> dragging_{false};
 };
 
 } // namespace microview

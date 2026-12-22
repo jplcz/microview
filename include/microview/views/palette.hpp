@@ -52,7 +52,7 @@ class RELOCO_OWNER MICROVIEW_API command_palette final : public popup {
 public:
   MICROVIEW_OBJECT(command_palette, popup);
   explicit command_palette(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
-      : popup({}), all_(alloc), shown_(alloc), input_({}, query_.as_span()), list_(*this) {
+      : popup({}), all_(std::in_place, alloc), shown_(std::in_place, alloc), input_({}, query_.as_span()), list_(*this) {
     insert(input_);
     insert(list_);
     focus(input_);
@@ -63,10 +63,10 @@ public:
    * command, each command once. False if there was no memory for them all.
    */
   [[nodiscard]] bool set_entries(reloco::span<const palette_entry> extra RELOCO_LIFETIME_CAPTURE_BY_THIS,
-                                 reloco::span<const menu_item> menus RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+                                 reloco::span<const menu_item> menus RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept;
 
   /** @brief Takes @p width columns and at most @p rows of entries. */
-  void configure(int width, int rows) noexcept {
+  void configure(int width, int rows) const noexcept {
     width = width < 12 ? 12 : width;
     rows = rows < 1 ? 1 : rows;
     set_bounds(rect::at(bounds().origin(), {width, rows + 4}));
@@ -76,54 +76,59 @@ public:
   }
 
   /** @brief What was typed. */
-  [[nodiscard]] string_view query() const noexcept { return input_.text(); }
+  [[nodiscard]] reloco::cell_ref<string_view> query() const noexcept RELOCO_LIFETIMEBOUND { return input_.text(); }
   /** @brief The entries that match it, in order. */
-  [[nodiscard]] reloco::span<const palette_entry> shown() const & noexcept RELOCO_LIFETIMEBOUND {
-    return {shown_.data(), shown_.size()};
+  [[nodiscard]] reloco::cell_ref<reloco::span<const palette_entry>> shown() const & noexcept RELOCO_LIFETIMEBOUND {
+    return shown_.borrow().map([](const reloco::vector<palette_entry> &shown) noexcept {
+      return reloco::span<const palette_entry>(shown.data(), shown.size());
+    });
   }
   reloco::span<const palette_entry> shown() const && = delete;
   [[nodiscard]] std::size_t current() const noexcept { return list_.current(); }
 
-  void handle_popup_event(event &e) noexcept override;
+  void handle_popup_event(event &e) const noexcept override;
 
 protected:
-  void draw_background(canvas &c) noexcept override;
+  void draw_background(canvas &c) const noexcept override;
 
 private:
   // The list of matching entries: each title without its `~` marks, its key on the right.
   class RELOCO_POINTER MICROVIEW_API entry_list final : public list_box {
   public:
     MICROVIEW_OBJECT(entry_list, list_box);
-    explicit entry_list(command_palette &owner RELOCO_LIFETIMEBOUND) noexcept : list_box({}), owner_(&owner) {
+    explicit entry_list(const command_palette &owner RELOCO_LIFETIMEBOUND) noexcept : list_box({}), owner_(&owner) {
       set_focusable(false); // the input line keeps the focus; keys reach the list through the palette
     }
-    [[nodiscard]] std::size_t count() const noexcept override { return owner().shown_.size(); }
+    [[nodiscard]] std::size_t count() const noexcept override { const auto shown = owner().shown_.borrow();
+      return shown->size();
+    }
     RELOCO_LT_RETURN(owner)
-    [[nodiscard]] string_view item_text(std::size_t index) noexcept override;
-    void draw_item(canvas &row, std::size_t index, const style &st) noexcept override;
+    [[nodiscard]] reloco::cell_ref<string_view> item_text(std::size_t index) const noexcept override;
+    void draw_item(canvas &row, std::size_t index, const style &st) const noexcept override;
 
   private:
     // The palette this list is a member of.
-    [[nodiscard]] command_palette &owner() const noexcept {
+    [[nodiscard]] const command_palette &owner() const noexcept {
       RELOCO_UNSAFE("owner_ is the palette this list is a member of: it lives as long as the list") { return *owner_; }
     }
 
-    reloco::value_ptr<command_palette> owner_ RELOCO_LT(owner);
+    reloco::value_ptr<const command_palette> owner_ RELOCO_LT(owner);
   };
 
-  [[nodiscard]] bool add(const palette_entry &e) noexcept;
+  [[nodiscard]] bool add(const palette_entry &e) const noexcept;
 
   // Shows the entries matching what was typed, the first of them current.
-  bool refilter() noexcept;
+  bool refilter() const noexcept;
 
-  void run_current() noexcept {
-    if (list_.current() < shown_.size()) {
-      finish(shown_[list_.current()].command);
+  void run_current() const noexcept {
+    const auto shown = shown_.borrow();
+    if (list_.current() < shown->size()) {
+      finish((*shown)[list_.current()].command);
     }
   }
 
-  reloco::vector<palette_entry> all_;
-  reloco::vector<palette_entry> shown_;
+  reloco::ref_cell<reloco::vector<palette_entry>> all_{};
+  reloco::ref_cell<reloco::vector<palette_entry>> shown_{};
   reloco::array<char, 64> query_{};
   input_line input_;
   entry_list list_;

@@ -20,11 +20,11 @@ MICROVIEW_INLINE bool completions::add(string_view s) noexcept {
   return true;
 }
 
-MICROVIEW_INLINE void detail::completion_caret::draw(canvas &c) noexcept { (void)c; }
+MICROVIEW_INLINE void detail::completion_caret::draw(canvas &c) const noexcept { (void)c; }
 
 MICROVIEW_INLINE reloco::optional<point> detail::completion_caret::cursor() const noexcept {
-  const reloco::optional<completion_popup &> list = owner() ? object_cast<completion_popup>(*owner()) : reloco::nullopt;
-  const reloco::optional<input_line &> line = list ? list->line() : reloco::nullopt;
+  const reloco::optional<const completion_popup &> list = owner() ? object_cast<completion_popup>(*owner()) : reloco::nullopt;
+  const reloco::optional<const input_line &> line = list ? list->line() : reloco::nullopt;
   if (!line) {
     return {};
   }
@@ -48,9 +48,9 @@ MICROVIEW_INLINE completion_popup::completion_popup(autocomplete &owner) noexcep
   focus(caret_);
 }
 
-MICROVIEW_INLINE reloco::optional<input_line &> completion_popup::line() const noexcept { return owner().line(); }
+MICROVIEW_INLINE reloco::optional<const input_line &> completion_popup::line() const noexcept { return owner().line(); }
 
-MICROVIEW_INLINE void completion_popup::configure(reloco::span<const string_view> items, int width, int rows) noexcept {
+MICROVIEW_INLINE void completion_popup::configure(reloco::span<const string_view> items, int width, int rows) const noexcept {
   const int count = to_int(items.size());
   const int h = count < 1 ? 1 : (count < rows ? count : rows);
   const bool scrolls = count > h;
@@ -63,7 +63,7 @@ MICROVIEW_INLINE void completion_popup::configure(reloco::span<const string_view
   invalidate();
 }
 
-MICROVIEW_INLINE void completion_popup::handle_popup_event(event &e) noexcept {
+MICROVIEW_INLINE void completion_popup::handle_popup_event(event &e) const noexcept {
   if (e.kind == event_kind::mouse) {
     const bool inside = rect::at({}, size()).contains(e.pos);
     if (e.action == mouse_action::press && !inside) {
@@ -87,26 +87,26 @@ MICROVIEW_INLINE void completion_popup::handle_popup_event(event &e) noexcept {
     finish(0);
   } else if (e.is_key(key::up) || e.is_key(key::down) || e.is_key(key::page_up) || e.is_key(key::page_down)) {
     list_.handle_event(e);
-  } else if (const reloco::optional<input_line &> line = owner().line()) {
+  } else if (const reloco::optional<const input_line &> line = owner().line()) {
     line->handle_event(e); // typing goes on in the line, which asks the list to follow
   }
   e.clear();
 }
 
-MICROVIEW_INLINE autocomplete::autocomplete(input_line &line, completions &storage) noexcept
+MICROVIEW_INLINE autocomplete::autocomplete(const input_line &line, completions &storage) noexcept
     : line_(&line), list_(storage) {
   if (const reloco::optional<autocomplete &> before = line.completion()) {
     before->line_gone();
   }
   RELOCO_UNSAFE("~autocomplete clears it, and ~input_line tells this object (line_gone): completion_ is null or live") {
-    line.completion_ = this;
+    line.completion_.set(reloco::value_ptr<autocomplete>(this));
   }
 }
 
 MICROVIEW_INLINE autocomplete::~autocomplete() {
   close();
-  if (const reloco::optional<input_line &> l = line()) {
-    l->completion_ = nullptr;
+  if (const reloco::optional<const input_line &> l = line()) {
+    l->completion_.set(nullptr);
   }
 }
 
@@ -117,15 +117,15 @@ MICROVIEW_INLINE void autocomplete::line_gone() noexcept {
 
 MICROVIEW_INLINE bool autocomplete::ask() noexcept {
   list_.clear();
-  const reloco::optional<input_line &> l = line();
+  const reloco::optional<const input_line &> l = line();
   if (l && source_) {
-    source_(l->text(), list_);
+    source_(*l->text(), list_);
   }
   return !list_.empty();
 }
 
 MICROVIEW_INLINE bool autocomplete::open() noexcept {
-  const reloco::optional<input_line &> l = line();
+  const reloco::optional<const input_line &> l = line();
   const reloco::optional<view_host &> h = l ? l->host() : reloco::nullopt;
   if (!h || !ask()) {
     close();
@@ -153,11 +153,11 @@ MICROVIEW_INLINE void autocomplete::close() noexcept {
 }
 
 MICROVIEW_INLINE void autocomplete::text_changed() noexcept {
-  const reloco::optional<input_line &> l = line();
+  const reloco::optional<const input_line &> l = line();
   if (!l) {
     return;
   }
-  if (l->text().size() < min_length_ || (!as_you_type_ && !popup_.is_open())) {
+  if (l->text()->size() < min_length_ || (!as_you_type_ && !popup_.is_open())) {
     close();
     return;
   }
@@ -166,7 +166,7 @@ MICROVIEW_INLINE void autocomplete::text_changed() noexcept {
 
 MICROVIEW_INLINE void autocomplete::accept(std::size_t i) noexcept {
   const reloco::span<const string_view> found = list_.entries();
-  const reloco::optional<input_line &> l = line();
+  const reloco::optional<const input_line &> l = line();
   if (l && i < found.size()) {
     (void)l->replace_text(found[i]);
   }

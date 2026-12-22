@@ -89,35 +89,35 @@ public:
   }
 
   /** @brief Offers @p items (they must outlive the box) in the list. */
-  void set_items(reloco::span<const string_view> items RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
-    items_ = items;
-    history_.reset();
+  void set_items(reloco::span<const string_view> items RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept {
+    items_.set(items);
+    history_.get().reset();
   }
   /** @brief Offers the entries of @p h instead, and adds the text to it on Enter. */
-  void set_history(history &h RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept { history_ = h; }
+  void set_history(history &h RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept { history_.set(h); }
 
   /** @brief How many rows the list shows at most; 8 by default. */
-  void set_list_rows(int rows) noexcept { rows_ = rows > 0 ? rows : 1; }
+  void set_list_rows(int rows) const noexcept { rows_.set(rows > 0 ? rows : 1); }
 
   /** @brief Drops the list down (in an application); the item picked replaces the text. */
-  void open_list() noexcept;
+  void open_list() const noexcept;
 
-  void draw(canvas &c) noexcept override;
+  void draw(canvas &c) const noexcept override;
 
-  void handle_event(event &e) noexcept override;
+  void handle_event(event &e) const noexcept override;
 
 private:
-  void picked(std::size_t i) noexcept {
-    const reloco::span<const string_view> items = history_ ? history_->entries() : items_;
+  void picked(std::size_t i) const noexcept {
+    const reloco::span<const string_view> items = history_.get() ? history_.get()->entries() : items_.get();
     if (i < items.size()) {
       const string_view chosen = items[i];
       (void)set_text(chosen);
     }
   }
 
-  reloco::span<const string_view> items_{};
-  reloco::optional<history &> history_{};
-  int rows_{8};
+  reloco::cell<reloco::span<const string_view>> items_{};
+  reloco::cell<reloco::optional<history &>> history_{};
+  reloco::cell<int> rows_{8};
 };
 
 } // namespace microview

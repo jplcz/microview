@@ -75,7 +75,7 @@ TEST(DataBindings, ShowsValuesAndTakesWhatIsTyped) {
   ASSERT_TRUE(f.data.set("/user/name", text("Ada")));
   ASSERT_TRUE(f.data.bind(f.name, "/user/name"));
   ASSERT_TRUE(f.data.bind(f.echo, "/user/name"));
-  EXPECT_EQ(f.name.text(), "Ada");
+  EXPECT_EQ(*f.name.text(), "Ada");
   EXPECT_EQ(f.echo.text(), "Ada");
   ASSERT_TRUE(f.app.start());
   f.w.focus(f.name);
@@ -86,7 +86,7 @@ TEST(DataBindings, ShowsValuesAndTakesWhatIsTyped) {
   EXPECT_EQ(f.changes[0], "/user/name");
 
   ASSERT_TRUE(f.data.set("/user", reloco::json::parse(R"({"name": "Grace"})").value())); // around it
-  EXPECT_EQ(f.name.text(), "Grace");
+  EXPECT_EQ(*f.name.text(), "Grace");
   EXPECT_EQ(f.changes.size(), 1U); // set is not a change the views made
   f.app.stop();
 }
@@ -141,7 +141,7 @@ TEST(DataBindings, FromDocuments) {
   application app(screen);
   view_set views;
   view_load_error error;
-  const result<view &> root = views.load(string_view(R"({"type": "window", "title": "T",
+  const result<const view &> root = views.load(string_view(R"({"type": "window", "title": "T",
       "bounds": [0, 0, 40, 10], "children": [
         {"type": "input", "id": "name", "bounds": [1, 1, 20, 1], "bind": "/name"},
         {"type": "check", "id": "ok", "bounds": [1, 3, 20, 1], "text": "OK", "bind": "/ok"}]})"),

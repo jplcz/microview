@@ -46,7 +46,7 @@ template <std::size_t N> rect nth(const damage_region<N> &d, std::size_t i) {
 class counter : public view {
 public:
   counter(rect r, char32_t ch) noexcept : view(r), ch_(ch) {}
-  void draw(canvas &c) noexcept override {
+  void draw(canvas &c) const noexcept override {
     ++draws;
     c.fill(c.bounds(), ch_, c.colors().window_body);
   }

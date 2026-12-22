@@ -20,6 +20,7 @@ using namespace microview;
 namespace {
 
 std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 constexpr const char *version_one = R"({
   "type": "window", "id": "w", "title": "One", "bounds": [0, 0, 30, 8], "children": [
@@ -41,7 +42,7 @@ TEST(LiveDocument, ReplacesItsViewsKeepingTheFocusAndKeepsThemOnAMistake) {
   std::string last_error;
   doc.on_loaded([&loads](view_set &views) noexcept {
     ++loads;
-    const reloco::optional<view &> root = views.root();
+    const reloco::optional<const view &> root = views.root();
     ASSERT_TRUE(root);
     EXPECT_EQ(views.find<window>("w").as_ptr(), root.as_ptr()); // the new views, before they show
     EXPECT_FALSE(root->owner());
@@ -54,19 +55,19 @@ TEST(LiveDocument, ReplacesItsViewsKeepingTheFocusAndKeepsThemOnAMistake) {
   EXPECT_EQ(loads, 1);
   ASSERT_TRUE(doc.root());
   EXPECT_EQ(doc.root()->owner().as_ptr(), static_cast<group *>(&app.desktop()));
-  const reloco::optional<window &> first = doc.views().find<window>("w");
+  const reloco::optional<const window &> first = doc.views().find<window>("w");
   ASSERT_TRUE(first);
   first->focus(*doc.views().find<view>("name"));
   ASSERT_TRUE(doc.views().find<view>("name")->focused());
 
   ASSERT_TRUE(doc.apply(string_view(version_two)));
   EXPECT_EQ(loads, 2);
-  const reloco::optional<window &> second = doc.views().find<window>("w");
+  const reloco::optional<const window &> second = doc.views().find<window>("w");
   ASSERT_TRUE(second);
   EXPECT_EQ(str(second->title()), "Two");
   EXPECT_EQ(doc.root().as_ptr(), static_cast<view *>(second.as_ptr()));
   std::size_t shown = 0;
-  app.desktop().for_each([&shown](view &) noexcept { ++shown; });
+  app.desktop().for_each([&shown](const view &) noexcept { ++shown; });
   EXPECT_EQ(shown, 1U); // the old window went
   // The button, inserted last, took the focus; the line that had it, by its id, got it back.
   EXPECT_TRUE(doc.views().find<view>("name")->focused());

@@ -8,17 +8,17 @@
 
 namespace microview {
 
-MICROVIEW_INLINE void menu_box::describe(description &d) noexcept {
+MICROVIEW_INLINE void menu_box::describe(description &d) const noexcept {
   d.add("menu");
-  if (current_ < items_.size()) {
-    d.add(items_[current_].title);
-    d.add(items_[current_].hint);
+  if (current_.get() < items_.get().size()) {
+    d.add(items_.get()[current_.get()].title);
+    d.add(items_.get()[current_.get()].hint);
   }
 }
 
-MICROVIEW_INLINE void menu_box::move(bool down) noexcept {
-  const std::size_t n = items_.size();
-  std::size_t i = current_;
+MICROVIEW_INLINE void menu_box::move(bool down) const noexcept {
+  const std::size_t n = items_.get().size();
+  std::size_t i = current_.get();
   for (std::size_t step = 0; step < n; ++step) {
     if (down) {
       i = i == none || i + 1 >= n ? 0 : i + 1;
@@ -32,21 +32,21 @@ MICROVIEW_INLINE void menu_box::move(bool down) noexcept {
   }
 }
 
-MICROVIEW_INLINE void menu_box::draw(canvas &c) noexcept {
+MICROVIEW_INLINE void menu_box::draw(canvas &c) const noexcept {
   const theme &t = c.colors();
   c.fill(c.bounds(), U' ', t.menu);
   c.frame(c.bounds(), t.menu);
   const int w = size().width;
-  for (std::size_t i = 0; i < items_.size(); ++i) {
+  for (std::size_t i = 0; i < items_.get().size(); ++i) {
     const int y = to_int(i) + 1;
-    const menu_item &item = items_[i];
+    const menu_item &item = items_.get()[i];
     if (item.title.empty()) {
       (void)c.put({0, y}, U'├', t.menu);
       c.fill({1, y, w - 2, 1}, U'─', t.menu);
       (void)c.put({w - 1, y}, U'┤', t.menu);
       continue;
     }
-    const style &st = i == current_ ? t.menu_selected : t.menu;
+    const style &st = i == current_.get() ? t.menu_selected : t.menu;
     c.fill({1, y, w - 2, 1}, U' ', st);
     (void)c.hotkey_text({2, y}, item.title, st, theme::overlay(st, t.menu_hotkey));
     if (!item.hint.empty()) {
@@ -55,17 +55,17 @@ MICROVIEW_INLINE void menu_box::draw(canvas &c) noexcept {
   }
 }
 
-MICROVIEW_INLINE void menu_bar::describe(description &d) noexcept {
+MICROVIEW_INLINE void menu_bar::describe(description &d) const noexcept {
   if (active()) {
     popup_.describe(d);
   }
 }
 
-MICROVIEW_INLINE void menu_bar::open(std::size_t i) noexcept {
+MICROVIEW_INLINE void menu_bar::open(std::size_t i) const noexcept {
   if (i >= menus_.size()) {
     return;
   }
-  open_ = i;
+  open_.set(i);
   invalidate();
   const reloco::span<const menu_item> items = menus_[i].items;
   if (items.empty()) {
@@ -88,18 +88,18 @@ MICROVIEW_INLINE void menu_bar::open(std::size_t i) noexcept {
   }
 }
 
-MICROVIEW_INLINE void menu_bar::draw(canvas &c) noexcept {
+MICROVIEW_INLINE void menu_bar::draw(canvas &c) const noexcept {
   const theme &t = c.colors();
   c.fill(c.bounds(), U' ', t.menu);
   for (std::size_t i = 0; i < menus_.size(); ++i) {
     const int x = title_x(i);
-    const style &st = i == open_ ? t.menu_selected : t.menu;
+    const style &st = i == open_.get() ? t.menu_selected : t.menu;
     c.fill({x, 0, title_width(i), 1}, U' ', st);
     (void)c.hotkey_text({x + 1, 0}, menus_[i].title, st, theme::overlay(st, t.menu_hotkey));
   }
 }
 
-MICROVIEW_INLINE void menu_bar::handle_hotkey(event &e) noexcept {
+MICROVIEW_INLINE void menu_bar::handle_hotkey(event &e) const noexcept {
   if (e.is_key(key::f10)) {
     open(0);
     e.clear();
@@ -111,7 +111,7 @@ MICROVIEW_INLINE void menu_bar::handle_hotkey(event &e) noexcept {
   }
 }
 
-MICROVIEW_INLINE void menu_bar::handle_event(event &e) noexcept {
+MICROVIEW_INLINE void menu_bar::handle_event(event &e) const noexcept {
   if (e.kind == event_kind::mouse && e.action == mouse_action::press && e.button == mouse_button::left) {
     const std::size_t i = menu_at(e.pos.x);
     if (i != none) {
@@ -122,22 +122,22 @@ MICROVIEW_INLINE void menu_bar::handle_event(event &e) noexcept {
   }
 }
 
-MICROVIEW_INLINE void menu_bar::menu_key(event &e) noexcept {
+MICROVIEW_INLINE void menu_bar::menu_key(event &e) const noexcept {
   const std::size_t n = menus_.size();
   const bool has_items = popup_.owner() && !popup_.items().empty();
   if (e.is_key(key::escape) || e.is_key(key::f10)) {
     close();
   } else if (e.is_key(key::left)) {
-    open(open_ == 0 ? n - 1 : open_ - 1);
+    open(open_.get() == 0 ? n - 1 : open_.get() - 1);
   } else if (e.is_key(key::right)) {
-    open(open_ + 1 >= n ? 0 : open_ + 1);
+    open(open_.get() + 1 >= n ? 0 : open_.get() + 1);
   } else if (e.is_key(key::up) && has_items) {
     popup_.move(false);
   } else if (e.is_key(key::down) && has_items) {
     popup_.move(true);
   } else if (e.is_key(key::enter)) {
     if (!has_items) {
-      const command_id c = menus_[open_].command;
+      const command_id c = menus_[open_.get()].command;
       close();
       send(c, e);
       return;
@@ -165,17 +165,17 @@ MICROVIEW_INLINE void menu_bar::menu_key(event &e) noexcept {
   e.clear(); // a menu takes every key while it is open
 }
 
-MICROVIEW_INLINE void menu_bar::menu_mouse(event &e) noexcept {
+MICROVIEW_INLINE void menu_bar::menu_mouse(event &e) const noexcept {
   if (bounds().contains(e.pos)) {
     const std::size_t i = menu_at(e.pos.x - bounds().x);
     if (e.action == mouse_action::press && e.button == mouse_button::left) {
-      if (i == open_) {
+      if (i == open_.get()) {
         close();
       } else if (i != none) {
         activate(i, e);
         return;
       }
-    } else if (e.action == mouse_action::move && i != none && i != open_) {
+    } else if (e.action == mouse_action::move && i != none && i != open_.get()) {
       open(i); // sliding along the bar with the button down
     }
     e.clear();

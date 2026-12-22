@@ -58,7 +58,7 @@ TEST(Grid, SpansCoverTheGapsAndCellsOutsideGetNothing) {
 TEST(Grid, LoadsAndSavesFromDocuments) {
   view_set views;
   view_load_error error;
-  const result<view &> root = views.load(string_view(R"({
+  const result<const view &> root = views.load(string_view(R"({
     "type": "grid", "bounds": [0, 0, 30, 6], "gap": 2, "row_gap": 1,
     "columns": [{"size": 8}, {"weight": 1}],
     "rows": [{"size": 1}, {"weight": 1}],

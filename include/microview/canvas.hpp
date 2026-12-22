@@ -180,7 +180,9 @@ public:
    * through it is the link's. The address is copied into the canvas' `link_table` (`with_links`); an empty one draws
    * without a link, as does a canvas without a table or a full table.
    */
-  [[nodiscard]] canvas linked(string_view uri) const noexcept {
+  [[nodiscard]] canvas linked(string_view uri) & noexcept RELOCO_LIFETIMEBOUND { return canvas(*this).linked(uri); }
+  // On a temporary canvas: consumes it (Rust: `self` by value), so a chain borrows only what the first one did.
+  [[nodiscard]] canvas linked(string_view uri) && noexcept {
     canvas c(*this);
     c.link_ = links_ ? links_->intern(uri) : std::uint16_t{0};
     return c;
@@ -192,21 +194,27 @@ public:
    * @brief The same canvas, numbering its cells' links (`cell::link`, `linked`) in @p links, which must outlive it.
    * Without a table, the default, links are not drawn.
    */
-  [[nodiscard]] canvas with_links(link_table &links RELOCO_LIFETIMEBOUND) const noexcept {
+  [[nodiscard]] canvas with_links(link_table &links RELOCO_LIFETIMEBOUND) & noexcept RELOCO_LIFETIMEBOUND { return canvas(*this).with_links(links); }
+  // On a temporary canvas: consumes it (Rust: `self` by value), so a chain borrows only what the first one did.
+  [[nodiscard]] canvas with_links(link_table &links RELOCO_LIFETIMEBOUND) && noexcept {
     canvas c(*this);
     c.links_ = links;
     return c;
   }
 
   /** @brief The same canvas, drawing with @p colors (which must outlive it) instead of its theme. */
-  [[nodiscard]] canvas with_colors(const theme &colors RELOCO_LIFETIMEBOUND) const noexcept {
+  [[nodiscard]] canvas with_colors(const theme &colors RELOCO_LIFETIMEBOUND) & noexcept RELOCO_LIFETIMEBOUND { return canvas(*this).with_colors(colors); }
+  // On a temporary canvas: consumes it (Rust: `self` by value), so a chain borrows only what the first one did.
+  [[nodiscard]] canvas with_colors(const theme &colors RELOCO_LIFETIMEBOUND) && noexcept {
     canvas c(*this);
     c.theme_ = colors;
     return c;
   }
 
   /** @brief The canvas of a child occupying @p local (in this canvas' coordinates); clipped to this canvas. */
-  [[nodiscard]] canvas sub(rect local) const noexcept {
+  [[nodiscard]] canvas sub(rect local) & noexcept RELOCO_LIFETIMEBOUND { return canvas(*this).sub(local); }
+  // On a temporary canvas: consumes it (Rust: `self` by value), so a chain borrows only what the first one did.
+  [[nodiscard]] canvas sub(rect local) && noexcept {
     canvas c(*this);
     c.origin_ = origin_ + local.origin();
     c.clip_ = clip_.intersect(rect::at(c.origin_, local.size()));
@@ -215,7 +223,9 @@ public:
   }
 
   /** @brief The same canvas, drawing only inside @p local as well (in this canvas' coordinates). */
-  [[nodiscard]] canvas clipped(rect local) const noexcept {
+  [[nodiscard]] canvas clipped(rect local) & noexcept RELOCO_LIFETIMEBOUND { return canvas(*this).clipped(local); }
+  // On a temporary canvas: consumes it (Rust: `self` by value), so a chain borrows only what the first one did.
+  [[nodiscard]] canvas clipped(rect local) && noexcept {
     canvas c(*this);
     c.clip_ = clip_.intersect(local.moved(origin_));
     return c;
@@ -232,7 +242,7 @@ public:
    * @brief Puts one character at @p p. A wide character takes two cells; it is dropped when its second half would
    * be clipped. Returns the columns used (0 when clipped or for a zero-width character).
    */
-  int put(point p, char32_t ch, const style &st) const noexcept {
+  int put(point p, char32_t ch, const style &st) noexcept {
     const int w = char_width(ch);
     if (w <= 0) {
       return 0;
@@ -251,7 +261,7 @@ public:
   }
 
   /** @brief Writes UTF-8 @p text from @p p rightwards (invalid bytes show as U+FFFD). Returns the columns used. */
-  int text(point p, string_view text, const style &st) const noexcept {
+  int text(point p, string_view text, const style &st) noexcept {
     int x = p.x;
     std::size_t i = 0;
     while (i < text.size()) {
@@ -262,7 +272,7 @@ public:
     return x - p.x;
   }
 
-  void fill(rect r, char32_t ch, const style &st) const noexcept {
+  void fill(rect r, char32_t ch, const style &st) noexcept {
     const int w = char_width(ch) > 1 ? 2 : 1;
     for (int y = r.y; y < r.bottom(); ++y) {
       for (int x = r.x; x + w <= r.right(); x += w) {
@@ -272,7 +282,7 @@ public:
   }
 
   /** @brief Gives the cells of @p r style @p st, keeping their characters: the shadow of a window or menu. */
-  void shade(rect r, const style &st) const noexcept {
+  void shade(rect r, const style &st) noexcept {
     const rect area = r.moved(origin_).intersect(clip_);
     for (int y = area.y; y < area.bottom(); ++y) {
       for (int x = area.x; x < area.right(); ++x) {
@@ -282,7 +292,7 @@ public:
   }
 
   /** @brief Lays @p over on the cells of @p r (`theme::overlay`: its `fg`, unless default, and `attrs`). */
-  void tint(rect r, const style &over) const noexcept {
+  void tint(rect r, const style &over) noexcept {
     const rect area = r.moved(origin_).intersect(clip_);
     for (int y = area.y; y < area.bottom(); ++y) {
       for (int x = area.x; x < area.right(); ++x) {
@@ -293,7 +303,7 @@ public:
   }
 
   /** @brief Draws a frame along the edge of @p r. */
-  void frame(rect r, const style &st, frame_kind kind = frame_kind::single_line) const noexcept {
+  void frame(rect r, const style &st, frame_kind kind = frame_kind::single_line) noexcept {
     if (r.width < 2 || r.height < 2) {
       return;
     }
@@ -313,7 +323,7 @@ public:
   }
 
   /** @brief Writes a `"~O~pen"`-style text: the parts between `~` in @p hot, the rest in @p normal. */
-  int hotkey_text(point p, string_view text, const style &normal, const style &hot) const noexcept {
+  int hotkey_text(point p, string_view text, const style &normal, const style &hot) noexcept {
     int x = p.x;
     bool highlight = false;
     std::size_t start = 0;
@@ -328,7 +338,7 @@ public:
   }
 
   /** @brief Formats with microfmt straight into cells from @p p. Returns the columns used. */
-  template <typename... Args> int print(point p, const style &st, string_view fmt, const Args &...args) const noexcept {
+  template <typename... Args> int print(point p, const style &st, string_view fmt, const Args &...args) noexcept {
     print_state s{*this, p, st, {}, 0};
     microfmt::format_to(s.as_sink(), fmt, args...);
     if (s.pending_len > 0) {
@@ -339,7 +349,7 @@ public:
 
 private:
   // Writing over half of a wide character blanks its other half.
-  void break_wide_at(point abs) const noexcept {
+  void break_wide_at(point abs) noexcept {
     const cell &c = buffer_.at(abs);
     if (c.width == 2 && buffer_.contains({abs.x + 1, abs.y})) {
       buffer_.at({abs.x + 1, abs.y}) = cell{U' ', c.st, 1};
@@ -352,7 +362,7 @@ private:
   // A sink that writes into cells. microfmt may hand over a code point in two writes: bytes are collected until the
   // sequence its lead byte announces is complete.
   struct RELOCO_POINTER print_state {
-    const canvas &self;
+    canvas &self;
     point pos{};
     style st{};
     reloco::array<char, 4> pending{};

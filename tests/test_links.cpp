@@ -55,10 +55,10 @@ TEST(LinkTable, CanvasDrawsLinkedCells) {
   link_table t;
   screen_buffer frame;
   ASSERT_TRUE(frame.resize({10, 1}));
-  const canvas plain(frame);
+  canvas plain(frame);
   (void)plain.linked("https://x.example").text({0, 0}, "ab", {}); // no table: no link
   EXPECT_EQ(frame.at({0, 0}).link, 0);
-  const canvas c = canvas(frame).with_links(t);
+  canvas c = canvas(frame).with_links(t);
   (void)c.linked("https://x.example").text({0, 0}, "ab", {});
   (void)c.text({2, 0}, "c", {});
   (void)c.linked("https://x.example").put({3, 0}, U'中', {});
@@ -78,7 +78,7 @@ class link_label final : public view {
 public:
   using view::view;
   std::string url = "https://example.org";
-  void draw(canvas &c) noexcept override { (void)c.linked(url).text({0, 0}, "site", {}); }
+  void draw(canvas &c) const noexcept override { (void)c.linked(url).text({0, 0}, "site", {}); }
 };
 
 } // namespace

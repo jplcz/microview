@@ -40,15 +40,15 @@ public:
    * @brief Pops up over @p cell (in @p from's coordinates) holding @p text, all selected; @p done gets
    * `commands::ok` or 0. False (and no call) outside an application or while it is open already.
    */
-  bool open(view &from, rect cell, string_view text, end_handler done) noexcept;
+  bool open(const view &from, rect cell, string_view text, end_handler done) const noexcept;
 
   /** @brief Takes it off the screen, if it is open, without calling its handler. */
-  void close() noexcept;
+  void close() const noexcept;
 
   /** @brief The text (valid until it is edited or opened again). */
-  [[nodiscard]] string_view text() const noexcept { return line_.text(); }
+  [[nodiscard]] reloco::cell_ref<string_view> text() const noexcept RELOCO_LIFETIMEBOUND { return line_.text(); }
 
-  void handle_popup_event(event &e) noexcept override;
+  void handle_popup_event(event &e) const noexcept override;
 
 private:
   reloco::array<char, capacity> buffer_{};

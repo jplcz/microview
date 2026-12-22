@@ -146,7 +146,7 @@ TEST(RadioButtons, KeysClicksAndHotkeys) {
 namespace {
 class bar_watcher : public scroll_client {
 public:
-  void scrolled(scroll_bar &bar) noexcept override { values.push_back(bar.value()); }
+  void scrolled(const scroll_bar &bar) const noexcept override { values.push_back(bar.value()); }
   std::vector<int> values;
 };
 } // namespace
@@ -252,7 +252,7 @@ class numbers : public list_box {
 public:
   using list_box::list_box;
   std::size_t count() const noexcept override { return 1000000; }
-  void draw_item(canvas &row, std::size_t index, const style &st) noexcept override {
+  void draw_item(canvas &row, std::size_t index, const style &st) const noexcept override {
     (void)row.print({1, 0}, st, "#{}", index);
   }
 };
@@ -371,7 +371,7 @@ TEST(MenuBar, ClicksBelowItReachTheViewDrawnThere) {
 namespace {
 
 // Shows a question in @p box, feeds @p keys and returns the answer (0 while it is still open).
-command_id ask(application &app, memory_backend &screen, message_box_dialog &box, string_view title, string_view text,
+command_id ask(application &app, memory_backend &screen, const message_box_dialog &box, string_view title, string_view text,
                message_buttons buttons, std::initializer_list<event> keys) {
   command_id answer = 0;
   box.show(app, title, text, buttons, [&answer](command_id c) noexcept { answer = c; });

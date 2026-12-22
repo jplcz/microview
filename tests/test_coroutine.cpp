@@ -72,18 +72,18 @@ struct screen_fixture {
   }
 };
 
-owned_coro two_questions(application &app, dialog &d, command_id &first, command_id &second) {
+owned_coro two_questions(application &app, const dialog &d, command_id &first, command_id &second) {
   first = co_await show(app, d);
   second = co_await show(app, d); // the same dialog again, once the first is off the screen
 }
 
-owned_coro wait_once(application &app, dialog &d, command_id &out) { out = co_await show(app, d); }
+owned_coro wait_once(application &app, const dialog &d, command_id &out) { out = co_await show(app, d); }
 
-owned_coro confirm(application &app, message_box_dialog &box, command_id &out) {
+owned_coro confirm(application &app, const message_box_dialog &box, command_id &out) {
   out = co_await show_message(app, box, "Quit", "Really quit?", message_buttons::yes_no);
 }
 
-owned_coro menu_flow(view &from, reloco::span<const menu_item> items, command_id &out) {
+owned_coro menu_flow(const view &from, reloco::span<const menu_item> items, command_id &out) {
   out = co_await show_menu(from, {1, 0}, items);
 }
 
@@ -182,7 +182,7 @@ namespace {
 
 using test_reactor = reloco::io::basic_reactor<reloco::io::manual_platform>;
 
-reloco::task<command_id> ask_task(application &app, dialog &d) { co_return co_await show(app, d); }
+reloco::task<command_id> ask_task(application &app, const dialog &d) { co_return co_await show(app, d); }
 
 } // namespace
 

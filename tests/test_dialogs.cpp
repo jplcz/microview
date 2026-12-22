@@ -38,6 +38,7 @@ bool screen_has(const memory_backend &m, const std::string &text) {
 }
 
 std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 struct fixture {
   memory_backend screen{{70, 24}};

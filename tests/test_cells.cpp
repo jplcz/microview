@@ -184,17 +184,17 @@ TEST(Cells, PaintersDrawChecksBarsAndStyledText) {
   EXPECT_TRUE(shows(t.screen, 3, "░░░░░░░ 0%"));
   // Space toggles the check box; so does a click on it (the table is at (1, 1) in the window, cells padded).
   script(t.app, t.screen, "key space");
-  EXPECT_TRUE(t.tasks.row(0).finished);
+  EXPECT_TRUE(t.tasks.row(0)->finished);
   EXPECT_TRUE(shows(t.screen, 2, "[x]"));
   script(t.app, t.screen, "click 3 3");
-  EXPECT_FALSE(t.tasks.row(1).finished);
+  EXPECT_FALSE(t.tasks.row(1)->finished);
   EXPECT_EQ(t.table.current_row(), 1U);
 }
 
 TEST(Cells, EditingPutsTextBackAsTheCellsKind) {
   task_table t;
   script(t.app, t.screen, "key right right\nkey f2\ntype 75\nkey enter"); // Done, row 0
-  EXPECT_EQ(t.tasks.row(0).done, 75);
+  EXPECT_EQ(t.tasks.row(0)->done, 75);
   EXPECT_TRUE(t.table.last_edit());
   EXPECT_TRUE(shows(t.screen, 2, "75%"));
   // Text that is not a number, a number the model refuses, and Esc: the cell stays.
@@ -203,10 +203,10 @@ TEST(Cells, EditingPutsTextBackAsTheCellsKind) {
   script(t.app, t.screen, "key f2\ntype 101\nkey enter");
   EXPECT_EQ(t.table.last_edit().error(), error::out_of_range);
   script(t.app, t.screen, "key f2\ntype 3\nkey esc");
-  EXPECT_EQ(t.tasks.row(0).done, 75);
+  EXPECT_EQ(t.tasks.row(0)->done, 75);
   // Enter edits text; the editor starts with the cell's text, all selected.
   script(t.app, t.screen, "key left\nkey enter\nkey end\ntype !\nkey enter");
-  EXPECT_EQ(t.tasks.row(0).title.view(), "Write docs!");
+  EXPECT_EQ(t.tasks.row(0)->title.view(), "Write docs!");
   // The check box column is not edited as text.
   t.table.set_current(0, 0);
   EXPECT_FALSE(t.table.edit_current());
@@ -217,8 +217,8 @@ TEST(Cells, AnEditFollowsItsRow) {
   script(t.app, t.screen, "key down\nkey right\nkey f2\ntype Launch");
   ASSERT_TRUE(t.tasks.insert(0, make_task("Plan", 0)));
   script(t.app, t.screen, "key enter");
-  EXPECT_EQ(t.tasks.row(2).title.view(), "Launch");
-  EXPECT_EQ(t.tasks.row(0).title.view(), "Plan");
+  EXPECT_EQ(t.tasks.row(2)->title.view(), "Launch");
+  EXPECT_EQ(t.tasks.row(0)->title.view(), "Plan");
   // The row goes while it is edited: nothing is changed.
   script(t.app, t.screen, "key f2\ntype Gone");
   t.tasks.remove(2);
@@ -243,7 +243,7 @@ TEST(Cells, ATableGoingWhileEditingClosesItsEditor) {
     app.desktop().remove(table);
   }
   script(app, screen, "type x\nkey enter"); // nothing is open any more: the keys go to the desktop
-  EXPECT_EQ(tasks.row(0).title.view(), "One");
+  EXPECT_EQ(tasks.row(0)->title.view(), "One");
   app.stop();
 }
 
@@ -266,9 +266,9 @@ TEST(Cells, ATreeTablePaintsAndEditsAfterItsOutline) {
   EXPECT_TRUE(shows(screen, 2, "▾ [ ]"));
   EXPECT_TRUE(shows(screen, 3, "    [ ]"));
   script(app, screen, "key down\nkey space"); // Child's check box
-  EXPECT_TRUE(tree.value(tree.index(0, 0, tree.index(0, 0, {}))).finished);
+  EXPECT_TRUE(tree.value(tree.index(0, 0, tree.index(0, 0, {})))->finished);
   EXPECT_TRUE(shows(screen, 3, "    [x]"));
   script(app, screen, "key right\nkey f2\ntype Renamed\nkey enter"); // Child's title
-  EXPECT_EQ(tree.value(tree.index(0, 0, tree.index(0, 0, {}))).title.view(), "Renamed");
+  EXPECT_EQ(tree.value(tree.index(0, 0, tree.index(0, 0, {})))->title.view(), "Renamed");
   app.stop();
 }

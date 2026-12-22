@@ -69,7 +69,7 @@ public:
   explicit vector_table_model(reloco::span<const vector_column<T>> columns RELOCO_LIFETIMEBOUND
                                   RELOCO_LIFETIME_CAPTURE_BY_THIS,
                               reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
-      : table_model(alloc), columns_(columns), rows_(alloc) {}
+      : table_model(alloc), columns_(columns), rows_(reloco::vector<entry>(alloc)) {}
   vector_table_model(const vector_table_model &) = delete;
   vector_table_model &operator=(const vector_table_model &) = delete;
   vector_table_model(vector_table_model &&) = delete;
@@ -77,82 +77,118 @@ public:
   ~vector_table_model() override = default;
 
   /** @brief Takes each row's key from the row itself (a reset: keys change). */
-  void set_key_of(key_fn key_of) noexcept {
+  void set_key_of(key_fn key_of) const noexcept {
     begin_reset();
-    key_of_ = key_of;
+    key_of_.set(key_of);
     end_reset();
   }
 
-  [[nodiscard]] std::size_t rows() const noexcept override { return rows_.size(); }
+  [[nodiscard]] std::size_t rows() const noexcept override {
+    const auto rows = rows_.borrow();
+    return rows->size();
+  }
   [[nodiscard]] std::size_t columns() const noexcept override { return columns_.size(); }
 
   /** @brief Row @p row; it must exist. */
-  [[nodiscard]] const T &row(std::size_t row) const & noexcept RELOCO_LIFETIMEBOUND { return rows_[row].value; }
-  const T &row(std::size_t row) const && = delete;
+  [[nodiscard]] reloco::cell_ref<const T &> row(std::size_t row) const & noexcept RELOCO_LIFETIMEBOUND {
+    return rows_.borrow().map([row](const reloco::vector<entry> &rows) noexcept -> const T & {
+      return rows[row].value;
+    });
+  }
+  reloco::cell_ref<const T &> row(std::size_t row) const && = delete;
 
   /** @brief Adds @p value as row @p at (at most `rows()`). */
-  [[nodiscard]] result<void> insert(std::size_t at, T value) noexcept {
-    if (at > rows_.size()) {
-      return reloco::unexpected(error::out_of_bounds);
-    }
-    if (const result<void> room = rows_.try_reserve(rows_.size() + 1); !room) {
-      return room; // before begin_insert_rows: listeners never see a change that did not happen
+  [[nodiscard]] result<void> insert(std::size_t at, T value) const noexcept {
+    {
+      const auto rows = rows_.borrow_mut();
+      if (at > rows->size()) {
+        return reloco::unexpected(error::out_of_bounds);
+      }
+      if (const result<void> room = rows->try_reserve(rows->size() + 1); !room) {
+        return room; // before begin_insert_rows: listeners never see a change that did not happen
+      }
     }
     begin_insert_rows({}, at, at);
-    const auto placed = rows_.try_insert_at(at, entry{std::move(value), next_key_++});
-    RELOCO_ASSERT(placed.has_value(), "vector_table_model: reserved room was not enough");
+    {
+      const auto rows = rows_.borrow_mut();
+      const auto placed = rows->try_insert_at(at, entry{std::move(value), next_key_.get()});
+      RELOCO_ASSERT(placed.has_value(), "vector_table_model: reserved room was not enough");
+      next_key_.set(next_key_.get() + 1);
+    }
     end_insert_rows();
     return {};
   }
 
   /** @brief Adds @p value after the last row. */
-  [[nodiscard]] result<void> append(T value) noexcept { return insert(rows_.size(), std::move(value)); }
+  [[nodiscard]] result<void> append(T value) const noexcept { return insert(rows(), std::move(value)); }
 
   /** @brief Removes @p count rows from @p first (as many as there are). */
-  void remove(std::size_t first, std::size_t count = 1) noexcept {
-    if (first >= rows_.size() || count == 0) {
+  void remove(std::size_t first, std::size_t count = 1) const noexcept {
+    const std::size_t size = rows();
+    if (first >= size || count == 0) {
       return;
     }
-    const std::size_t n = count < rows_.size() - first ? count : rows_.size() - first;
+    const std::size_t n = count < size - first ? count : size - first;
     begin_remove_rows({}, first, first + n - 1);
-    (void)rows_.try_erase_range(first, n); // in range: cannot fail
+    {
+      const auto rows = rows_.borrow_mut();
+      (void)rows->try_erase_range(first, n); // in range: cannot fail
+    }
     end_remove_rows();
   }
 
   /** @brief Removes every row (a reset). */
-  void clear() noexcept {
+  void clear() const noexcept {
     begin_reset();
-    rows_.clear();
+    {
+      const auto rows = rows_.borrow_mut();
+      rows->clear();
+    }
     end_reset();
   }
 
-  /** @brief Changes row @p row with @p edit (called with a `T &`), and announces the whole row as changed. */
-  template <typename F> [[nodiscard]] result<void> update(std::size_t row, F &&edit) noexcept {
-    if (row >= rows_.size()) {
-      return reloco::unexpected(error::out_of_bounds);
+  /**
+   * @brief Changes row @p row with @p edit (called with a `T &`, while the rows are borrowed), and announces the
+   * whole row as changed.
+   */
+  template <typename F> [[nodiscard]] result<void> update(std::size_t row, F &&edit) const noexcept {
+    {
+      const auto rows = rows_.borrow_mut();
+      if (row >= rows->size()) {
+        return reloco::unexpected(error::out_of_bounds);
+      }
+      std::forward<F>(edit)((*rows)[row].value);
     }
-    std::forward<F>(edit)(rows_[row].value);
     announce_row(row);
     return {};
   }
 
-  [[nodiscard]] result<item_value> data(const model_index &index, item_role role) const noexcept override {
-    if (!mine(index)) {
-      return item_value{};
-    }
-    const vector_column<T> &column = columns_[index.column()];
-    if (role == item_role::key) {
-      return make_value(key(index).value);
-    }
-    return column.get != nullptr ? column.get(rows_[index.row()].value, role, *this) : result<item_value>(item_value{});
+  [[nodiscard]] result<item_ref> data(const model_index &index, item_role role) const noexcept override {
+    auto rows = rows_.borrow();
+    // Read while the rows are borrowed, then lent with that borrow.
+    result<item_value> value = [&]() noexcept -> result<item_value> {
+      if (!mine_in(*rows, index)) {
+        return item_value{};
+      }
+      const vector_column<T> &column = columns_[index.column()];
+      if (role == item_role::key) {
+        return make_value(key_in((*rows)[index.row()]).value);
+      }
+      return column.get != nullptr ? column.get((*rows)[index.row()].value, role, *this)
+                                   : result<item_value>(item_value{});
+    }();
+    return lend(std::move(rows), std::move(value));
   }
 
-  [[nodiscard]] result<void> set_data(const model_index &index, item_value value, item_role role) noexcept override {
-    if (!mine(index) || columns_[index.column()].set == nullptr) {
-      return reloco::unexpected(error::unsupported_operation);
-    }
-    if (const result<void> r = columns_[index.column()].set(rows_[index.row()].value, value, role); !r) {
-      return r;
+  [[nodiscard]] result<void> set_data(const model_index &index, item_value value, item_role role) const noexcept override {
+    {
+      const auto rows = rows_.borrow_mut();
+      if (!mine_in(*rows, index) || columns_[index.column()].set == nullptr) {
+        return reloco::unexpected(error::unsupported_operation);
+      }
+      if (const result<void> r = columns_[index.column()].set((*rows)[index.row()].value, value, role); !r) {
+        return r;
+      }
     }
     emit_data_changed(index, index);
     return {};
@@ -180,19 +216,20 @@ public:
   }
 
   [[nodiscard]] item_key key(const model_index &index) const noexcept override {
-    if (!index.valid() || index.model().as_ptr() != this || index.row() >= rows_.size()) {
+    const auto rows = rows_.borrow();
+    if (!index.valid() || index.model().as_ptr() != this || index.row() >= rows->size()) {
       return {};
     }
-    const entry &e = rows_[index.row()];
-    return {key_of_ ? key_of_(e.value) : e.key};
+    return key_in((*rows)[index.row()]);
   }
 
   [[nodiscard]] model_index find(item_key k, const model_index &root) const noexcept RELOCO_LIFETIMEBOUND override {
+    const auto rows = rows_.borrow();
     if (root.valid()) {
       return {};
     }
-    for (std::size_t i = 0; i < rows_.size(); ++i) {
-      if ((key_of_ ? key_of_(rows_[i].value) : rows_[i].key) == k.value) {
+    for (std::size_t i = 0; i < rows->size(); ++i) {
+      if (key_in((*rows)[i]).value == k.value) {
         return index(i, 0, {});
       }
     }
@@ -205,12 +242,22 @@ private:
     std::uint64_t key = 0;
   };
 
-  [[nodiscard]] bool mine(const model_index &index) const noexcept {
-    return index.valid() && index.model().as_ptr() == this && index.row() < rows_.size() &&
+  [[nodiscard]] bool mine_in(const reloco::vector<entry> &rows, const model_index &index) const noexcept {
+    return index.valid() && index.model().as_ptr() == this && index.row() < rows.size() &&
            index.column() < columns_.size();
   }
 
-  void announce_row(std::size_t row) noexcept {
+  [[nodiscard]] bool mine(const model_index &index) const noexcept {
+    const auto rows = rows_.borrow();
+    return mine_in(*rows, index);
+  }
+
+  [[nodiscard]] item_key key_in(const entry &e) const noexcept {
+    const key_fn key_of = key_of_.get();
+    return {key_of != nullptr ? key_of(e.value) : e.key};
+  }
+
+  void announce_row(std::size_t row) const noexcept {
     if (columns_.empty()) {
       return;
     }
@@ -218,9 +265,9 @@ private:
   }
 
   reloco::span<const vector_column<T>> columns_;
-  reloco::vector<entry> rows_;
-  key_fn key_of_ = nullptr;
-  std::uint64_t next_key_ = 1;
+  reloco::ref_cell<reloco::vector<entry>> rows_{};
+  reloco::cell<key_fn> key_of_{nullptr};
+  reloco::cell<std::uint64_t> next_key_{1};
 };
 
 template <typename T> MICROVIEW_IMPL(vector_table_model<T>)

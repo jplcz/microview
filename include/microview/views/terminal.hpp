@@ -151,52 +151,58 @@ public:
   ~terminal_view() override;
 
   /** @brief Where typed keys, pastes, mouse reports and replies go: the program's input. */
-  template <typename F> void on_send(F &&f) noexcept { send_ = std::forward<F>(f); }
+  template <typename F> void on_send(F &&f) const noexcept { const auto send = send_.borrow_mut(); (*send) = std::forward<F>(f); }
   /** @brief Called with the new size when the grid follows the view's. */
-  template <typename F> void on_resize(F &&f) noexcept { resize_ = std::forward<F>(f); }
+  template <typename F> void on_resize(F &&f) const noexcept { const auto resize = resize_.borrow_mut(); (*resize) = std::forward<F>(f); }
   /** @brief Called with the text of OSC 0 and OSC 2 (the window title). */
-  template <typename F> void on_title(F &&f) noexcept { title_ = std::forward<F>(f); }
+  template <typename F> void on_title(F &&f) const noexcept { const auto title = title_.borrow_mut(); (*title) = std::forward<F>(f); }
   /** @brief Called for BEL. */
-  template <typename F> void on_bell(F &&f) noexcept { bell_ = std::forward<F>(f); }
+  template <typename F> void on_bell(F &&f) const noexcept {
+    const auto bell = bell_.borrow_mut();
+    *bell = std::forward<F>(f);
+  }
   /** @brief Events for which @p f returns true are left to the application (its shortcuts, say). */
-  template <typename F> void set_passthrough(F &&f) noexcept { passthrough_ = std::forward<F>(f); }
+  template <typename F> void set_passthrough(F &&f) const noexcept { const auto passthrough = passthrough_.borrow_mut(); (*passthrough) = std::forward<F>(f); }
 
   /** @brief The program's output: interprets @p bytes and redraws. */
-  void write(string_view bytes) noexcept;
+  void write(string_view bytes) const noexcept;
   /** @brief Resets the terminal (as `ESC c` does): clears the screen, modes and colours. */
-  void reset() noexcept {
+  void reset() const noexcept {
     write("\x1b"
           "c");
   }
 
-  [[nodiscard]] terminal_screen &screen() & noexcept RELOCO_LIFETIMEBOUND { return screen_; }
-  [[nodiscard]] const terminal_screen &screen() const & noexcept RELOCO_LIFETIMEBOUND { return screen_; }
+  [[nodiscard]] reloco::cell_ref<const terminal_screen &> screen() const & noexcept RELOCO_LIFETIMEBOUND {
+    return emu_.borrow().map([](const emulator &e) noexcept -> const terminal_screen & { return e.screen; });
+  }
   const terminal_screen &screen() const && = delete;
   /** @brief The emulator, for its modes. */
-  [[nodiscard]] const structo::hw::vt100_terminal &terminal() const & noexcept RELOCO_LIFETIMEBOUND { return vt_; }
+  [[nodiscard]] reloco::cell_ref<const structo::hw::vt100_terminal &> terminal() const & noexcept RELOCO_LIFETIMEBOUND {
+    return emu_.borrow().map([](const emulator &e) noexcept -> const structo::hw::vt100_terminal & { return e.vt; });
+  }
   const structo::hw::vt100_terminal &terminal() const && = delete;
 
   /**
    * @brief Keeps up to @p lines rows that scroll off the top, for scrolling back; 0 (the default) keeps none.
    * False if the storage could not be had (then there is none).
    */
-  [[nodiscard]] bool set_scrollback(std::size_t lines) noexcept;
+  [[nodiscard]] bool set_scrollback(std::size_t lines) const noexcept;
   /** @brief The rows kept so far. */
-  [[nodiscard]] std::size_t scrollback_rows() const noexcept { return sb_count_; }
+  [[nodiscard]] std::size_t scrollback_rows() const noexcept { return sb_count_.get(); }
   /** @brief How many rows the view is scrolled back from the live screen. */
-  [[nodiscard]] std::size_t scroll_offset() const noexcept { return offset_; }
+  [[nodiscard]] std::size_t scroll_offset() const noexcept { return offset_.get(); }
   /** @brief Scrolls back @p rows (forward when negative), within what is kept. */
-  void scroll_back(int rows) noexcept;
+  void scroll_back(int rows) const noexcept;
 
   /** @brief Selects from @p from to @p to (in the view's coordinates, both included, in either order). */
-  void select(point from, point to) noexcept;
-  void clear_selection() noexcept {
-    if (has_selection_) {
-      has_selection_ = false;
+  void select(point from, point to) const noexcept;
+  void clear_selection() const noexcept {
+    if (has_selection_.get()) {
+      has_selection_.set(false);
       invalidate();
     }
   }
-  [[nodiscard]] bool has_selection() const noexcept { return has_selection_; }
+  [[nodiscard]] bool has_selection() const noexcept { return has_selection_.get(); }
   /** @brief Writes the selected text to @p out: UTF-8, rows joined by `\n`, without their trailing spaces. */
   void write_selection(const reloco::sink &out) const noexcept;
 
@@ -204,26 +210,27 @@ public:
   [[nodiscard]] cell shown_cell(point p) const noexcept;
 
   /** @brief The colours that cells in "the terminal's default colour" are drawn with; light gray on black. */
-  void set_default_style(const style &st) noexcept {
-    default_style_ = st;
+  void set_default_style(const style &st) const noexcept {
+    default_style_.set(st);
     invalidate();
   }
 
-  void draw(canvas &c) noexcept override;
-  void handle_event(event &e) noexcept override;
+  void draw(canvas &c) const noexcept override;
+  void handle_event(event &e) const noexcept override;
   [[nodiscard]] reloco::optional<point> cursor() const noexcept override;
 
   /** @brief Encodes @p e as a terminal sends it (into @p out), with the program's modes; false if it has none. */
   [[nodiscard]] bool encode_key(const event &e, reloco::sink out) const noexcept;
 
 private:
-  void send(string_view bytes) noexcept {
-    if (send_) {
-      send_(bytes);
+  void send(string_view bytes) const noexcept {
+    const auto send = send_.borrow_mut();
+    if ((*send)) {
+      (*send)(bytes);
     }
   }
-  void follow_size() noexcept;
-  void report_mouse(const event &e) noexcept;
+  void follow_size() const noexcept;
+  void report_mouse(const event &e) const noexcept;
   // Scrollback and selection work in absolute rows: row 0 is the first row ever shown at the top of the screen.
   struct text_pos {
     std::uint64_t row{0};
@@ -235,37 +242,51 @@ private:
   [[nodiscard]] text_pos pos_of(point p) const noexcept;
   [[nodiscard]] cell row_cell(std::uint64_t row, int x) const noexcept;
   [[nodiscard]] bool selected(std::uint64_t row, int x) const noexcept;
-  bool handle_local_mouse(event &e) noexcept;
-  void copy_selection() noexcept;
-  void keep_row(std::size_t row) noexcept;
-  void rewidth_scrollback(int width) noexcept;
+  bool handle_local_mouse(event &e) const noexcept;
+  void copy_selection() const noexcept;
+  void keep_row(std::size_t row, const terminal_screen &screen) const noexcept;
+  void rewidth_scrollback(int width) const noexcept;
   // structo's vt100_callbacks signatures: ctx is this view.
   static void bell_thunk(void *ctx) noexcept;
   static void title_thunk(void *ctx, reloco::string_view text) noexcept;
   static void reply_thunk(void *ctx, reloco::string_view bytes) noexcept;
   static void scrolled_off_thunk(void *ctx, std::size_t row) noexcept;
 
-  terminal_screen screen_;
-  reloco::vector<structo::hw::console_rich_cell> alt_; // the main screen while the alternate one shows; vt_ uses it
-  structo::hw::vt100_terminal vt_;
-  send_fn send_{};
-  resize_fn resize_{};
-  send_fn title_{};
-  function<void()> bell_{};
-  filter_fn passthrough_{};
-  style default_style_{color::light_gray(), color::black(), attr::none};
+  // The screen, the main screen kept while the alternate one shows, and the emulator writing into them: one cell,
+  // as the emulator is built on the screen (in place; it never moves).
+  struct emulator {
+    explicit emulator(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept
+        : screen(alloc), alt(alloc), vt(structo::hw::console_ref(screen)) {}
+    emulator(const emulator &) = delete;
+    emulator &operator=(const emulator &) = delete;
+    emulator(emulator &&) = delete;
+    emulator &operator=(emulator &&) = delete;
+    ~emulator() = default;
+    terminal_screen screen;
+    reloco::vector<structo::hw::console_rich_cell> alt; // the emulator keeps the main screen here
+    structo::hw::vt100_terminal vt;
+  };
+  reloco::ref_cell<emulator> emu_;
+  // The screen, lent to scrolled_off_thunk while write() feeds the emulator (which holds emu_ then).
+  reloco::cell<reloco::value_ptr<const terminal_screen>> feeding_{};
+  reloco::ref_cell<send_fn> send_{};
+  reloco::ref_cell<resize_fn> resize_{};
+  reloco::ref_cell<send_fn> title_{};
+  reloco::ref_cell<function<void()>> bell_{};
+  reloco::ref_cell<filter_fn> passthrough_{};
+  reloco::cell<style> default_style_{style{color::light_gray(), color::black(), attr::none}};
   // Scrollback: a ring of sb_capacity_ rows of sb_width_ cells, the oldest at sb_head_.
-  reloco::vector<cell> sb_;
-  std::size_t sb_capacity_{0};
-  std::size_t sb_count_{0};
-  std::size_t sb_head_{0};
-  int sb_width_{0};
-  std::size_t offset_{0};
-  std::uint64_t scrolled_{0}; // rows that ever scrolled off the top: the absolute row of the screen's first row
-  text_pos anchor_{};
-  text_pos caret_{};
-  bool selecting_{false};
-  bool has_selection_{false};
+  reloco::ref_cell<reloco::vector<cell>> sb_{};
+  reloco::cell<std::size_t> sb_capacity_{0};
+  reloco::cell<std::size_t> sb_count_{0};
+  reloco::cell<std::size_t> sb_head_{0};
+  reloco::cell<int> sb_width_{0};
+  reloco::cell<std::size_t> offset_{0};
+  reloco::cell<std::uint64_t> scrolled_{0}; // rows that ever scrolled off the top: the absolute row of the screen's first row
+  reloco::cell<text_pos> anchor_{};
+  reloco::cell<text_pos> caret_{};
+  reloco::cell<bool> selecting_{false};
+  reloco::cell<bool> has_selection_{false};
 };
 
 } // namespace microview

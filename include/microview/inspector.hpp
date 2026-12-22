@@ -58,33 +58,33 @@ public:
   [[nodiscard]] bool damage_shown() const noexcept { return damage_; }
 
   /** @brief Picks @p v (it must be on screen). */
-  void select(view &v RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
-  [[nodiscard]] reloco::optional<view &> selected() const noexcept {
+  void select(const view &v RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  [[nodiscard]] reloco::optional<const view &> selected() const noexcept {
     RELOCO_UNSAFE("overlay_view_leaving moves the selection off a view before it goes: selected_ is null or live") {
       return selected_.as_mut();
     }
   }
 
   /** @brief The view after @p v in the tree, parents before children (the first after the last). */
-  RELOCO_LT_RETURN(app) [[nodiscard]] reloco::optional<view &> next_of(view &v) const noexcept;
+  RELOCO_LT_RETURN(app) [[nodiscard]] reloco::optional<const view &> next_of(const view &v) noexcept;
   /** @brief The view before @p v in the same order (the last before the first). */
-  RELOCO_LT_RETURN(app) [[nodiscard]] reloco::optional<view &> previous_of(view &v) const noexcept;
+  RELOCO_LT_RETURN(app) [[nodiscard]] reloco::optional<const view &> previous_of(const view &v) noexcept;
 
   void overlay_event(event &e) noexcept override;
   void draw_overlay(canvas &screen, const frame_info &frame) noexcept override;
   [[nodiscard]] bool overlay_shown() const noexcept override { return shown_; }
-  void overlay_view_leaving(view &v) noexcept override;
+  void overlay_view_leaving(const view &v) noexcept override;
 
 private:
-  [[nodiscard]] group &top() const noexcept RELOCO_LIFETIMEBOUND { return app_.screen_group(); }
-  [[nodiscard]] std::size_t depth_of(const view &v) const noexcept;
+  [[nodiscard]] const group &top() & noexcept RELOCO_LIFETIMEBOUND { return app_.screen_group(); }
+  [[nodiscard]] std::size_t depth_of(const view &v) noexcept;
   void step(std::size_t n, bool forward) noexcept;
   void pick_at(point p) noexcept;
-  void draw_panel(const canvas &panel, const frame_info &frame) noexcept;
-  void draw_tree(const canvas &panel, int top_row, int rows) noexcept;
+  void draw_panel(canvas &panel, const frame_info &frame) noexcept;
+  void draw_tree(canvas &panel, int top_row, int rows) noexcept;
 
   application &app_ RELOCO_LT(app);
-  reloco::value_ptr<view> selected_{};
+  reloco::value_ptr<const view> selected_{};
   namer namer_{};
   key toggle_{key::f12};
   modifiers toggle_mods_{modifiers::none};

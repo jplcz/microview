@@ -157,37 +157,38 @@ public:
   }
 
   /** @brief Shows topic @p id, remembering the one shown before for `back`. */
-  void show(std::uint32_t id) noexcept;
+  void show(std::uint32_t id) const noexcept;
   /** @brief Goes back to the topic shown before; false if there is none. */
-  bool back() noexcept {
-    if (depth_ == 0) {
+  bool back() const noexcept {
+    if (depth_.get() == 0) {
       return false;
     }
-    open(history_[--depth_]);
+    depth_.set(depth_.get() - 1);
+    open(history_[depth_.get()].get());
     return true;
   }
   /** @brief Called with the topic's number whenever another topic is shown. */
-  template <typename F> void on_topic(F &&f) noexcept { on_topic_ = std::forward<F>(f); }
+  template <typename F> void on_topic(F &&f) const noexcept { on_topic_.set(std::forward<F>(f)); }
 
   /** @brief Forgets the topics shown before. */
-  void clear_history() noexcept { depth_ = 0; }
+  void clear_history() const noexcept { depth_.set(0); }
 
-  [[nodiscard]] std::uint32_t current() const noexcept { return current_; }
-  [[nodiscard]] std::size_t selected_link() const noexcept { return link_; }
+  [[nodiscard]] std::uint32_t current() const noexcept { return current_.get(); }
+  [[nodiscard]] std::size_t selected_link() const noexcept { return link_.get(); }
   [[nodiscard]] std::size_t link_count() const noexcept {
     std::size_t n = 0;
     lay_out([&n](const detail::help::run &r) noexcept { n += r.link ? 1U : 0U; });
     return n;
   }
-  [[nodiscard]] int top() const noexcept { return top_; }
+  [[nodiscard]] int top() const noexcept { return top_.get(); }
 
-  void draw(canvas &c) noexcept override;
+  void draw(canvas &c) const noexcept override;
 
-  void handle_event(event &e) noexcept override;
+  void handle_event(event &e) const noexcept override;
 
 private:
   [[nodiscard]] string_view text() const noexcept {
-    const reloco::optional<const help_topic &> t = find(current_);
+    const reloco::optional<const help_topic &> t = find(current_.get());
     return t ? t->text : string_view("No help is available.");
   }
   // The text laid out inside a one-column margin on each side.
@@ -199,32 +200,32 @@ private:
     return lay_out([](const detail::help::run &) noexcept {});
   }
 
-  void open(std::uint32_t id) noexcept;
+  void open(std::uint32_t id) const noexcept;
 
-  void scroll_to(int top) noexcept {
+  void scroll_to(int top) const noexcept {
     const int last = rows() - size().height;
     top = top > last ? last : top;
     top = top < 0 ? 0 : top;
-    if (top != top_) {
-      top_ = top;
+    if (top != top_.get()) {
+      top_.set(top);
       invalidate();
     }
   }
 
-  void select_link(std::size_t i) noexcept;
+  void select_link(std::size_t i) const noexcept;
 
-  void follow(std::size_t i) noexcept;
+  void follow(std::size_t i) const noexcept;
 
-  void handle_mouse(event &e) noexcept;
+  void handle_mouse(event &e) const noexcept;
 
   reloco::span<const help_topic> topics_ RELOCO_LT(topics);
-  function<void(std::uint32_t)> on_topic_{};
-  reloco::array<std::uint32_t, 16> history_{};
-  std::size_t depth_{0};
-  std::uint32_t current_{0};
-  std::size_t link_{0};
-  int top_{0};
-  bool shown_{false};
+  reloco::cell<function<void(std::uint32_t)>> on_topic_{};
+  reloco::array<reloco::cell<std::uint32_t>, 16> history_{};
+  reloco::cell<std::size_t> depth_{0};
+  reloco::cell<std::uint32_t> current_{0};
+  reloco::cell<std::size_t> link_{0};
+  reloco::cell<int> top_{0};
+  reloco::cell<bool> shown_{false};
 };
 
 /**
@@ -256,8 +257,8 @@ public:
 
   RELOCO_LT_RETURN(topics) [[nodiscard]] string_view hint(std::uint32_t topic) const noexcept override;
 
-  [[nodiscard]] dialog &window() & noexcept RELOCO_LIFETIMEBOUND { return window_; }
-  [[nodiscard]] help_viewer &viewer() & noexcept RELOCO_LIFETIMEBOUND { return viewer_; }
+  [[nodiscard]] const dialog &window() & noexcept RELOCO_LIFETIMEBOUND { return window_; }
+  [[nodiscard]] const help_viewer &viewer() & noexcept RELOCO_LIFETIMEBOUND { return viewer_; }
 
 private:
   application &app_;
