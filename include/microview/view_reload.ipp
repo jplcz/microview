@@ -95,9 +95,7 @@ MICROVIEW_INLINE result<void> live_document::apply(string_view text) noexcept {
 MICROVIEW_INLINE document_file::document_file(live_document &doc, string_view path, int interval_ms) noexcept
     : doc_(doc), timer_(doc.place()), interval_ms_(interval_ms) {
   length_ = path.size() < path_.size() - 1 ? path.size() : path_.size() - 1;
-  for (std::size_t i = 0; i < length_; ++i) {
-    path_[i] = path[i];
-  }
+  reloco::span<char>(path_).first(length_).copy_from(reloco::span<const char>(path).first(length_));
   timer_.on_expiry([this]() noexcept { (void)poll(); });
 }
 

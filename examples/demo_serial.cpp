@@ -15,119 +15,44 @@
 // read_some drains the driver's receive queue without blocking, and write_all fills its transmit queue.
 
 #include "demo_reactor.hpp"
+#include "demo_tty.hpp"
 #include "demo_ui.hpp"
 
 #include <microview/backends/ansi_backend.hpp>
 
-#include <cerrno>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <fcntl.h>
-#include <poll.h>
-#include <termios.h>
-#include <unistd.h>
+#include <microfmt/microfmt.hpp>
+#include <microfmt/sinks/stdio.hpp>
 
 namespace {
 
-struct serial_line {
-  int fd{-1};
-  ::termios saved{};
-  bool raw{false};
-};
-
 // What the screen writes through (reloco::sink::to).
-void write_all(serial_line &line, microview::string_view bytes) noexcept {
-  const int fd = line.fd;
-  std::size_t done = 0;
-  while (done < bytes.size()) {
-    const microview::string_view rest = bytes.substr(done);
-    const ssize_t n = ::write(fd, rest.data(), rest.size());
-    if (n > 0) {
-      done += static_cast<std::size_t>(n);
-    } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-      ::pollfd p{fd, POLLOUT, 0};
-      (void)::poll(&p, 1, -1); // a board would wait for room in its transmit queue
-    } else if (!(n < 0 && errno == EINTR)) {
-      return;
-    }
-  }
-}
+void write_all(demo::raw_line &line, microview::string_view bytes) noexcept { (void)line.write_all(bytes); }
 
 // Under the reactor only timeout 0 comes here: whatever the line holds, without waiting.
 // What the screen reads through (microview::byte_source::from).
-microview::result<std::size_t> read_some(serial_line &line, reloco::span<char> buf, int timeout_ms) noexcept {
-  const int fd = line.fd;
+microview::result<std::size_t> read_some(demo::raw_line &line, reloco::span<char> buf, int timeout_ms) noexcept {
   if (timeout_ms != 0) {
-    ::pollfd p{fd, POLLIN, 0};
-    (void)::poll(&p, 1, timeout_ms);
+    line.wait_readable(timeout_ms);
   }
-  const ssize_t n = ::read(fd, buf.data(), buf.size());
-  if (n < 0) {
-    return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR
-               ? microview::result<std::size_t>(std::size_t{0})
-               : microview::result<std::size_t>(reloco::unexpected(reloco::error::io_error));
-  }
-  return static_cast<std::size_t>(n);
-}
-
-bool open_line(serial_line &line, const char *device) noexcept {
-  // open(2) takes a C string.
-  line.fd = device != nullptr ? ::open(device, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC) : STDIN_FILENO;
-  if (line.fd < 0 || ::tcgetattr(line.fd, &line.saved) != 0) {
-    return false;
-  }
-  ::termios t = line.saved;
-  ::cfmakeraw(&t);
-  if (::tcsetattr(line.fd, TCSANOW, &t) != 0) {
-    return false;
-  }
-  line.raw = true;
-  const int flags = ::fcntl(line.fd, F_GETFL);
-  return flags >= 0 && ::fcntl(line.fd, F_SETFL, flags | O_NONBLOCK) == 0;
-}
-
-void close_line(serial_line &line, bool owned) noexcept {
-  if (line.raw) {
-    (void)::tcsetattr(line.fd, TCSANOW, &line.saved);
-  }
-  const int flags = ::fcntl(line.fd, F_GETFL);
-  if (flags >= 0) {
-    (void)::fcntl(line.fd, F_SETFL, flags & ~O_NONBLOCK);
-  }
-  if (owned && line.fd >= 0) {
-    (void)::close(line.fd);
-  }
+  return line.read_some(buf);
 }
 
 } // namespace
 
 int main(int argc, char **argv) {
-  const char *device = nullptr; // argv is C interop.
-  int inline_rows = 0;
-  for (int i = 1; i < argc; ++i) {
-    if (std::strcmp(argv[i], "--inline") == 0 && i + 1 < argc) {
-      inline_rows = std::atoi(argv[++i]); // NOLINT(cert-err34-c): a demo; 0 for nonsense is fine
-    } else {
-      device = argv[i];
-    }
-  }
-  serial_line line;
-  if (!open_line(line, device)) {
-    std::fprintf(stderr, "microview: cannot open the serial line\n");
-    close_line(line, device != nullptr);
+  reloco::command_line args;
+  RELOCO_UNSAFE("main's own argc and argv") { args = reloco::command_line(argc, argv); }
+  demo::raw_line line;
+  if (!line.open(args.positional(0, {"--inline"}))) {
+    microfmt::println(microfmt::c_file::err(), "microview: cannot open the serial line");
     return 1;
   }
   const reloco::sink out = reloco::sink::to<&write_all>(line);
   microview::ansi_options options;
   options.query_size = true; // a serial line cannot tell its size
   options.osc52_clipboard = false;
-  options.inline_rows = inline_rows;
-  {
-    microview::ansi_backend screen(out, microview::byte_source::from<&read_some>(line), {80, 24}, options);
-    demo::demo_app app(screen);
-    const int rc = demo::run_on_reactor(app, line.fd);
-    close_line(line, device != nullptr);
-    return rc;
-  }
+  options.inline_rows = args.integer_of<int>("--inline").value_or(0);
+  microview::ansi_backend screen(out, microview::byte_source::from<&read_some>(line), {80, 24}, options);
+  demo::demo_app app(screen);
+  return demo::run_on_reactor(app, line.as_raw()); // the app, the screen, then the line go, in that order
 }

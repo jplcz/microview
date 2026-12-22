@@ -23,9 +23,7 @@ MICROVIEW_INLINE void history::add(string_view s) noexcept {
   }
   // The bytes are packed oldest first, so the newest entry's bytes come last.
   const std::size_t at = used();
-  for (std::size_t i = 0; i < s.size(); ++i) {
-    text_[at + i] = s[i];
-  }
+  reloco::span<char>(text_).subspan(at, s.size()).copy_from(reloco::span<const char>(s));
   for (std::size_t i = count_; i > 0; --i) {
     const string_view older = entries_[i - 1];
     entries_[i] = older;

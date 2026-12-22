@@ -157,7 +157,7 @@ private:
   label line4{{2, 5, 40, 1}, "Box drawing: ┌─┬─┐ ░▒▓█  wide: 中文"};
   copied_text answer{{2, 7, 40, 1}};
   button ask{{2, 9, 12, 2}, "~A~sk...", ask_command};
-  label clock{{2, 6, 40, 1}, ""};
+  copied_text clock{{2, 6, 40, 1}}; // a copy: the reactor formats each tick in a buffer of its own
   window events{{30, 9, 36, 6}, "Events"};
   event_view input{{2, 2, 32, 2}};
 

@@ -11,24 +11,21 @@
 
 #include <microview/backends/posix_terminal.hpp>
 
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <microfmt/microfmt.hpp>
+#include <microfmt/sinks/stdio.hpp>
 
 int main(int argc, char **argv) {
+  reloco::command_line args;
+  RELOCO_UNSAFE("main's own argc and argv") { args = reloco::command_line(argc, argv); }
   microview::posix_terminal_options options;
-  for (int i = 1; i + 1 < argc; ++i) {
-    if (std::strcmp(argv[i], "--inline") == 0) {
-      options.ansi.inline_rows = std::atoi(argv[i + 1]); // NOLINT(cert-err34-c): a demo; 0 for nonsense is fine
-    }
-  }
+  options.ansi.inline_rows = args.integer_of<int>("--inline").value_or(0);
   microview::posix_terminal_backend terminal(options);
   demo::demo_app app(terminal);
-  if (demo::wants_reactor(argc, argv)) {
+  if (demo::wants_reactor(args)) {
     return demo::run_on_reactor(app);
   }
   if (auto r = app.run(); !r) {
-    std::fprintf(stderr, "microview: cannot run on this terminal (%d)\n", static_cast<int>(r.error()));
+    microfmt::println(microfmt::c_file::err(), "microview: cannot run on this terminal ({})", static_cast<int>(r.error()));
     return 1;
   }
   return 0;

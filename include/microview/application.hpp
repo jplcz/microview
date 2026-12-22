@@ -499,11 +499,7 @@ private:
 
   // Appends @p sv to @p out, as much as there is room to grow it for.
   static void append_to(reloco::vector<char> &out, string_view sv) noexcept {
-    if (out.try_reserve(out.size() + sv.size())) {
-      for (const char ch : sv) {
-        (void)out.try_push_back(ch);
-      }
-    }
+    (void)out.try_append(reloco::span<const char>(sv));
   }
 
   // Counts presses of the same button at the same place in quick succession: 2 is a double click.

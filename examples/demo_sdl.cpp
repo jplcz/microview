@@ -30,27 +30,28 @@ using sdl_backend = microview::sdl3_backend;
 using sdl_options = microview::sdl3_options;
 #endif
 
+#include <microfmt/microfmt.hpp>
+#include <microfmt/sinks/stdio.hpp>
+
+#include <reloco/c_file.hpp>
+#include <reloco/string.hpp>
+#include <reloco/vector.hpp>
+
 #include <cstdint>
-#include <cstdio>
-#include <cstring>
-#include <vector>
 
 namespace {
 
-std::vector<std::uint8_t> read_file(const char *path) {
-  std::vector<std::uint8_t> bytes;
-  if (std::FILE *f = std::fopen(path, "rb")) {
-    std::uint8_t buf[4096];
-    for (std::size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) {
-      bytes.insert(bytes.end(), buf, buf + n);
-    }
-    std::fclose(f);
+// The whole file at @p path; empty when it cannot be read.
+reloco::vector<std::uint8_t> read_file(microview::string_view path) noexcept {
+  reloco::vector<std::uint8_t> bytes;
+  reloco::string name;
+  if (!name.try_assign(path)) {
+    return bytes;
+  }
+  if (const auto f = reloco::owned_c_file::open(name, reloco::c_file_mode::read); !f || !f->borrow().read_to_end(bytes)) {
+    bytes.clear();
   }
   return bytes;
-}
-
-reloco::span<const std::uint8_t> bytes_span(const std::vector<std::uint8_t> &v) {
-  return reloco::span<const std::uint8_t>(v.data(), v.size());
 }
 
 #if MICROVIEW_DEMO_STRUCTO_FONT
@@ -61,40 +62,45 @@ constexpr microview::structo_font_data<structo::examples::fonts::terminus_8x16> 
 } // namespace
 
 int main(int argc, char **argv) {
-  std::vector<std::uint8_t> font_bytes;
-  std::vector<microview::glyph_map_entry> font_map;
+  reloco::command_line args;
+  RELOCO_UNSAFE("main's own argc and argv") { args = reloco::command_line(argc, argv); }
+  reloco::vector<std::uint8_t> font_bytes;
+  reloco::vector<microview::glyph_map_entry> font_map;
   microview::bitmap_font font; // 8x16, no glyphs
-  if (argc > 1 && std::strcmp(argv[1], "--reactor") != 0) {
-    font_bytes = read_file(argv[1]);
-    auto parsed = microview::parse_psf(bytes_span(font_bytes));
+  if (const reloco::optional<microview::string_view> path = args.positional(0)) {
+    font_bytes = read_file(*path);
+    const reloco::span<const std::uint8_t> bytes(font_bytes);
+    auto parsed = microview::parse_psf(bytes);
     if (!parsed) {
-      std::fprintf(stderr, "%s: not an uncompressed PSF font\n", argv[1]);
+      microfmt::println(microfmt::c_file::err(), "{}: not an uncompressed PSF font", *path);
       return 1;
     }
     font = *parsed;
     // Most console fonts order glyphs by a code page: use their Unicode table to find the right ones.
-    font_map.resize(microview::psf_unicode_entries(bytes_span(font_bytes)));
-    auto mapped = microview::build_psf_unicode_map(
-        bytes_span(font_bytes), reloco::span<microview::glyph_map_entry>(font_map.data(), font_map.size()));
+    if (!font_map.try_resize(microview::psf_unicode_entries(bytes))) {
+      return 1;
+    }
+    auto mapped = microview::build_psf_unicode_map(bytes, reloco::span<microview::glyph_map_entry>(font_map));
     if (mapped) {
-      font.map = reloco::span<const microview::glyph_map_entry>(font_map.data(), *mapped);
+      font.map = reloco::span<const microview::glyph_map_entry>(font_map).first(*mapped);
     }
   } else {
 #if MICROVIEW_DEMO_STRUCTO_FONT
     font = terminus.font();
 #else
-    std::fprintf(stderr, "no font given: pass an uncompressed .psf (see the comment at the top of demo_sdl.cpp)\n");
+    microfmt::println(microfmt::c_file::err(),
+                      "no font given: pass an uncompressed .psf (see the comment at the top of demo_sdl.cpp)");
 #endif
   }
   sdl_options options;
   options.scale = 2;
   sdl_backend window(font, options);
   demo::demo_app app(window);
-  if (demo::wants_reactor(argc, argv)) {
+  if (demo::wants_reactor(args)) {
     return demo::run_on_reactor(app); // SDL has no descriptor: the driver polls it on a timer
   }
   if (auto r = app.run(); !r) {
-    std::fprintf(stderr, "microview: SDL failed (%d)\n", static_cast<int>(r.error()));
+    microfmt::println(microfmt::c_file::err(), "microview: SDL failed ({})", static_cast<int>(r.error()));
     return 1;
   }
   return 0;

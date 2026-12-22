@@ -77,7 +77,7 @@ struct fixture {
 
 TEST(Pty, ShowsOutputAndReportsTheExitCode) {
   fixture f;
-  static const char *const argv[] = {"sh", "-c", "printf 'hello %s\\n' \"$TERM\"; exit 3"};
+  static const microview::string_view argv[] = {"sh", "-c", "printf 'hello %s\\n' \"$TERM\"; exit 3"};
   ASSERT_TRUE(f.session.start(argv));
   EXPECT_TRUE(f.shows("hello xterm-256color"));
   EXPECT_TRUE(f.pump_until([&f]() { return f.exit_code != -100; }));
@@ -88,7 +88,7 @@ TEST(Pty, ShowsOutputAndReportsTheExitCode) {
 
 TEST(Pty, TypedKeysReachTheProgramAndTheSizeFollowsTheView) {
   fixture f;
-  static const char *const argv[] = {"cat"};
+  static const microview::string_view argv[] = {"cat"};
   ASSERT_TRUE(f.session.start(argv));
   ASSERT_TRUE(f.screen.push(event::character(U'h')));
   ASSERT_TRUE(f.screen.push(event::character(U'i')));
@@ -106,7 +106,7 @@ TEST(Pty, TypedKeysReachTheProgramAndTheSizeFollowsTheView) {
 
   terminal_session sized(f.term);
   sized.set_poll_interval(0);
-  static const char *const stty[] = {"sh", "-c", "sleep 0.3; stty size"};
+  static const microview::string_view stty[] = {"sh", "-c", "sleep 0.3; stty size"};
   ASSERT_TRUE(sized.start(stty));
   f.term.set_bounds({1, 1, 40, 6}); // the program hears of it (SIGWINCH and the new size)
   f.term.write("");                 // the view follows its size on its next write or draw
@@ -126,7 +126,7 @@ TEST(Pty, ASessionGoneLeavesTheViewWithoutItsHandlers) {
   {
     terminal_session gone(f.term);
     gone.set_poll_interval(0);
-    static const char *const argv[] = {"cat"};
+    static const microview::string_view argv[] = {"cat"};
     ASSERT_TRUE(gone.start(argv));
   } // still running as it goes: its destructor takes its handlers off the view
   ASSERT_TRUE(f.screen.push(event::character(U'x'))); // typed into the view: nobody is sent it
@@ -136,9 +136,18 @@ TEST(Pty, ASessionGoneLeavesTheViewWithoutItsHandlers) {
   ASSERT_TRUE(f.app.pump());
 }
 
+TEST(Pty, RefusesAnArgumentHoldingANul) {
+  pty_process p;
+  static const microview::string_view argv[] = {"sh", microview::string_view("-c\0x", 4)};
+  const result<void> r = p.start(argv, {80, 24});
+  ASSERT_FALSE(r);
+  EXPECT_EQ(r.error(), reloco::error::invalid_argument);
+  EXPECT_FALSE(p.running());
+}
+
 TEST(Pty, StopsALongRunningProgramAndReportsAMissingOne) {
   pty_process p;
-  static const char *const argv[] = {"sleep", "100"};
+  static const microview::string_view argv[] = {"sleep", "100"};
   ASSERT_TRUE(p.start(argv, {80, 24}));
   EXPECT_TRUE(p.running());
   EXPECT_GE(p.descriptor(), 0);
@@ -153,7 +162,7 @@ TEST(Pty, StopsALongRunningProgramAndReportsAMissingOne) {
   int status = 0;
   EXPECT_EQ(::waitpid(-1, &status, WNOHANG), -1); // reaped: no zombie left behind
 
-  static const char *const missing[] = {"no-such-program-microview"};
+  static const microview::string_view missing[] = {"no-such-program-microview"};
   const result<void> r = p.start(missing, {80, 24});
   ASSERT_FALSE(r);
   EXPECT_EQ(r.error(), error::not_found);

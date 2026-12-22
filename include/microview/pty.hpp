@@ -11,8 +11,8 @@
  * microview::terminal_view term({1, 1, 78, 20});
  * microview::terminal_session shell(term);
  * window.insert(term);
- * static const char *const argv[] = {"/bin/sh", "-i"};
- * if (!shell.start(argv)) { ... }    // after the view is in the application, for its timer
+ * const reloco::array<microview::string_view, 2> argv{{"/bin/sh", "-i"}};
+ * if (!shell.start(argv.as_span())) { ... }    // after the view is in the application, for its timer
  * shell.on_exit([](int code) noexcept { ... });
  * @endcode
  *
@@ -27,7 +27,7 @@
  * child is reaped by polling `waitpid`, not by a `SIGCHLD` handler. Stopping a program sends it `SIGHUP`, then
  * `SIGKILL` if it has not gone after a moment.
  *
- * Starting copies the arguments and the environment, and looks the program up in `PATH`, before `fork`, through the
+ * Starting copies the arguments (as Rust's `Command`: an argument holding a NUL is refused), the environment, and looks the program up in `PATH`, before `fork`, through the
  * allocator given; the child only calls async-signal-safe functions before `execve`, so this is safe in a threaded
  * program.
  */
@@ -64,8 +64,8 @@ namespace microview {
 struct RELOCO_POINTER pty_options {
   /** @brief `TERM` for the program; empty keeps the one this process has. */
   string_view term{"xterm-256color"};
-  /** @brief The program's working directory (a NUL-terminated path); null keeps this process's. */
-  const char *directory{nullptr};
+  /** @brief The program's working directory, copied when the program starts; empty keeps this process's. */
+  string_view directory{};
 };
 
 /** @brief A program running on a pseudo-terminal whose master side this object holds. */
@@ -84,7 +84,7 @@ public:
    * on a new pseudo-terminal of @p size. `invalid_state` if one is already running, `not_found` if the program is not
    * found, `io_error` if the pseudo-terminal or the process cannot be made.
    */
-  [[nodiscard]] result<void> start(reloco::span<const char *const> argv RELOCO_LIFETIME_CAPTURE_BY_THIS, extent size,
+  [[nodiscard]] result<void> start(reloco::span<const string_view> argv, extent size,
                                    const pty_options &options = {}) noexcept;
 
   /** @brief The master side's descriptor (non-blocking), or -1: readable when the program wrote something. */
@@ -111,7 +111,7 @@ public:
   void stop() noexcept;
 
 private:
-  result<void> find_program(const char *name) noexcept;
+  result<void> find_program(string_view name) noexcept;
   result<void> build_environment(string_view term) noexcept;
   bool reap(bool wait) noexcept;
 
@@ -124,7 +124,9 @@ private:
   // Built before fork, for execve in the child.
   reloco::vector<char> path_{alloc_};
   reloco::vector<char> term_entry_{alloc_};
-  reloco::vector<const char *> args_{alloc_};
+  reloco::vector<char> arg_text_{alloc_};  // the arguments, each NUL-terminated
+  reloco::vector<char> directory_{alloc_}; // NUL-terminated, or empty
+  reloco::vector<const char *> args_{alloc_}; // into arg_text_
   reloco::vector<const char *> env_{alloc_};
 };
 
@@ -153,8 +155,7 @@ public:
    * @brief Starts @p argv in the view, at the view's size, and connects the view's input and size to it (replacing
    * its `on_send` and `on_resize`). The view should be in the application already, for the polling timer.
    */
-  [[nodiscard]] result<void> start(reloco::span<const char *const> argv RELOCO_LIFETIME_CAPTURE_BY_THIS,
-                                   const pty_options &options = {}) noexcept;
+  [[nodiscard]] result<void> start(reloco::span<const string_view> argv, const pty_options &options = {}) noexcept;
 
   /** @brief Reads every @p ms milliseconds (20 by default); 0 stops the timer, for a caller who calls `pump()`. */
   void set_poll_interval(int ms) noexcept;

@@ -176,11 +176,7 @@ MICROVIEW_INLINE void application::copy_to_clipboard(string_view text) const noe
   {
     const auto clip = clipboard_.borrow_mut();
     clip->clear();
-    if (clip->try_reserve(text.size())) {
-      for (const char ch : text) {
-        (void)clip->try_push_back(ch);
-      }
-    }
+    (void)clip->try_append(reloco::span<const char>(text));
   }
   const auto b = backend_.borrow_mut();
   (*b)->set_clipboard(text);
@@ -301,9 +297,7 @@ MICROVIEW_INLINE result<void> application::render() const noexcept {
     const auto damage = damage_.borrow_mut();
     const reloco::span<const rect> pending = damage->rects();
     count = pending.size();
-    for (std::size_t i = 0; i < count; ++i) {
-      areas[i] = pending[i];
-    }
+    reloco::span<rect>(areas).first(count).copy_from(pending);
     damage->clear();
   }
   const theme &colors = theme_.get() ? *theme_ref() : default_theme;

@@ -104,13 +104,7 @@ public:
 
 private:
   [[nodiscard]] static bool append(reloco::vector<char> &out, string_view s) noexcept {
-    if (!out.try_reserve(out.size() + s.size())) {
-      return false;
-    }
-    for (const char ch : s) {
-      (void)out.try_push_back(ch);
-    }
-    return true;
+    return out.try_append(reloco::span<const char>(s)).has_value();
   }
 
   // Runs the C directory calls; names are packed into names_, and entries_ is filled once names_ stops growing.
@@ -190,13 +184,7 @@ public:
 
 private:
   [[nodiscard]] static bool directory_listing_append(reloco::vector<char> &out, string_view s) noexcept {
-    if (!out.try_reserve(out.size() + s.size())) {
-      return false;
-    }
-    for (const char ch : s) {
-      (void)out.try_push_back(ch);
-    }
-    return true;
+    return out.try_append(reloco::span<const char>(s)).has_value();
   }
 
   [[nodiscard]] microview::result<void> reload() const noexcept {

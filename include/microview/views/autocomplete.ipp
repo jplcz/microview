@@ -12,9 +12,7 @@ MICROVIEW_INLINE bool completions::add(string_view s) noexcept {
   if (count_ >= entries_.size() || s.size() > text_.size() - used_) {
     return false;
   }
-  for (std::size_t i = 0; i < s.size(); ++i) {
-    text_[used_ + i] = s[i];
-  }
+  reloco::span<char>(text_).subspan(used_, s.size()).copy_from(reloco::span<const char>(s));
   entries_[count_++] = string_view(text_.subspan(used_, s.size()));
   used_ += s.size();
   return true;

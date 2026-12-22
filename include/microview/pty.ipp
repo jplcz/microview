@@ -32,12 +32,7 @@ namespace detail::pty {
 
 // Appends @p s to @p out.
 [[nodiscard]] inline bool append(reloco::vector<char> &out, string_view s) noexcept {
-  for (const char ch : s) {
-    if (!out.try_push_back(ch)) {
-      return false;
-    }
-  }
-  return true;
+  return out.try_append(reloco::span<const char>(s)).has_value();
 }
 
 [[nodiscard]] inline ::winsize winsize_of(extent size) noexcept {
@@ -57,11 +52,11 @@ namespace detail::pty {
 
 } // namespace detail::pty
 
-MICROVIEW_INLINE result<void> pty_process::find_program(const char *name) noexcept {
+MICROVIEW_INLINE result<void> pty_process::find_program(string_view name) noexcept {
   RELOCO_UNSAFE("getenv's string is read at once, before anything can change the environment; path_ is NUL-terminated "
                 "for access") {
     path_.clear();
-    const string_view program(name);
+    const string_view program = name;
     if (program.find('/') != string_view::npos) {
       if (!detail::pty::append(path_, program) || !path_.try_push_back('\0')) {
         return reloco::unexpected(error::allocation_failed);
@@ -114,26 +109,43 @@ MICROVIEW_INLINE result<void> pty_process::build_environment(string_view term) n
   }
 }
 
-MICROVIEW_INLINE result<void> pty_process::start(reloco::span<const char *const> argv, extent size,
+MICROVIEW_INLINE result<void> pty_process::start(reloco::span<const string_view> argv, extent size,
                                                  const pty_options &options) noexcept {
   RELOCO_UNSAFE("posix_openpt/fork/execve on descriptors this process opened; the child only calls async-signal-safe "
                 "functions before execve, with NUL-terminated arrays built beforehand") {
     if (master_ >= 0) {
       return reloco::unexpected(error::invalid_state);
     }
-    if (argv.empty() || argv[0] == nullptr) {
+    if (argv.empty() || argv[0].empty() || options.directory.find('\0') != string_view::npos) {
       return reloco::unexpected(error::invalid_argument);
+    }
+    // Copied, each NUL-terminated (Rust's `Command`: a NUL inside one is refused), then pointed at once complete.
+    arg_text_.clear();
+    for (const string_view a : argv) {
+      if (a.find('\0') != string_view::npos) {
+        return reloco::unexpected(error::invalid_argument);
+      }
+      if (!detail::pty::append(arg_text_, a) || !arg_text_.try_push_back('\0')) {
+        return reloco::unexpected(error::allocation_failed);
+      }
     }
     if (const auto r = find_program(argv[0]); !r) {
       return r;
     }
     args_.clear();
-    for (const char *a : argv) {
-      if (!args_.try_push_back(a)) {
+    std::size_t at = 0;
+    for (const string_view a : argv) {
+      if (!args_.try_push_back(arg_text_.data() + at)) {
         return reloco::unexpected(error::allocation_failed);
       }
+      at += a.size() + 1;
     }
     if (!args_.try_push_back(nullptr)) {
+      return reloco::unexpected(error::allocation_failed);
+    }
+    directory_.clear();
+    if (!options.directory.empty() &&
+        (!detail::pty::append(directory_, options.directory) || !directory_.try_push_back('\0'))) {
       return reloco::unexpected(error::allocation_failed);
     }
     if (const auto r = build_environment(options.term); !r) {
@@ -156,7 +168,7 @@ MICROVIEW_INLINE result<void> pty_process::start(reloco::span<const char *const>
     const ::winsize ws = detail::pty::winsize_of(size);
     (void)::ioctl(slave, TIOCSWINSZ, &ws);
 
-    const char *const directory = options.directory;
+    const char *const directory = directory_.empty() ? nullptr : directory_.data();
     const char *const path = path_.data();
     char *const *args = nullptr;
     char *const *env = nullptr;
@@ -310,7 +322,7 @@ MICROVIEW_INLINE void pty_process::stop() noexcept {
 
 // ---- terminal_session -----------------------------------------------------------------------------------------
 
-MICROVIEW_INLINE result<void> terminal_session::start(reloco::span<const char *const> argv,
+MICROVIEW_INLINE result<void> terminal_session::start(reloco::span<const string_view> argv,
                                                       const pty_options &options) noexcept {
   if (const auto r = process_.start(argv, view_.size(), options); !r) {
     return r;

@@ -51,9 +51,7 @@ public:
     if (const auto r = resize(other.size_); !r) {
       return r;
     }
-    for (std::size_t i = 0; i < cells_.size(); ++i) {
-      cells_[i] = other.cells_[i];
-    }
+    reloco::span<cell>(cells_).copy_from(reloco::span<const cell>(other.cells_));
     return {};
   }
 

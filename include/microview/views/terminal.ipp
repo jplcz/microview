@@ -21,11 +21,7 @@ namespace detail::term {
 /** @brief A short reply or key sequence, built through a sink. */
 /** @brief Appends @p sv to @p out, as much as there is room to grow it for. */
 inline void append_to(reloco::vector<char> &out, string_view sv) noexcept {
-  if (out.try_reserve(out.size() + sv.size())) {
-    for (const char ch : sv) {
-      (void)out.try_push_back(ch);
-    }
-  }
+  (void)out.try_append(reloco::span<const char>(sv));
 }
 
 struct small_text {

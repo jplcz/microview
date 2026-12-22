@@ -82,9 +82,7 @@ MICROVIEW_INLINE void masked_input::commit(std::size_t at, string_view bytes) co
   }
   history->seal(); // positions are replaced, never inserted: each change is a step of its own
   history->record(at, string_view(&text_[at], bytes.size()), bytes, cursor_.get(), cursor_.get(), edit_kind::other);
-  for (std::size_t i = 0; i < bytes.size(); ++i) {
-    text_[at + i] = bytes[i];
-  }
+  reloco::span<char>(text_).subspan(at, bytes.size()).copy_from(reloco::span<const char>(bytes));
   invalidate();
   value_changed();
 }
@@ -110,9 +108,7 @@ MICROVIEW_INLINE void masked_input::paste(string_view text) const noexcept {
   while (at < length_ && from < text.size()) {
     const std::size_t start = at;
     const std::size_t n = length_ - start < chunk.size() ? length_ - start : chunk.size();
-    for (std::size_t i = 0; i < n; ++i) {
-      chunk[i] = text_[start + i];
-    }
+    reloco::span<char>(chunk).first(n).copy_from(reloco::span<const char>(text_).subspan(start, n));
     // Places characters until the chunk or the text runs out: literals in the text are skipped, as in set_text.
     while (at < start + n && from < text.size()) {
       if (!is_slot(at)) {

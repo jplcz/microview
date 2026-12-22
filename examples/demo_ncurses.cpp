@@ -9,18 +9,23 @@
 
 #include <microview/backends/ncurses_backend.hpp>
 
+#include <microfmt/microfmt.hpp>
+#include <microfmt/sinks/stdio.hpp>
+
 #include <clocale>
-#include <cstdio>
 
 int main(int argc, char **argv) {
-  (void)std::setlocale(LC_ALL, ""); // ncurses needs the locale for non-ASCII; microview leaves it to the program
+  reloco::command_line args;
+  RELOCO_UNSAFE("main's own argc and argv") { args = reloco::command_line(argc, argv); }
+  // ncurses needs the locale for non-ASCII; microview leaves it to the program.
+  RELOCO_UNSAFE("a literal; no other thread runs yet") { (void)std::setlocale(LC_ALL, ""); }
   microview::ncurses_backend curses;
   demo::demo_app app(curses);
-  if (demo::wants_reactor(argc, argv)) {
+  if (demo::wants_reactor(args)) {
     return demo::run_on_reactor(app);
   }
   if (auto r = app.run(); !r) {
-    std::fprintf(stderr, "microview: ncurses failed (%d)\n", static_cast<int>(r.error()));
+    microfmt::println(microfmt::c_file::err(), "microview: ncurses failed ({})", static_cast<int>(r.error()));
     return 1;
   }
   return 0;

@@ -10,18 +10,30 @@
 
 #include <microview/backends/posix_terminal.hpp>
 
-#include <cstdio>
+#include <microfmt/microfmt.hpp>
+#include <microfmt/sinks/stdio.hpp>
+
 #include <cstdlib>
+#include <cstring>
 
 int main(int argc, char **argv) {
+  reloco::command_line args;
+  RELOCO_UNSAFE("main's own argc and argv") { args = reloco::command_line(argc, argv); }
   microview::posix_terminal_backend terminal;
   gallery::gallery_app app(terminal);
-  (void)app.start_shell(std::getenv("SHELL")); // a real shell on the Terminal page, else its local echo
-  if (demo::wants_reactor(argc, argv)) {
+  microview::string_view shell;
+  RELOCO_UNSAFE("getenv's string is NUL-terminated and stays until the environment changes; start_shell copies it "
+                "before anything can") {
+    if (const char *const s = std::getenv("SHELL")) {
+      shell = microview::string_view(s, std::strlen(s));
+    }
+  }
+  (void)app.start_shell(shell); // a real shell on the Terminal page, else its local echo
+  if (demo::wants_reactor(args)) {
     return demo::run_on_reactor(app);
   }
   if (auto r = app.run(); !r) {
-    std::fprintf(stderr, "microview: cannot run on this terminal (%d)\n", static_cast<int>(r.error()));
+    microfmt::println(microfmt::c_file::err(), "microview: cannot run on this terminal ({})", static_cast<int>(r.error()));
     return 1;
   }
   return 0;

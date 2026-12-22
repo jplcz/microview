@@ -181,9 +181,7 @@ template <typename T> [[nodiscard]] made as_view(result<T &> r) noexcept {
   if (!kept) {
     return kept;
   }
-  for (std::size_t i = 0; i < flat.size(); ++i) {
-    (*kept)[i] = flat[i];
-  }
+  kept->copy_from(reloco::span<const tree_node>(flat));
   return kept;
 }
 
@@ -1165,9 +1163,7 @@ MICROVIEW_INLINE result<string_view> view_builder::copy(string_view s) noexcept 
   if (!chars) {
     return reloco::unexpected(chars.error());
   }
-  for (std::size_t i = 0; i < s.size(); ++i) {
-    (*chars)[i] = s[i];
-  }
+  chars->copy_from(reloco::span<const char>(s));
   return string_view(chars->data(), chars->size());
 }
 

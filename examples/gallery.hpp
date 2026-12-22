@@ -429,9 +429,9 @@ public:
    * @brief Runs @p shell (or `/bin/sh`) on the Terminal page instead of the local echo; false if it cannot start.
    * When the shell exits the page says so and echoes again.
    */
-  bool start_shell(const char *shell) noexcept {
-    shell_argv_[0] = shell != nullptr && shell[0] != '\0' ? shell : "/bin/sh";
-    if (!session_.start(shell_argv_.as_span())) {
+  bool start_shell(string_view shell) noexcept {
+    const reloco::array<string_view, 1> argv{{shell.empty() ? string_view("/bin/sh") : shell}}; // the session copies it
+    if (!session_.start(argv.as_span())) {
       return false;
     }
     term.reset();
@@ -661,14 +661,13 @@ private:
   progress_bar level_bar{{26, 1, 40, 1}};
   label busy_label{{2, 3, 12, 1}, "Busy:"};
   progress_bar busy{{14, 3, 52, 1}};
-  label uptime{{2, 8, 40, 1}, ""};
+  copied_text uptime{{2, 8, 40, 1}}; // a copy: the reactor formats each tick in a buffer of its own
   static_text progress_hint{{2, 5, 70, 2}, "The level bar follows the spin box; the busy bar runs on a view timer."};
 
   tab_page terminal{"Te~r~minal"};
   terminal_view term{{1, 0, 72, 15}};
 #if MICROVIEW_HAS_PTY
   terminal_session session_{term};
-  reloco::array<const char *, 1> shell_argv_{{nullptr}};
 #endif
 
   static constexpr string_view hex_text = "microview hex view: bytes as hex and text, edited in place.";

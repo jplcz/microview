@@ -170,9 +170,7 @@ MICROVIEW_INLINE std::size_t spin_box::format(reloco::array<char, 24> &out) cons
     out[--at] = '-';
   }
   const std::size_t n = out.size() - at;
-  for (std::size_t i = 0; i < n; ++i) {
-    out[i] = out[at + i];
-  }
+  out.as_span().copy_within(at, n, 0);
   return n;
 }
 

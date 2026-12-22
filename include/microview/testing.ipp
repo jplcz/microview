@@ -463,12 +463,8 @@ MICROVIEW_INLINE void recording_backend::append(string_view text) noexcept {
   if (!complete_) {
     return;
   }
-  if (!script_.try_reserve(script_.size() + text.size())) {
+  if (!script_.try_append(reloco::span<const char>(text))) {
     complete_ = false;
-    return;
-  }
-  for (const char c : text) {
-    (void)script_.try_push_back(c);
   }
 }
 
