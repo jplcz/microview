@@ -252,7 +252,7 @@ public:
    */
   void set_marks(reloco::span<bool> marks RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept {
     marks_.set(marks);
-    selection_.get().reset();
+    selection_.set(reloco::nullopt);
     anchor_.set(current_.get());
     invalidate();
   }
@@ -269,7 +269,7 @@ public:
   }
   /** @brief Turns multiple selection off (marks or a selection). */
   void clear_selection() const noexcept {
-    selection_.get().reset();
+    selection_.set(reloco::nullopt);
     marks_.set({});
     invalidate();
   }

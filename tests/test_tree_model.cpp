@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: BSD-2-Clause
 
+#include "text_log.hpp"
+
 #include <gtest/gtest.h>
 
 #include <microview/application.hpp>
@@ -103,8 +105,8 @@ struct tree_fixture {
 
 // One top-level row, "remote", whose two rows load only when asked to.
 struct lazy final : item_model {
-  bool loaded = false;
-  int fetches = 0;
+  reloco::cell<bool> loaded{false};
+  reloco::cell<int> fetches{0};
 
   model_index index(std::size_t row, std::size_t column, const model_index &parent) const noexcept override {
     if (column != 0 || row >= row_count(parent)) {
@@ -119,7 +121,7 @@ struct lazy final : item_model {
     if (!parent.valid()) {
       return 1;
     }
-    return parent.internal_id() == 1 && loaded ? 2 : 0;
+    return parent.internal_id() == 1 && loaded.get() ? 2 : 0;
   }
   std::size_t column_count(const model_index & /*parent*/) const noexcept override { return 1; }
   result<item_ref> data(const model_index &i, item_role role) const noexcept override {
@@ -129,15 +131,15 @@ struct lazy final : item_model {
     return lend(make_value(string_view(i.internal_id() == 1 ? "remote" : i.internal_id() == 2 ? "x" : "y")));
   }
   bool can_fetch_more(const model_index &parent) const noexcept override {
-    return parent.valid() && parent.internal_id() == 1 && !loaded;
+    return parent.valid() && parent.internal_id() == 1 && !loaded.get();
   }
   result<void> fetch_more(const model_index &parent) const noexcept override {
     if (!can_fetch_more(parent)) {
       return {};
     }
-    ++fetches;
+    fetches.set(fetches.get() + 1);
     begin_insert_rows(parent, 0, 1);
-    loaded = true;
+    loaded.set(true);
     end_insert_rows();
     return {};
   }
@@ -208,7 +210,7 @@ TEST(TreeModel, KeysAndFind) {
 TEST(TreeModel, ChangesAreAnnouncedUnderTheRightParent) {
   tree_fixture t;
   struct log final : model_listener {
-    std::string text;
+    microview_test::text_log text;
     const item_model *m = nullptr;
     void rows_inserted(const model_index &p, std::size_t first, std::size_t last) const noexcept override {
       text += "inserted " + (p.valid() ? text_of(*m, p) : std::string("-")) + " " + std::to_string(first) + ".." +
@@ -283,11 +285,11 @@ TEST(TreeRows, OpeningANodeLoadsItsRows) {
   EXPECT_EQ(rows_of(rows), "remote");
   EXPECT_TRUE(rows.can_open(0));
   ASSERT_TRUE(rows.open(0));
-  EXPECT_EQ(source.fetches, 1);
+  EXPECT_EQ(source.fetches.get(), 1);
   EXPECT_EQ(rows_of(rows), "remote .x .y");
   rows.close(0);
   ASSERT_TRUE(rows.open(0));
-  EXPECT_EQ(source.fetches, 1);
+  EXPECT_EQ(source.fetches.get(), 1);
 }
 
 TEST(TreeRows, LifetimesInEitherOrder) {
@@ -359,7 +361,7 @@ TEST(TreeModelViews, ATreeViewLoadsANodesRowsWhenItOpens) {
   ASSERT_TRUE(app.start());
   EXPECT_TRUE(shows(screen, 1, "► remote"));
   script(app, screen, "key right");
-  EXPECT_EQ(source.fetches, 1);
+  EXPECT_EQ(source.fetches.get(), 1);
   EXPECT_TRUE(shows(screen, 3, "y"));
   app.stop();
 }

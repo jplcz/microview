@@ -47,14 +47,14 @@ class counter : public view {
 public:
   counter(rect r, char32_t ch) noexcept : view(r), ch_(ch) {}
   void draw(canvas &c) const noexcept override {
-    ++draws;
+    draws.set(draws.get() + 1);
     c.fill(c.bounds(), ch_, c.colors().window_body);
   }
   void set_char(char32_t ch) noexcept {
     ch_ = ch;
     invalidate();
   }
-  int draws{0};
+  reloco::cell<int> draws{0};
 
 private:
   char32_t ch_;
@@ -111,23 +111,23 @@ TEST(Invalidation, DrawsOnlyWhatChanged) {
   app.desktop().insert(left);
   app.desktop().insert(right);
   ASSERT_TRUE(app.start());
-  EXPECT_EQ(a.draws, 1);
-  EXPECT_EQ(b.draws, 1);
+  EXPECT_EQ(a.draws.get(), 1);
+  EXPECT_EQ(b.draws.get(), 1);
 
   ASSERT_TRUE(app.render()); // nothing changed
-  EXPECT_EQ(a.draws, 1);
-  EXPECT_EQ(b.draws, 1);
+  EXPECT_EQ(a.draws.get(), 1);
+  EXPECT_EQ(b.draws.get(), 1);
 
   a.set_char(U'x');
   ASSERT_TRUE(app.render());
-  EXPECT_EQ(a.draws, 2);
-  EXPECT_EQ(b.draws, 1);
+  EXPECT_EQ(a.draws.get(), 2);
+  EXPECT_EQ(b.draws.get(), 1);
   EXPECT_PRED2(starts_with, rows(screen)[1], "│xxxxx ");
 
   app.desktop().focus(left); // both windows change their frames
   ASSERT_TRUE(app.render());
-  EXPECT_EQ(a.draws, 3);
-  EXPECT_EQ(b.draws, 2);
+  EXPECT_EQ(a.draws.get(), 3);
+  EXPECT_EQ(b.draws.get(), 2);
 }
 
 TEST(Invalidation, OverlappingViewsStayInOrder) {

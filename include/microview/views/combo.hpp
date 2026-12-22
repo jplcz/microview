@@ -91,7 +91,7 @@ public:
   /** @brief Offers @p items (they must outlive the box) in the list. */
   void set_items(reloco::span<const string_view> items RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept {
     items_.set(items);
-    history_.get().reset();
+    history_.set(reloco::nullopt);
   }
   /** @brief Offers the entries of @p h instead, and adds the text to it on Enter. */
   void set_history(history &h RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept { history_.set(h); }

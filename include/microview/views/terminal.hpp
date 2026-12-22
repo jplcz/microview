@@ -254,21 +254,27 @@ private:
 
   // The screen, the main screen kept while the alternate one shows, and the emulator writing into them: one cell,
   // as the emulator is built on the screen (in place; it never moves).
+  // The emulator's callbacks reach it, and through it the view, as their context: it never moves (built in place
+  // in its cell, its copy and move deleted), and the view it is a member of outlives it.
   struct emulator {
-    explicit emulator(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept
-        : screen(alloc), alt(alloc), vt(structo::hw::console_ref(screen)) {}
+    emulator(const terminal_view &owner RELOCO_LIFETIMEBOUND, reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept;
     emulator(const emulator &) = delete;
     emulator &operator=(const emulator &) = delete;
     emulator(emulator &&) = delete;
     emulator &operator=(emulator &&) = delete;
     ~emulator() = default;
+    // The view this emulator is a member of.
+    [[nodiscard]] const terminal_view &owner() const noexcept {
+      RELOCO_UNSAFE("owner_ is the view whose cell holds this emulator: it lives as long as the emulator") {
+        return *owner_;
+      }
+    }
     terminal_screen screen;
     reloco::vector<structo::hw::console_rich_cell> alt; // the emulator keeps the main screen here
     structo::hw::vt100_terminal vt;
+    reloco::value_ptr<const terminal_view> owner_;
   };
   reloco::ref_cell<emulator> emu_;
-  // The screen, lent to scrolled_off_thunk while write() feeds the emulator (which holds emu_ then).
-  reloco::cell<reloco::value_ptr<const terminal_screen>> feeding_{};
   reloco::ref_cell<send_fn> send_{};
   reloco::ref_cell<resize_fn> resize_{};
   reloco::ref_cell<send_fn> title_{};

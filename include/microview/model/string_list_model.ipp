@@ -102,12 +102,14 @@ MICROVIEW_INLINE void string_list_model::clear() const noexcept {
 }
 
 MICROVIEW_INLINE result<void> string_list_model::set_text(std::size_t row, string_view text) const noexcept {
-  const auto entries = entries_.borrow_mut();
-  if (row >= entries->size()) {
-    return reloco::unexpected(error::out_of_bounds);
-  }
-  if (const result<void> r = (*entries)[row].text.try_assign(text); !r) {
-    return r;
+  {
+    const auto entries = entries_.borrow_mut();
+    if (row >= entries->size()) {
+      return reloco::unexpected(error::out_of_bounds);
+    }
+    if (const result<void> r = (*entries)[row].text.try_assign(text); !r) {
+      return r;
+    }
   }
   const model_index at = index(row, 0, {});
   emit_data_changed(at, at);

@@ -4,6 +4,8 @@
 
 // Selecting rows by key, concatenating models, and loading rows as they are needed.
 
+#include "text_log.hpp"
+
 #include <gtest/gtest.h>
 
 #include <microview/application.hpp>
@@ -75,10 +77,10 @@ void fill_fruit(const string_list_model &m) {
 struct paged final : table_model {
   std::size_t total = 100;
   std::size_t page = 20;
-  std::size_t loaded = 0;
-  bool later = false;
-  bool asked = false;
-  int fetches = 0;
+  reloco::cell<std::size_t> loaded{0};
+  reloco::cell<bool> later{false};
+  reloco::cell<bool> asked{false};
+  reloco::cell<int> fetches{0};
   std::array<std::string, 100> names{};
 
   paged() {
@@ -86,42 +88,42 @@ struct paged final : table_model {
       names[i] = std::to_string(i);
     }
   }
-  std::size_t rows() const noexcept override { return loaded; }
+  std::size_t rows() const noexcept override { return loaded.get(); }
   std::size_t columns() const noexcept override { return 1; }
   result<item_ref> data(const model_index &i, item_role role) const noexcept override {
-    if (role != item_role::display || !i.valid() || i.row() >= loaded) {
+    if (role != item_role::display || !i.valid() || i.row() >= loaded.get()) {
       return lend(item_value{});
     }
     return lend(make_value(string_view(names[i.row()].data(), names[i.row()].size())));
   }
   bool can_fetch_more(const model_index &parent) const noexcept override {
-    return !parent.valid() && loaded < total && !asked;
+    return !parent.valid() && loaded.get() < total && !asked.get();
   }
   result<void> fetch_more(const model_index &parent) const noexcept override {
     if (!can_fetch_more(parent)) {
       return {};
     }
-    ++fetches;
-    if (later) {
-      asked = true;
+    fetches.set(fetches.get() + 1);
+    if (later.get()) {
+      asked.set(true);
       return {};
     }
     deliver();
     return {};
   }
-  void deliver() noexcept {
-    const std::size_t n = loaded + page < total ? page : total - loaded;
-    asked = false;
-    begin_insert_rows({}, loaded, loaded + n - 1);
-    loaded += n;
+  void deliver() const noexcept {
+    const std::size_t n = loaded.get() + page < total ? page : total - loaded.get();
+    asked.set(false);
+    begin_insert_rows({}, loaded.get(), loaded.get() + n - 1);
+    loaded.set(loaded.get() + (n));
     end_insert_rows();
   }
 };
 
 // One top-level node, "log", whose 50 rows load ten at a time under it.
 struct paged_tree final : item_model {
-  std::size_t loaded = 0;
-  int fetches = 0;
+  reloco::cell<std::size_t> loaded{0};
+  reloco::cell<int> fetches{0};
   std::array<std::string, 50> names{};
 
   paged_tree() {
@@ -142,7 +144,7 @@ struct paged_tree final : item_model {
     if (!parent.valid()) {
       return 1;
     }
-    return parent.internal_id() == 1 ? loaded : 0;
+    return parent.internal_id() == 1 ? loaded.get() : 0;
   }
   std::size_t column_count(const model_index & /*parent*/) const noexcept override { return 1; }
   result<item_ref> data(const model_index &i, item_role role) const noexcept override {
@@ -156,15 +158,15 @@ struct paged_tree final : item_model {
     return lend(make_value(string_view(n.data(), n.size())));
   }
   bool can_fetch_more(const model_index &parent) const noexcept override {
-    return parent.valid() && parent.internal_id() == 1 && loaded < names.size();
+    return parent.valid() && parent.internal_id() == 1 && loaded.get() < names.size();
   }
   result<void> fetch_more(const model_index &parent) const noexcept override {
     if (!can_fetch_more(parent)) {
       return {};
     }
-    ++fetches;
-    begin_insert_rows(parent, loaded, loaded + 9);
-    loaded += 10;
+    fetches.set(fetches.get() + 1);
+    begin_insert_rows(parent, loaded.get(), loaded.get() + 9);
+    loaded.set(loaded.get() + (10));
     end_insert_rows();
     return {};
   }
@@ -280,7 +282,7 @@ TEST(Concat, ShowsModelsOneAfterAnother) {
   EXPECT_EQ(all.find(rock, {}), all.index(5, 0, {}));
   // Edits go to the list the row comes from; the change shows at the proxy's row.
   struct log final : model_listener {
-    std::string text;
+    microview_test::text_log text;
     void data_changed(const model_index &first, const model_index &last) const noexcept override {
       text += "changed " + std::to_string(first.row()) + ".." + std::to_string(last.row()) + ";";
     }
@@ -336,25 +338,25 @@ TEST(Paging, ATableLoadsRowsAsTheyComeIntoSight) {
   app.desktop().insert(table);
   ASSERT_TRUE(app.start());
   table.set_model(source);
-  EXPECT_EQ(source.loaded, 20U); // enough for a page past what shows
-  EXPECT_EQ(source.fetches, 1);
+  EXPECT_EQ(source.loaded.get(), 20U); // enough for a page past what shows
+  EXPECT_EQ(source.fetches.get(), 1);
   script(app, screen, "key pgdn pgdn");
-  EXPECT_EQ(source.loaded, 20U);
+  EXPECT_EQ(source.loaded.get(), 20U);
   script(app, screen, "key pgdn pgdn pgdn");
-  EXPECT_EQ(source.loaded, 40U);
+  EXPECT_EQ(source.loaded.get(), 40U);
   script(app, screen, "key ctrl+end");
-  EXPECT_EQ(source.loaded, 60U); // the last row of 40 came into sight: one more page
+  EXPECT_EQ(source.loaded.get(), 60U); // the last row of 40 came into sight: one more page
   for (int i = 0; i < 10; ++i) {
     script(app, screen, "key ctrl+end");
   }
-  EXPECT_EQ(source.loaded, 100U);
-  EXPECT_EQ(source.fetches, 5);
+  EXPECT_EQ(source.loaded.get(), 100U);
+  EXPECT_EQ(source.fetches.get(), 5);
   app.stop();
 }
 
 TEST(Paging, RowsThatComeLaterAreAskedForAgainFromTheLoop) {
   paged source;
-  source.later = true;
+  source.later.set(true);
   memory_backend screen{{30, 10}};
   screen.set_now_ms(1000);
   application app{screen};
@@ -363,20 +365,20 @@ TEST(Paging, RowsThatComeLaterAreAskedForAgainFromTheLoop) {
   ASSERT_TRUE(app.start());
   source.page = 5; // smaller than the list: one page does not fill it
   list.set_model(source);
-  EXPECT_EQ(source.fetches, 1);
-  EXPECT_EQ(source.loaded, 0U);
+  EXPECT_EQ(source.fetches.get(), 1);
+  EXPECT_EQ(source.loaded.get(), 0U);
   source.deliver(); // while the model tells of its rows, the list may not ask: it asks from the loop
-  EXPECT_EQ(source.fetches, 1);
+  EXPECT_EQ(source.fetches.get(), 1);
   script(app, screen, "wait 1"); // a timer: at least a millisecond
-  EXPECT_EQ(source.fetches, 2);
+  EXPECT_EQ(source.fetches.get(), 2);
   source.deliver();
   script(app, screen, "wait 1");
   source.deliver();
   script(app, screen, "wait 1");
   source.deliver();
   script(app, screen, "wait 1");
-  EXPECT_EQ(source.loaded, 20U); // 16 rows wanted (8 shown, a page more): no fifth page yet
-  EXPECT_FALSE(source.asked);
+  EXPECT_EQ(source.loaded.get(), 20U); // 16 rows wanted (8 shown, a page more): no fifth page yet
+  EXPECT_FALSE(source.asked.get());
   app.stop();
 }
 
@@ -390,16 +392,16 @@ TEST(Paging, ATreeLoadsANodesRowsAsItsLastRowComesIntoSight) {
   app.desktop().insert(tree);
   ASSERT_TRUE(app.start());
   script(app, screen, "key right"); // opens log: its first ten rows
-  EXPECT_EQ(source.fetches, 1);
+  EXPECT_EQ(source.fetches.get(), 1);
   EXPECT_EQ(tree.count(), 11U);
   script(app, screen, "key pgdn"); // rows 0 to 7 show
-  EXPECT_EQ(source.fetches, 1);
+  EXPECT_EQ(source.fetches.get(), 1);
   script(app, screen, "key pgdn"); // rows 3 to 10: line 9, log's last row, came into sight (log itself did not)
-  EXPECT_EQ(source.fetches, 2);
+  EXPECT_EQ(source.fetches.get(), 2);
   EXPECT_EQ(tree.count(), 21U);
   script(app, screen, "key pgdn"); // rows 10 to 17
-  EXPECT_EQ(source.fetches, 2);
+  EXPECT_EQ(source.fetches.get(), 2);
   script(app, screen, "key pgdn"); // rows 13 to 20: line 19
-  EXPECT_EQ(source.fetches, 3);
+  EXPECT_EQ(source.fetches.get(), 3);
   app.stop();
 }

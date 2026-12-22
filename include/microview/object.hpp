@@ -115,7 +115,7 @@ protected:
  * `downcast_ref`). */
 template <typename T> [[nodiscard]] reloco::optional<T &> object_cast(object &o RELOCO_LIFETIMEBOUND) noexcept {
   static_assert(std::is_base_of_v<object, T>, "object_cast: T must be a microview::object");
-  if (!o.is_a(reloco::type_id::of<T>())) {
+  if (!o.is_a(reloco::type_id::of<std::remove_cv_t<T>>())) { // object_cast<const T> is a cast to T
     return reloco::nullopt;
   }
   RELOCO_UNSAFE("is_a says o is a T or derives from one, so the downcast is to its real type") {
@@ -126,7 +126,7 @@ template <typename T> [[nodiscard]] reloco::optional<T &> object_cast(object &o 
 template <typename T>
 [[nodiscard]] reloco::optional<const T &> object_cast(const object &o RELOCO_LIFETIMEBOUND) noexcept {
   static_assert(std::is_base_of_v<object, T>, "object_cast: T must be a microview::object");
-  if (!o.is_a(reloco::type_id::of<T>())) {
+  if (!o.is_a(reloco::type_id::of<std::remove_cv_t<T>>())) { // object_cast<const T> is a cast to T
     return reloco::nullopt;
   }
   RELOCO_UNSAFE("is_a says o is a T or derives from one, so the downcast is to its real type") {

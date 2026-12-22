@@ -52,10 +52,12 @@ public:
 
   /** @brief Shows only the rows @p keep accepts (replacing a text filter). */
   template <typename F> void set_filter(F &&keep) const noexcept {
-    const auto text = text_.borrow_mut();
-    const auto filter = filter_.borrow_mut();
-    (*filter) = std::forward<F>(keep);
-    text->clear();
+    {
+      const auto text = text_.borrow_mut();
+      const auto filter = filter_.borrow_mut();
+      (*filter) = std::forward<F>(keep);
+      text->clear();
+    }
     refresh();
   }
 
@@ -76,8 +78,10 @@ public:
 
   /** @brief Compares with @p less instead of `compare_values` (it is given the cells of the sort column). */
   template <typename F> void set_less(F &&less) const noexcept {
-    const auto less_ref = less_.borrow_mut();
-    (*less_ref) = std::forward<F>(less);
+    {
+      const auto less_ref = less_.borrow_mut();
+      (*less_ref) = std::forward<F>(less);
+    }
     if (sorted_.get()) {
       refresh();
     }

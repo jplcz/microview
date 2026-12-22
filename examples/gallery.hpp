@@ -538,7 +538,7 @@ private:
 #if MICROVIEW_HAS_FILE_DIALOG
     if (file_picker.set_directory(".")) {
       application::open(file_picker, [this](command_id c) noexcept {
-        outcome.set_text(c == commands::ok ? file_picker.selected_path() : string_view("No file picked."));
+        outcome.set_text(c == commands::ok ? *file_picker.selected_path() : string_view("No file picked."));
       });
     }
 #else
@@ -704,7 +704,7 @@ private:
   button date_button{{2, 4, 16, 2}, "Dat~e~...", date_command};
   button colour_button{{20, 4, 16, 2}, "Co~l~our...", colour_command};
   button toast_button{{38, 4, 14, 2}, "Toa~s~t", toast_command};
-  label outcome{{2, 7, 66, 1}, ""};
+  copied_text outcome{{2, 7, 66, 1}};
   detail::dialogs::fixed_text<32> outcome_text_{};
   date_dialog when{"Pick a date"};
   color_dialog shade{"Pick a colour"};

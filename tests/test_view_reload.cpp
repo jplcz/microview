@@ -20,7 +20,6 @@ using namespace microview;
 namespace {
 
 std::string str(string_view s) { return std::string(s.data(), s.size()); }
-std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 constexpr const char *version_one = R"({
   "type": "window", "id": "w", "title": "One", "bounds": [0, 0, 30, 8], "children": [
@@ -54,7 +53,7 @@ TEST(LiveDocument, ReplacesItsViewsKeepingTheFocusAndKeepsThemOnAMistake) {
   ASSERT_TRUE(doc.apply(string_view(version_one))) << last_error;
   EXPECT_EQ(loads, 1);
   ASSERT_TRUE(doc.root());
-  EXPECT_EQ(doc.root()->owner().as_ptr(), static_cast<group *>(&app.desktop()));
+  EXPECT_EQ(doc.root()->owner().as_ptr(), static_cast<const group *>(&app.desktop()));
   const reloco::optional<const window &> first = doc.views().find<window>("w");
   ASSERT_TRUE(first);
   first->focus(*doc.views().find<view>("name"));
@@ -65,7 +64,7 @@ TEST(LiveDocument, ReplacesItsViewsKeepingTheFocusAndKeepsThemOnAMistake) {
   const reloco::optional<const window &> second = doc.views().find<window>("w");
   ASSERT_TRUE(second);
   EXPECT_EQ(str(second->title()), "Two");
-  EXPECT_EQ(doc.root().as_ptr(), static_cast<view *>(second.as_ptr()));
+  EXPECT_EQ(doc.root().as_ptr(), static_cast<const view *>(second.as_ptr()));
   std::size_t shown = 0;
   app.desktop().for_each([&shown](const view &) noexcept { ++shown; });
   EXPECT_EQ(shown, 1U); // the old window went
@@ -75,7 +74,7 @@ TEST(LiveDocument, ReplacesItsViewsKeepingTheFocusAndKeepsThemOnAMistake) {
 
   EXPECT_FALSE(doc.apply(string_view(R"({"type": "window", "children": [{"type": "nope"}]})")));
   EXPECT_EQ(last_error, "/children/0/type: unknown type: nope");
-  EXPECT_EQ(doc.root().as_ptr(), static_cast<view *>(second.as_ptr())); // still shown
+  EXPECT_EQ(doc.root().as_ptr(), static_cast<const view *>(second.as_ptr())); // still shown
   EXPECT_EQ(loads, 2);
   EXPECT_FALSE(doc.apply(string_view("{half")));
   EXPECT_EQ(last_error, ": not JSON");

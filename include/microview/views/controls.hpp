@@ -224,7 +224,7 @@ public:
 
   /** @brief Checks edits and the final text with @p v (it must outlive the line, or be cleared first). */
   void set_validator(const validator &v RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept { validator_.set(v); }
-  void clear_validator() const noexcept { validator_.get().reset(); }
+  void clear_validator() const noexcept { validator_.set(reloco::nullopt); }
   [[nodiscard]] reloco::optional<const validator &> current_validator() const noexcept { return validator_.get(); }
 
   [[nodiscard]] result<void> validate() const noexcept override;
@@ -291,7 +291,7 @@ private:
 
   friend class autocomplete;
   reloco::cell<reloco::value_ptr<autocomplete>> completion_{};
-  reloco::ref_cell<text_buffer> buffer_{};
+  reloco::ref_cell<text_buffer> buffer_;
   reloco::ref_cell<edit_history> history_{};
   reloco::cell<reloco::optional<const validator &>> validator_{};
   reloco::cell<std::size_t> pos_{0};    // cursor, in bytes

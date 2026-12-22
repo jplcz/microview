@@ -226,7 +226,8 @@ MICROVIEW_INLINE void input_line::draw(canvas &c) const noexcept {
   const theme &t = c.colors();
   const style &st = focused() ? t.input_focused : t.input;
   c.fill(c.bounds(), U' ', st);
-  const string_view shown = text()->substr(scroll_.get());
+  const auto all = text(); // held while the view of it is drawn
+  const string_view shown = all->substr(scroll_.get());
   const std::size_t from = selection_start();
   const std::size_t to = selection_end();
   if (from == to || !focused()) {

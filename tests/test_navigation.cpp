@@ -191,7 +191,7 @@ TEST(Hover, MovesDoNotReachViewsAsDrags) {
   ASSERT_TRUE(app.start());
   script(app, screen, "type hello world\nkey home");
   script(app, screen, "move 3 1\nmove 9 1");
-  EXPECT_TRUE(ed.selected_text().empty()); // hovering selects nothing
+  EXPECT_EQ(str(ed.selected_text()), ""); // hovering selects nothing
   app.stop();
 }
 
@@ -418,10 +418,12 @@ TEST(DiffView, IdenticalAndEmptyTexts) {
   EXPECT_EQ(diff.rows()->size(), 2U);
   EXPECT_EQ(diff.change_count(), 0U);
   ASSERT_TRUE(diff.set_texts("", "x\n"));
-  const auto added_ref = diff.rows();
-  const reloco::span<const diff_row> added = *added_ref;
-  ASSERT_EQ(added.size(), 1U);
-  EXPECT_EQ(added[0].kind, diff_kind::added);
+  {
+    const auto added_ref = diff.rows(); // let go before the texts change
+    const reloco::span<const diff_row> added = *added_ref;
+    ASSERT_EQ(added.size(), 1U);
+    EXPECT_EQ(added[0].kind, diff_kind::added);
+  }
   ASSERT_TRUE(diff.set_texts("x\ny", ""));
   const auto removed_ref = diff.rows();
   const reloco::span<const diff_row> removed = *removed_ref;

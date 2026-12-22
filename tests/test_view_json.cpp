@@ -291,12 +291,12 @@ public:
   static result<void> to_json(view_writer &w, const view &v) noexcept {
     return w.integer("level", static_cast<const gauge &>(v).level());
   }
-  [[nodiscard]] int level() const noexcept { return level_; }
-  void set_level(int l) noexcept { level_ = l; }
+  [[nodiscard]] int level() const noexcept { return level_.get(); }
+  void set_level(int l) const noexcept { level_.set(l); }
   void draw(canvas & /*c*/) const noexcept override {}
 
 private:
-  int level_;
+  reloco::cell<int> level_;
 };
 
 MICROVIEW_IMPL(gauge)
@@ -319,7 +319,7 @@ public:
   static result<void> adopt_json(view_builder & /*b*/, const view &parent,
                                  reloco::span<const reloco::optional<const view &>> children) noexcept {
     for (std::size_t i = children.size(); i-- > 0;) {
-      static_cast<stack &>(parent).insert(*children[i]);
+      static_cast<const stack &>(parent).insert(*children[i]);
     }
     return {};
   }
@@ -414,7 +414,7 @@ TEST(ViewJson, SavesViewsAsTheyAreAndLoadsThemBack) {
   EXPECT_TRUE(has(doc, R"("validator":{"filter":"abcdefghijklmnopqrstuvwxyz"})")) << doc;
   EXPECT_FALSE(has(doc, R"("checked")")) << doc; // unchecked now: the default
   ASSERT_EQ(again.size(), views.size()) << doc;
-  EXPECT_EQ(again.find<input_line>("text")->text(), "plum");
+  EXPECT_EQ(*again.find<input_line>("text")->text(), "plum");
   EXPECT_EQ(again.find<input_line>("text")->capacity(), 40U);
   EXPECT_FALSE(again.find<check_box>("case")->checked());
   EXPECT_EQ(again.find<radio_buttons>("where")->value(), 0U);

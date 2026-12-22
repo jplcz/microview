@@ -143,7 +143,7 @@ public:
   }
   /** @brief Turns multiple selection off. */
   void clear_selection() const noexcept {
-    selection_.get().reset();
+    selection_.set(reloco::nullopt);
     invalidate();
   }
   [[nodiscard]] bool multiple_selection() const noexcept { return selection_.get() && link_.model(); }

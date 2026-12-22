@@ -64,10 +64,10 @@ MICROVIEW_INLINE json_tree_model::json_tree_model(reloco::allocator_ref alloc) n
 MICROVIEW_INLINE json_tree_model::~json_tree_model() = default;
 
 MICROVIEW_INLINE result<void> json_tree_model::set_document(const reloco::json &document) const noexcept {
-  const auto entries = entries_.borrow_mut();
   begin_reset();
   const result<void> made = build(document);
   if (!made) {
+    const auto entries = entries_.borrow_mut();
     entries->clear();
   }
   end_reset();
@@ -75,9 +75,11 @@ MICROVIEW_INLINE result<void> json_tree_model::set_document(const reloco::json &
 }
 
 MICROVIEW_INLINE void json_tree_model::clear() const noexcept {
-  const auto entries = entries_.borrow_mut();
   begin_reset();
-  entries->clear();
+  {
+    const auto entries = entries_.borrow_mut();
+    entries->clear();
+  }
   end_reset();
 }
 

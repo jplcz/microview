@@ -404,11 +404,14 @@ MICROVIEW_INLINE void table_view::finish_edit(command_id c) const noexcept {
     last_edit_.set(reloco::unexpected(error::not_found)); // the row went while it was edited
     return;
   }
-  const result<item_ref> like = m->data(at, item_role::edit);
-  const item_value none{};
   // The editor's text, lent: the model copies what it keeps.
   const auto edited = editor_.text();
-  result<item_value> value = value_from_text(like ? **like : none, *edited);
+  // The value the cell has gives the kind; its borrow of the model ends before the model is written.
+  result<item_value> value = [&]() noexcept {
+    const result<item_ref> like = m->data(at, item_role::edit);
+    const item_value none{};
+    return value_from_text(like ? **like : none, *edited);
+  }();
   if (!value) {
     last_edit_.set(reloco::unexpected(value.error()));
     return;

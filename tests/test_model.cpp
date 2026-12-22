@@ -7,6 +7,8 @@
 #include <microview/model/table_model.hpp>
 #include <microview/model/vector_table_model.hpp>
 
+#include "text_log.hpp"
+
 #include <gtest/gtest.h>
 #include <reloco/arena_allocator.hpp>
 #include <reloco/array.hpp>
@@ -64,7 +66,7 @@ std::string value_text(const item_value &v) {
 
 // Records each notification as a line.
 struct recorder final : model_listener {
-  std::string log;
+  microview_test::text_log log;
   bool leave_on_insert = false;
 
   static std::string at(const model_index &i) {

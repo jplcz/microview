@@ -50,7 +50,8 @@ struct ui {
 TEST(TerminalView, DrawsWhatTheProgramWrites) {
   ui u;
   u.term.write("ab\r\n\x1b[1;31mred\x1b[0m \xe4\xb8\xad!");
-  const terminal_screen &*s = u.term.screen();
+  const auto screen = u.term.screen();
+  const terminal_screen &s = *screen;
   EXPECT_EQ(row(s, 0), "ab");
   EXPECT_EQ(s.at({0, 1}).st.fg, color::indexed(1));
   EXPECT_TRUE(has(s.at({0, 1}).st.attrs, attr::bold));
@@ -147,13 +148,13 @@ TEST(TerminalView, FollowsTheViewsSizeAndKeepsTheAlternateScreen) {
   u.term.on_resize([&told](extent s) noexcept { told = s; });
   u.term.write("main\x1b[?1049halt");
   EXPECT_TRUE(u.term.terminal()->alternate_screen());
-  EXPECT_EQ(row(u.term.screen(), 0), "alt");
+  EXPECT_EQ(row(*u.term.screen(), 0), "alt");
   u.term.set_bounds({1, 1, 12, 4});
   u.term.write("");
   EXPECT_EQ(told, (extent{12, 4}));
   EXPECT_EQ(u.term.screen()->size(), (extent{12, 4}));
   u.term.write("\x1b[?1049l");
-  EXPECT_EQ(row(u.term.screen(), 0), "main"); // laid out again at the new size
+  EXPECT_EQ(row(*u.term.screen(), 0), "main"); // laid out again at the new size
   u.term.write("\x1b[20;30Hz");               // clamped to the new size
   EXPECT_EQ(u.term.screen()->at({11, 3}).ch, U'z');
 }

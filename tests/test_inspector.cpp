@@ -44,10 +44,10 @@ void send(application &app, memory_backend &screen, const event &e) {
 // A window that counts the OK commands its buttons send.
 struct counting_window final : window {
   using window::window;
-  int oks = 0;
+  reloco::cell<int> oks{0};
   void handle_event(event &e) const noexcept override {
     if (e.kind == event_kind::command && e.command == commands::ok) {
-      ++oks;
+      oks.set(oks.get() + 1);
     }
     window::handle_event(e);
   }
@@ -102,7 +102,7 @@ TEST(Inspector, ShowsThePickedViewAndHidesWithoutTrace) {
   send(f.app, f.screen, event::mouse(mouse_action::press, mouse_button::left, at));
   send(f.app, f.screen, event::mouse(mouse_action::release, mouse_button::left, at));
   EXPECT_EQ(debug.selected().as_ptr(), static_cast<view *>(&f.ok));
-  EXPECT_EQ(f.w.oks, 0);
+  EXPECT_EQ(f.w.oks.get(), 0);
 
   send(f.app, f.screen, event::key_press(key::escape));
   EXPECT_FALSE(debug.shown());

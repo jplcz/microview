@@ -100,9 +100,14 @@ inline result<reloco::json> read_input(const view &v, reloco::allocator_ref allo
 }
 inline bool write_input(const view &v, const reloco::json &j) noexcept {
   const result<string_view> s = j.is_string() ? j.get<string_view>() : reloco::unexpected(error::invalid_argument);
-  return s && *object_cast<input_line>(v).value().text() == *s
-             ? true
-             : s && static_cast<bool>(object_cast<input_line>(v).value().set_text(*s));
+  if (!s) {
+    return false;
+  }
+  const input_line &line = object_cast<input_line>(v).value();
+  if (*line.text() == *s) { // the text's borrow ends with the condition, before set_text writes it
+    return true;
+  }
+  return static_cast<bool>(line.set_text(*s));
 }
 
 inline result<reloco::json> read_masked(const view &v, reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept {

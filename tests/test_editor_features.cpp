@@ -28,7 +28,6 @@ std::string row(const memory_backend &m, int y) {
 }
 
 std::string str(string_view s) { return std::string(s.data(), s.size()); }
-std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 } // namespace
 

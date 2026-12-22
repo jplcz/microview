@@ -54,7 +54,7 @@ namespace microview {
 class RELOCO_OWNER MICROVIEW_API directory_listing {
 public:
   explicit directory_listing(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
-      : path_(std::in_place, alloc), names_(alloc), entries_(alloc) {}
+      : path_(alloc), names_(alloc), entries_(alloc) {}
   // Pinned: the entries are views of names_.
   directory_listing(const directory_listing &) = delete;
   directory_listing &operator=(const directory_listing &) = delete;
@@ -67,11 +67,10 @@ public:
    * `allocation_failed`) the listing is left empty but keeps the path.
    */
   [[nodiscard]] result<void> read(string_view path, string_view suffix = {}) noexcept {
-    const auto path_ref = path_.borrow_mut();
     entries_.clear(); // the views first, then what they view
     names_.clear();
-    path_ref->clear();
-    if (!append((*path_ref), path)) {
+    path_.clear();
+    if (!append(path_, path)) {
       return reloco::unexpected(error::allocation_failed);
     }
     result<void> r{};
@@ -88,9 +87,7 @@ public:
   }
 
   /** @brief The directory read last, as given. */
-  [[nodiscard]] reloco::cell_ref<string_view> path() const & noexcept RELOCO_LIFETIMEBOUND {
-    return path_.borrow().map([](const reloco::vector<char> &chars) noexcept { return chars_of(chars); });
-  }
+  [[nodiscard]] string_view path() const & noexcept RELOCO_LIFETIMEBOUND { return chars_of(path_); }
   string_view path() const && = delete;
   /** @brief The entries; valid until the next `read`. */
   [[nodiscard]] reloco::span<const string_view> entries() const & noexcept RELOCO_LIFETIMEBOUND {
@@ -124,7 +121,7 @@ private:
 
   [[nodiscard]] static bool before(string_view a, string_view b) noexcept;
 
-  reloco::ref_cell<reloco::vector<char>> path_{};
+  reloco::vector<char> path_;
   reloco::vector<char> names_;
   reloco::vector<string_view> entries_;
 };
@@ -167,10 +164,12 @@ public:
 
   /** @brief Lists @p path; `not_found` when it cannot be read (the dialog then shows nothing). */
   [[nodiscard]] microview::result<void> set_directory(string_view path) const noexcept {
-    const auto path_ref = path_.borrow_mut();
-    path_ref->clear();
-    if (!directory_listing_append((*path_ref), path)) {
-      return reloco::unexpected(error::allocation_failed);
+    {
+      const auto path_ref = path_.borrow_mut();
+      path_ref->clear();
+      if (!directory_listing_append((*path_ref), path)) {
+        return reloco::unexpected(error::allocation_failed);
+      }
     }
     return reload();
   }
@@ -179,13 +178,13 @@ public:
   [[nodiscard]] reloco::cell_ref<string_view> directory() const & noexcept RELOCO_LIFETIMEBOUND {
     return path_.borrow().map([](const reloco::vector<char> &chars) noexcept { return directory_listing::chars_of(chars); });
   }
-  string_view directory() const && = delete;
+  reloco::cell_ref<string_view> directory() const && = delete;
 
   /** @brief After the dialog ended with `ok`: the directory, a `/`, and the name picked. */
   [[nodiscard]] reloco::cell_ref<string_view> selected_path() const & noexcept RELOCO_LIFETIMEBOUND {
     return selected_.borrow().map([](const reloco::vector<char> &chars) noexcept { return directory_listing::chars_of(chars); });
   }
-  string_view selected_path() const && = delete;
+  reloco::cell_ref<string_view> selected_path() const && = delete;
 
   MICROVIEW_API void handle_event(event &e) const noexcept override;
 
@@ -226,10 +225,11 @@ private:
   // Opens directory entry @p i: ".." goes up, any other name (without its '/') is appended to the path.
   MICROVIEW_API void enter_entry(std::size_t i) const noexcept;
 
+  // Selects file entry @p i of the listing.
   [[nodiscard]] bool pick_entry(std::size_t i) const noexcept {
     const auto listing = listing_.borrow();
     const reloco::span<const string_view> entries = listing->entries();
-    return pick_name(entries[i]);
+    return i < entries.size() && select_file(entries[i]);
   }
 
   // How long the path is without its last part, when ".." can go up by cutting it (npos otherwise).
@@ -252,8 +252,31 @@ private:
   // Goes into @p name, a directory of the one shown ("..": up a level).
   MICROVIEW_API void enter(string_view name) const noexcept;
 
-  // Picks @p name: true when it is a file (the selection is set); a directory opens instead.
-  MICROVIEW_API bool pick_name(string_view name) const noexcept;
+  // Picks the name typed: true when it is a file (the selection is set); a directory opens instead, and the name
+  // typed is cleared.
+  MICROVIEW_API bool pick_typed() const noexcept;
+
+  // Whether @p name is a directory the listing shows.
+  [[nodiscard]] bool names_directory(string_view name) const noexcept {
+    const auto listing = listing_.borrow();
+    for (const string_view e : listing->entries()) {
+      if (directory_listing::is_directory_entry(e) && e.substr(0, e.size() - 1) == name) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Sets the selection to the directory shown, a `/`, and @p name.
+  [[nodiscard]] bool select_file(string_view name) const noexcept {
+    const auto dir_ref = directory();
+    const string_view dir = *dir_ref;
+    const auto selected = selected_.borrow_mut();
+    selected->clear();
+    return directory_listing_append((*selected), dir) &&
+           (dir.empty() || dir.back() == '/' || directory_listing_append((*selected), "/")) &&
+           directory_listing_append((*selected), name);
+  }
 
   // The entries of the listing, read from it at each call: the listing is in a cell, so no span of it outlives a
   // borrow (Rust: a list cannot keep a slice out of a `Ref`).

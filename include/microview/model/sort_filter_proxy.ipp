@@ -57,22 +57,26 @@ MICROVIEW_INLINE sort_filter_proxy::sort_filter_proxy(reloco::allocator_ref allo
 MICROVIEW_INLINE sort_filter_proxy::~sort_filter_proxy() = default;
 
 MICROVIEW_INLINE result<void> sort_filter_proxy::set_text_filter(string_view text, std::size_t column) const noexcept {
-  const auto text_ref = text_.borrow_mut();
-  const auto filter = filter_.borrow_mut();
-  if (const result<void> r = text_ref->try_assign(text); !r) {
-    return r;
+  {
+    const auto text_ref = text_.borrow_mut();
+    if (const result<void> r = text_ref->try_assign(text); !r) {
+      return r;
+    }
+    const auto filter = filter_.borrow_mut();
+    (*filter) = nullptr;
   }
-  (*filter) = nullptr;
   text_column_.set(column);
   refresh();
   return status_.get();
 }
 
 MICROVIEW_INLINE void sort_filter_proxy::clear_filter() const noexcept {
-  const auto text = text_.borrow_mut();
-  const auto filter = filter_.borrow_mut();
-  (*filter) = nullptr;
-  text->clear();
+  {
+    const auto text = text_.borrow_mut();
+    const auto filter = filter_.borrow_mut();
+    (*filter) = nullptr;
+    text->clear();
+  }
   refresh();
 }
 
@@ -164,10 +168,10 @@ MICROVIEW_INLINE result<void> sort_filter_proxy::build() const noexcept {
 }
 
 MICROVIEW_INLINE void sort_filter_proxy::rebuild() const noexcept {
-  const auto to_source = to_source_.borrow_mut();
-  const auto to_proxy = to_proxy_.borrow_mut();
   status_.set(build());
   if (!status_.get()) {
+    const auto to_source = to_source_.borrow_mut();
+    const auto to_proxy = to_proxy_.borrow_mut();
     to_source->clear();
     to_proxy->clear();
   }

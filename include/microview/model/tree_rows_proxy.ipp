@@ -130,10 +130,16 @@ MICROVIEW_INLINE result<void> tree_rows_proxy::open_all() const noexcept {
   for (model_index node = s->row_count({}) > 0 ? s->index(0, 0, {}) : model_index{}; node.valid();) {
     if (s->row_count(node) > 0) {
       const std::uint64_t k = s->key(node).value;
-      const auto open = open_.borrow_mut();
-      if (const auto added = open->try_insert(k); !added) {
+      result<void> added;
+      {
+        const auto open = open_.borrow_mut();
+        if (const auto inserted = open->try_insert(k); !inserted) {
+          added = reloco::unexpected(inserted.error());
+        }
+      }
+      if (!added) {
         refresh();
-        return reloco::unexpected(added.error());
+        return added;
       }
     }
     node = next_node(*s, node, depth, [](const model_index &) noexcept { return true; });

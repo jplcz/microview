@@ -151,7 +151,7 @@ TEST(DataBindings, FromDocuments) {
   data_bindings data(app);
   ASSERT_TRUE(data.set("/name", text("Lin")));
   ASSERT_TRUE(data.bind_all(views));
-  EXPECT_EQ(views.find<input_line>("name")->text(), "Lin");
+  EXPECT_EQ(*views.find<input_line>("name")->text(), "Lin");
   EXPECT_EQ(data.pointer_of(*views.find<view>("ok")), "/ok");
   const result<reloco::json> doc = views.save(*root, error);
   ASSERT_TRUE(doc);

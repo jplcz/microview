@@ -34,22 +34,27 @@ MICROVIEW_INLINE result<void> diff_view::split(string_view text, reloco::vector<
 }
 
 MICROVIEW_INLINE result<void> diff_view::set_texts(string_view left, string_view right) const noexcept {
-  const auto right_ref = right_.borrow_mut();
-  const auto left_ref = left_.borrow_mut();
-  const auto rows = rows_.borrow_mut();
   current_.set(0);
   top_.set(0);
   scroll_.set(0);
   invalidate();
-  if (const result<void> r = split(left, (*left_ref)); !r) {
-    rows->clear();
-    return r;
-  }
-  if (const result<void> r = split(right, (*right_ref)); !r) {
-    rows->clear();
-    return r;
+  {
+    const auto left_ref = left_.borrow_mut();
+    const auto right_ref = right_.borrow_mut();
+    result<void> r = split(left, (*left_ref));
+    if (r) {
+      r = split(right, (*right_ref));
+    }
+    if (!r) {
+      const auto rows = rows_.borrow_mut();
+      rows->clear();
+      return r;
+    }
   }
   if (const result<void> r = compare(); !r) {
+    const auto left_ref = left_.borrow_mut();
+    const auto right_ref = right_.borrow_mut();
+    const auto rows = rows_.borrow_mut();
     left_ref->clear();
     right_ref->clear();
     rows->clear();

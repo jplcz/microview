@@ -10,8 +10,10 @@ namespace microview {
 
 MICROVIEW_INLINE bool command_palette::set_entries(reloco::span<const palette_entry> extra,
                                                    reloco::span<const menu_item> menus) const noexcept {
-  const auto all = all_.borrow_mut();
-  all->clear();
+  {
+    const auto all = all_.borrow_mut();
+    all->clear();
+  }
   bool ok = true;
   for (const palette_entry &e : extra) {
     ok = add(e) && ok;
@@ -81,13 +83,16 @@ MICROVIEW_INLINE bool command_palette::add(const palette_entry &e) const noexcep
 }
 
 MICROVIEW_INLINE bool command_palette::refilter() const noexcept {
-  const auto shown = shown_.borrow_mut();
-  const auto all = all_.borrow();
-  shown->clear();
   bool ok = true;
-  for (const palette_entry &e : (*all)) {
-    if (detail::palette_matches(e.title, *input_.text())) {
-      ok = shown->try_push_back(e).has_value() && ok;
+  {
+    const auto shown = shown_.borrow_mut();
+    const auto all = all_.borrow();
+    const auto query = input_.text();
+    shown->clear();
+    for (const palette_entry &e : (*all)) {
+      if (detail::palette_matches(e.title, *query)) {
+        ok = shown->try_push_back(e).has_value() && ok;
+      }
     }
   }
   list_.items_changed();

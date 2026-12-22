@@ -35,22 +35,22 @@ const reloco::array<string_view, 4> planets{{"Mercury", "Venus", "Earth", "Mars"
 
 // Numbers as cells: row r, column c holds r * 10 + c (an int, not text). Sorting reverses the rows.
 struct numbers final : table_model {
-  bool reversed = false;
+  reloco::cell<bool> reversed{false};
   std::size_t rows() const noexcept override { return 3; }
   std::size_t columns() const noexcept override { return 2; }
   result<item_ref> data(const model_index &i, item_role role) const noexcept override {
     if (role != item_role::display) {
       return lend(item_value{});
     }
-    const std::size_t r = reversed ? 2 - i.row() : i.row();
+    const std::size_t r = reversed.get() ? 2 - i.row() : i.row();
     return lend(make_value(static_cast<int>(r * 10 + i.column())));
   }
   item_key key(const model_index &i) const noexcept override {
-    return {reversed ? 2 - i.row() : i.row()}; // the original row
+    return {reversed.get() ? 2 - i.row() : i.row()}; // the original row
   }
   result<void> sort(std::size_t /*column*/, bool ascending) const noexcept override {
     begin_reset();
-    reversed = !ascending;
+    reversed.set(!ascending);
     end_reset();
     return {};
   }
@@ -108,7 +108,7 @@ TEST(ModelViews, SortingATableSortsItsModelAndKeepsTheCurrentRow) {
   const std::string click = "click " + std::to_string(o.x + 2) + " " + std::to_string(o.y);
   const std::string twice = click + "\n" + click;
   ASSERT_TRUE(run_input_script(f.app, f.screen, twice)); // ascending, then descending
-  EXPECT_TRUE(n.reversed);
+  EXPECT_TRUE(n.reversed.get());
   EXPECT_FALSE(f.table.sort_ascending());
   EXPECT_EQ(row(f.screen, 2).substr(3, 13), " 20       │");
   EXPECT_EQ(f.table.current_row(), 2U); // still on 0, now the last row

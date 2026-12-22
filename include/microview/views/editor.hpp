@@ -295,7 +295,7 @@ private:
   [[nodiscard]] int column_in_row(std::size_t at) const noexcept;
   [[nodiscard]] std::size_t offset_in_row(std::size_t row, int column) const noexcept;
 
-  reloco::ref_cell<text_buffer> buffer_{};
+  reloco::ref_cell<text_buffer> buffer_;
   reloco::ref_cell<edit_history> history_{};
   [[nodiscard]] reloco::optional<const scroll_bar &> hbar() const noexcept {
     RELOCO_UNSAFE("a bar and its client unlink each other when either is destroyed (scroll_bar_gone, ~editor): the bar "

@@ -146,8 +146,17 @@ TEST(RadioButtons, KeysClicksAndHotkeys) {
 namespace {
 class bar_watcher : public scroll_client {
 public:
-  void scrolled(const scroll_bar &bar) const noexcept override { values.push_back(bar.value()); }
-  std::vector<int> values;
+  void scrolled(const scroll_bar &bar) const noexcept override {
+    const auto v = values_.borrow_mut();
+    v->push_back(bar.value());
+  }
+  [[nodiscard]] std::vector<int> values() const {
+    const auto v = values_.borrow();
+    return *v;
+  }
+
+private:
+  reloco::ref_cell<std::vector<int>> values_{};
 };
 } // namespace
 
@@ -172,10 +181,10 @@ TEST(ScrollBar, ArrowsTrackAndDrag) {
   send(app, screen, event::mouse(mouse_action::release, mouse_button::left, {0, 8}));
   EXPECT_EQ(bar.value(), 70);
   EXPECT_EQ(row(screen, 8).substr(0, 3), "■");
-  EXPECT_EQ(watcher.values, (std::vector<int>{1, 11, 70}));
+  EXPECT_EQ(watcher.values(), (std::vector<int>{1, 11, 70}));
   bar.set_params(500, 0, 70, 10); // clamped; not the user's doing, so no notice
   EXPECT_EQ(bar.value(), 70);
-  EXPECT_EQ(watcher.values.size(), 3U);
+  EXPECT_EQ(watcher.values().size(), 3U);
   bar.clear_client();
 }
 

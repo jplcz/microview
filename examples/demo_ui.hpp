@@ -26,28 +26,29 @@ public:
   void draw(canvas &c) const noexcept override {
     const style &st = c.colors().window_body;
     c.fill(c.bounds(), U' ', st);
-    (void)c.print({0, 0}, st, "events seen: {}", count_);
-    if (last_.kind == event_kind::mouse) {
-      (void)c.print({0, 1}, st, "mouse at {},{} button {}", last_.pos.x, last_.pos.y, static_cast<int>(last_.button));
-    } else if (last_.kind == event_kind::key && last_.code == key::character) {
-      const reloco::utf8_encoded e = reloco::encode_utf8(last_.ch);
-      (void)c.print({0, 1}, st, "char '{}' mods {}", e.view(), static_cast<int>(last_.mods));
-    } else if (last_.kind == event_kind::key) {
-      (void)c.print({0, 1}, st, "key {} mods {}", static_cast<int>(last_.code), static_cast<int>(last_.mods));
+    (void)c.print({0, 0}, st, "events seen: {}", count_.get());
+    const event last = last_.get();
+    if (last.kind == event_kind::mouse) {
+      (void)c.print({0, 1}, st, "mouse at {},{} button {}", last.pos.x, last.pos.y, static_cast<int>(last.button));
+    } else if (last.kind == event_kind::key && last.code == key::character) {
+      const reloco::utf8_encoded e = reloco::encode_utf8(last.ch);
+      (void)c.print({0, 1}, st, "char '{}' mods {}", e.view(), static_cast<int>(last.mods));
+    } else if (last.kind == event_kind::key) {
+      (void)c.print({0, 1}, st, "key {} mods {}", static_cast<int>(last.code), static_cast<int>(last.mods));
     }
   }
 
   void handle_event(event &e) const noexcept override {
     if (e.kind == event_kind::key || e.kind == event_kind::mouse) {
-      last_ = e;
-      ++count_;
+      last_.set(e);
+      count_.set(count_.get() + 1);
       invalidate();
     }
   }
 
 private:
-  event last_{};
-  int count_{0};
+  reloco::cell<event> last_{};
+  reloco::cell<int> count_{0};
 };
 
 inline constexpr command_id ask_command = commands::user_commands + 1;
@@ -166,7 +167,7 @@ private:
   reloco::array<char, 512> notes_storage_{};
   editor notes{{1, 2, 29, 3}, notes_storage_.as_span()};
   button open{{1, 5, 12, 2}, "~O~pen...", open_command};
-  label picked{{14, 5, 16, 1}, ""};
+  copied_text picked{{14, 5, 16, 1}};
   progress_bar busy{{14, 6, 16, 1}}; // animated by a view_timer, under either loop
 #if MICROVIEW_HAS_FILE_DIALOG
   file_dialog open_dialog{"Open a file"};
