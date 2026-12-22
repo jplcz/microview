@@ -14,6 +14,8 @@
 #include <microview/views/progress.hpp>
 #include <microview/views/window.hpp>
 
+#include <microfmt/microfmt.hpp>
+
 namespace demo {
 
 using namespace microview;
@@ -58,7 +60,7 @@ inline constexpr command_id open_command = commands::user_commands + 3;
 /** @brief The demo: two windows, and a button that opens a modal dialog. */
 class demo_app : public application {
 public:
-  explicit demo_app(backend &out) noexcept : application(out) {
+  explicit demo_app(backend &out RELOCO_LIFETIMEBOUND) noexcept : application(out) {
     status().set_text("~Alt+X~ Exit  ~F6~ Next  ~Ctrl+W~ Close  ~F9~ Theme");
     about.insert(line1);
     about.insert(line2);
@@ -135,19 +137,13 @@ public:
 
 private:
   void answered(bool accepted) const noexcept {
-    reloco::array<char, 96> reply{};
-    std::size_t len = 0;
-    const auto append = [&reply, &len](string_view s) noexcept {
-      for (std::size_t i = 0; i < s.size() && len < reply.size(); ++i) {
-        reply[len++] = s[i];
-      }
-    };
-    append(accepted ? "Hello, " : "Cancelled");
+    microfmt::buffer_sink<96> reply; // truncates at its capacity
     if (accepted) {
-      append(*name.text());
-      append(remember.checked() ? " (remembered)" : "");
+      microfmt::format_to(reply.as_sink(), "Hello, {}{}", *name.text(), remember.checked() ? " (remembered)" : "");
+    } else {
+      microfmt::format_to(reply.as_sink(), "Cancelled");
     }
-    answer.set_text(string_view(reply.data(), len)); // copied
+    answer.set_text(reply.view()); // copied
   }
 
   window about{{3, 2, 44, 12}, "About microview"};

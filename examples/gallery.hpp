@@ -174,7 +174,7 @@ inline constexpr string_view terminal_banner =
 /** @brief The gallery: one window with a tab page per kind of control. */
 class gallery_app : public application {
 public:
-  explicit gallery_app(backend &out) noexcept : application(out) {
+  explicit gallery_app(backend &out RELOCO_LIFETIMEBOUND) noexcept : application(out) {
     set_menu_bar(bar);
     set_key_bindings(key_table.as_span());
     set_palette(palette_entries.as_span());
@@ -243,9 +243,6 @@ public:
       order_[i] = i;
     }
     planet_table.set_row_count(planet_rows.size());
-    planet_table.on_cell(
-        [this](std::size_t row, std::size_t col, const reloco::sink &cell) noexcept { write_cell(row, col, cell); });
-    planet_table.on_sort([this](std::size_t col, bool ascending) noexcept { sort_planets(col, ascending); });
     data.insert(planet_table);
     cpu.set_range(0, 100);
     cpu.set_thresholds(70, 90);
@@ -262,15 +259,8 @@ public:
     data.insert(traffic);
     data.insert(events_log);
     events_log.append("gallery started");
-    tick_.on_expiry([this]() noexcept { tick(); });
     // Form.
     settings.set_help_context(help_form);
-    host_row.check([this](string_view &message) noexcept {
-      message = host.text()->empty() ? string_view("Give a host name.") : string_view{};
-    });
-    port_row.check([this](string_view &message) noexcept {
-      message = port.text()->empty() ? string_view("Give a port, 1-65535.") : string_view{};
-    });
     port.set_validator(port_range);
     settings_form.add(host_row, host);
     settings_form.add(port_row, port);
@@ -289,7 +279,6 @@ public:
     progress.insert(progress_hint);
     progress.insert(uptime);
     // Terminal.
-    term.on_send([this](string_view bytes) noexcept { echo(bytes); });
     term.set_passthrough([](const event &e) noexcept {
       return e.is_key(key::f9) || e.is_key(key::f10) || e.is_key(key::page_up, modifiers::ctrl) ||
              e.is_key(key::page_down, modifiers::ctrl) || e.is_char(U'x', modifiers::alt);
@@ -297,13 +286,6 @@ public:
     term.write(terminal_banner);
     terminal.insert(term);
     // Widgets: an outline with columns, shaped inputs, bytes and a diff.
-    file_tree.on_cell([this](std::size_t node, std::size_t column, const reloco::sink &cell) noexcept {
-      if (column == 1 && file_sizes_[node] > 0) {
-        microfmt::format_to(cell, "{}", file_sizes_[node]);
-      } else if (column == 0) {
-        cell.write(file_nodes_[node].text);
-      }
-    });
     file_tree.set_tooltip("+ and - open and close; Right and Left too, in the first column");
     for (std::size_t i = 0; i < hex_data_.size(); ++i) {
       hex_data_[i] = i < hex_text.size() ? static_cast<std::uint8_t>(hex_text[i]) : static_cast<std::uint8_t>(i);
@@ -348,6 +330,31 @@ public:
     main.insert(tabs);
     main.set_help_context(help_contents);
     desktop().insert(main);
+
+    // The handlers reach the gallery through a raw pointer, as its members hold them (Rust: Pin + Drop).
+    RELOCO_UNSAFE("the gallery does not move (application deletes its moves), and the views and timer holding these "
+                  "handlers are its members, so they die with it") {
+      gallery_app *const self = this;
+      planet_table.on_cell([self](std::size_t row, std::size_t col, const reloco::sink &cell) noexcept {
+        self->write_cell(row, col, cell);
+      });
+      planet_table.on_sort([self](std::size_t col, bool ascending) noexcept { self->sort_planets(col, ascending); });
+      tick_.on_expiry([self]() noexcept { self->tick(); });
+      host_row.check([self](string_view &message) noexcept {
+        message = self->host.text()->empty() ? string_view("Give a host name.") : string_view{};
+      });
+      port_row.check([self](string_view &message) noexcept {
+        message = self->port.text()->empty() ? string_view("Give a port, 1-65535.") : string_view{};
+      });
+      term.on_send([self](string_view bytes) noexcept { self->echo(bytes); });
+      file_tree.on_cell([self](std::size_t node, std::size_t column, const reloco::sink &cell) noexcept {
+        if (column == 1 && self->file_sizes_[node] > 0) {
+          microfmt::format_to(cell, "{}", self->file_sizes_[node]);
+        } else if (column == 0) {
+          cell.write(self->file_nodes_[node].text);
+        }
+      });
+    }
     (void)tick_.start(500, true);
   }
 
@@ -435,10 +442,14 @@ public:
       return false;
     }
     term.reset();
-    session_.on_exit([this](int) noexcept {
-      term.write("\r\n\x1b[1m[the shell exited; typing echoes locally]\x1b[0m\r\n$ ");
-      term.on_send([this](string_view bytes) noexcept { echo(bytes); });
-    });
+    // Pin + Drop, as in the constructor: the session is a member of the gallery, which does not move.
+    RELOCO_UNSAFE("the gallery does not move, and session_ and term, which hold these handlers, die with it") {
+      gallery_app *const self = this;
+      session_.on_exit([self](int) noexcept {
+        self->term.write("\r\n\x1b[1m[the shell exited; typing echoes locally]\x1b[0m\r\n$ ");
+        self->term.on_send([self](string_view bytes) noexcept { self->echo(bytes); });
+      });
+    }
     return true;
   }
 #endif
@@ -493,24 +504,26 @@ private:
   // The dashboard's made-up readings, twice a second.
   void tick() noexcept {
     seed_ = seed_ * 1103515245U + 12345U;
-    const auto random = [this](std::uint32_t n) noexcept {
-      seed_ = seed_ * 1103515245U + 12345U;
-      return static_cast<std::int64_t>((seed_ >> 16U) % n);
-    };
-    const std::int64_t now = cpu.value() + random(31) - 15;
+    const std::int64_t now = cpu.value() + next_random(31) - 15;
     cpu.set_value(now < 0 ? 0 : (now > 100 ? 100 : now));
     load.push(cpu.value());
-    traffic_bars_[0].value = random(200);
-    traffic_bars_[1].value = random(80);
-    traffic_bars_[2].value = random(5);
+    traffic_bars_[0].value = next_random(200);
+    traffic_bars_[1].value = next_random(80);
+    traffic_bars_[2].value = next_random(5);
     traffic.invalidate();
     if (cpu.value() >= 90) {
       events_log.append("cpu above 90%", log_level::error);
-    } else if (cpu.value() >= 70 && random(4) == 0) {
+    } else if (cpu.value() >= 70 && next_random(4) == 0) {
       events_log.append("cpu busy", log_level::warning);
-    } else if (random(10) == 0) {
+    } else if (next_random(10) == 0) {
       events_log.append("heartbeat", log_level::debug);
     }
+  }
+
+  // A made-up reading below @p n (a linear congruential generator).
+  [[nodiscard]] std::int64_t next_random(std::uint32_t n) noexcept {
+    seed_ = seed_ * 1103515245U + 12345U;
+    return static_cast<std::int64_t>((seed_ >> 16U) % n);
   }
 
   void pick_theme(std::size_t i) const noexcept {
@@ -620,8 +633,8 @@ private:
 
   tab_page text{"~T~ext"};
   reloco::array<char, 2048> notes_storage_{};
+  scroll_bar notes_bar{{71, 0, 1, 14}}; // before notes, which keeps it
   editor notes{{1, 0, 70, 14}, notes_storage_.as_span()};
-  scroll_bar notes_bar{{71, 0, 1, 14}};
 
   tab_page data{"D~a~ta"};
   reloco::array<table_column, 3> planet_columns_{
