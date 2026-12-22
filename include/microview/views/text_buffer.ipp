@@ -190,9 +190,9 @@ MICROVIEW_INLINE bool edit_history::undo(change &out) noexcept {
     return false;
   }
   const std::size_t start = undo_end_ - get(undo_end_ - trailer_size);
-  out = read(start);
   undo_end_ = start;
   sealed_ = true;
+  out = read(start); // last: out borrows the history (Rust: the change reborrows it)
   return true;
 }
 
@@ -201,9 +201,9 @@ MICROVIEW_INLINE bool edit_history::redo(change &out) noexcept {
     return false;
   }
   const std::size_t start = undo_end_;
-  out = read(start);
   undo_end_ = start + size_at(start);
   sealed_ = true;
+  out = read(start); // last: out borrows the history (Rust: the change reborrows it)
   return true;
 }
 

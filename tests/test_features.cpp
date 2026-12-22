@@ -67,10 +67,10 @@ template <std::size_t N> reloco::span<char> span_of(std::array<char, N> &a) {
 class recording_app : public application {
 public:
   using application::application;
-  std::vector<command_id> commands_seen;
+  mutable std::vector<command_id> commands_seen;
 
 protected:
-  void handle_unhandled(event &e) noexcept override {
+  void handle_unhandled(event &e) const noexcept override {
     if (e.kind == event_kind::command && e.command >= commands::user_commands) {
       commands_seen.push_back(e.command);
       e.clear();

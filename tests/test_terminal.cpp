@@ -222,7 +222,10 @@ TEST(TerminalView, SelectsTextAndCopiesIt) {
                            std::to_string(o.x + 2) + " " + std::to_string(o.y + 1);
   ASSERT_TRUE(run_input_script(u.app, u.screen, drag));
   ASSERT_TRUE(u.term.has_selection());
-  EXPECT_EQ(std::string(u.app.clipboard().data(), u.app.clipboard().size()), "world\nsec");
+  {
+    const reloco::cell_ref<string_view> clip = u.app.clipboard();
+    EXPECT_EQ(std::string(clip->data(), clip->size()), "world\nsec");
+  }
   EXPECT_TRUE(u.sent.empty());
   // Selected cells are drawn reversed.
   const cell &w = u.screen.frame().at({o.x + 6, o.y});

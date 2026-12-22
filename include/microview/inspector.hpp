@@ -35,7 +35,7 @@ public:
   using namer = function<string_view(const view &v)>;
 
   /** @brief Puts the inspector on @p app, hidden until its key (F12) is pressed. */
-  explicit inspector(application &app RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  explicit inspector(const application &app RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
   ~inspector() override = default;
   inspector(const inspector &) = delete;
   inspector &operator=(const inspector &) = delete;
@@ -58,7 +58,7 @@ public:
   [[nodiscard]] bool damage_shown() const noexcept { return damage_; }
 
   /** @brief Picks @p v (it must be on screen). */
-  void select(const view &v RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
+  void select(const view &v) noexcept;
   [[nodiscard]] reloco::optional<const view &> selected() const noexcept {
     RELOCO_UNSAFE("overlay_view_leaving moves the selection off a view before it goes: selected_ is null or live") {
       return selected_.as_mut();
@@ -66,9 +66,9 @@ public:
   }
 
   /** @brief The view after @p v in the tree, parents before children (the first after the last). */
-  RELOCO_LT_RETURN(app) [[nodiscard]] reloco::optional<const view &> next_of(const view &v) noexcept;
+  RELOCO_LT_RETURN(app) [[nodiscard]] reloco::optional<const view &> next_of(const view &v) const noexcept;
   /** @brief The view before @p v in the same order (the last before the first). */
-  RELOCO_LT_RETURN(app) [[nodiscard]] reloco::optional<const view &> previous_of(const view &v) noexcept;
+  RELOCO_LT_RETURN(app) [[nodiscard]] reloco::optional<const view &> previous_of(const view &v) const noexcept;
 
   void overlay_event(event &e) noexcept override;
   void draw_overlay(canvas &screen, const frame_info &frame) noexcept override;
@@ -76,14 +76,15 @@ public:
   void overlay_view_leaving(const view &v) noexcept override;
 
 private:
-  [[nodiscard]] const group &top() & noexcept RELOCO_LIFETIMEBOUND { return app_.screen_group(); }
-  [[nodiscard]] std::size_t depth_of(const view &v) noexcept;
+  // The application's tree: it borrows the application, not this inspector (Rust: `fn top(&self) -> &'app Group`).
+  RELOCO_LT_RETURN(app) [[nodiscard]] const group &top() const noexcept { return app_.screen_group(); }
+  [[nodiscard]] std::size_t depth_of(const view &v) const noexcept;
   void step(std::size_t n, bool forward) noexcept;
   void pick_at(point p) noexcept;
   void draw_panel(canvas &panel, const frame_info &frame) noexcept;
   void draw_tree(canvas &panel, int top_row, int rows) noexcept;
 
-  application &app_ RELOCO_LT(app);
+  const application &app_ RELOCO_LT(app);
   reloco::value_ptr<const view> selected_{};
   namer namer_{};
   key toggle_{key::f12};

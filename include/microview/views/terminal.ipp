@@ -454,7 +454,7 @@ MICROVIEW_INLINE void terminal_view::write_selection(const reloco::sink &out) co
 
 MICROVIEW_INLINE void terminal_view::copy_selection() const noexcept {
   const auto sb = sb_.borrow();
-  const reloco::optional<view_host &> h = host();
+  const reloco::optional<const view_host &> h = host();
   if (!h || !has_selection_.get()) {
     return;
   }
@@ -748,9 +748,10 @@ MICROVIEW_INLINE void terminal_view::handle_event(event &e) const noexcept {
     }
   }
   if (e.is_command(commands::paste)) {
-    const reloco::optional<view_host &> h = host();
+    const reloco::optional<const view_host &> h = host();
     if (h) {
-      const string_view text = h->clipboard();
+      const reloco::cell_ref<string_view> clip = h->clipboard();
+      const string_view text = *clip;
       if (terminal()->bracketed_paste()) {
         send("\x1b[200~");
       }

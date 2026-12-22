@@ -127,9 +127,9 @@ TEST(Markdown, LinksWebAddressesForTheTerminal) {
   ASSERT_TRUE(app.start());
   ASSERT_TRUE(app.pump());
   const point o = app.desktop().bounds().origin();
-  const link_table &links = app.links();
+  const auto links = app.links();
   const std::uint16_t web = screen.frame().at(o).link;
-  EXPECT_EQ(links.at(web), "https://example.org");
+  EXPECT_EQ(links->at(web), "https://example.org");
   EXPECT_EQ(screen.frame().at({o.x + 2, o.y}).link, web);
   EXPECT_EQ(screen.frame().at({o.x + 3, o.y}).link, 0); // the space between
   EXPECT_EQ(screen.frame().at({o.x + 4, o.y}).link, 0); // a page of the program's: on_link only

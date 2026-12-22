@@ -126,7 +126,7 @@ MICROVIEW_INLINE bool autocomplete::ask() noexcept {
 
 MICROVIEW_INLINE bool autocomplete::open() noexcept {
   const reloco::optional<const input_line &> l = line();
-  const reloco::optional<view_host &> h = l ? l->host() : reloco::nullopt;
+  const reloco::optional<const view_host &> h = l ? l->host() : reloco::nullopt;
   if (!h || !ask()) {
     close();
     return false;
@@ -147,7 +147,7 @@ MICROVIEW_INLINE void autocomplete::close() noexcept {
   if (!popup_.is_open()) {
     return;
   }
-  if (const reloco::optional<view_host &> h = popup_.host()) {
+  if (const reloco::optional<const view_host &> h = popup_.host()) {
     h->close_popup(popup_);
   }
 }

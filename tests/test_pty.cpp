@@ -121,6 +121,21 @@ TEST(Pty, TypedKeysReachTheProgramAndTheSizeFollowsTheView) {
   EXPECT_TRUE(seen);
 }
 
+TEST(Pty, ASessionGoneLeavesTheViewWithoutItsHandlers) {
+  fixture f;
+  {
+    terminal_session gone(f.term);
+    gone.set_poll_interval(0);
+    static const char *const argv[] = {"cat"};
+    ASSERT_TRUE(gone.start(argv));
+  } // still running as it goes: its destructor takes its handlers off the view
+  ASSERT_TRUE(f.screen.push(event::character(U'x'))); // typed into the view: nobody is sent it
+  ASSERT_TRUE(f.screen.push(event::key_press(key::enter)));
+  f.term.set_bounds({1, 1, 40, 6});
+  f.term.write("");
+  ASSERT_TRUE(f.app.pump());
+}
+
 TEST(Pty, StopsALongRunningProgramAndReportsAMissingOne) {
   pty_process p;
   static const char *const argv[] = {"sleep", "100"};

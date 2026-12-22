@@ -122,14 +122,14 @@ public:
    * @brief Shows @p p at @p screen_pos (moved to stay on screen) and returns at once; @p done is called with its
    * result when it finishes. @p p must stay alive until then. Works under any loop, the reactor's included.
    */
-  virtual void open_popup(const popup &p, point screen_pos, end_handler done) noexcept = 0;
+  virtual void open_popup(const popup &p, point screen_pos, end_handler done) const noexcept = 0;
   /**
    * @brief Takes @p p off the screen now, if it is open, without calling its handler: for whoever waits on it
    * going away (a coroutine destroyed mid-wait). Popups it opened stay open.
    */
-  virtual void close_popup(const popup &p) noexcept = 0;
+  virtual void close_popup(const popup &p) const noexcept = 0;
   /** @brief Takes @p d off the screen now, if it is open, without calling its handler: for a dialog destroyed open. */
-  virtual void close_dialog(const dialog &d) noexcept = 0;
+  virtual void close_dialog(const dialog &d) const noexcept = 0;
   /** @brief The keys editing views read as cut, copy, paste, select all, undo and redo (key_bindings.hpp). */
   [[nodiscard]] virtual reloco::span<const key_binding> edit_key_bindings() const noexcept;
   /**
@@ -139,7 +139,7 @@ public:
    */
   virtual reloco::optional<const popup &> open_menu(reloco::span<const menu_item> items RELOCO_LIFETIME_CAPTURE_BY_THIS,
                                               point screen_pos,
-                                              end_handler done RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept = 0;
+                                              end_handler done RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept = 0;
   /**
    * @brief Pops up a list of @p items (they must outlive it) @p width wide and at most @p rows tall at
    * @p screen_pos, with @p current highlighted, in a popup the host owns; @p done gets the index picked, or
@@ -147,31 +147,31 @@ public:
    */
   virtual reloco::optional<const popup &> open_list(reloco::span<const string_view> items RELOCO_LIFETIME_CAPTURE_BY_THIS,
                                               int width, int rows, std::size_t current, point screen_pos,
-                                              pick_handler done RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept = 0;
+                                              pick_handler done RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept = 0;
   /** @brief Replaces the clipboard's text. */
-  virtual void copy_to_clipboard(string_view text) noexcept = 0;
+  virtual void copy_to_clipboard(string_view text) const noexcept = 0;
   /** @brief The clipboard's text, valid until the next clipboard call. */
-  [[nodiscard]] virtual string_view clipboard() noexcept = 0;
+  [[nodiscard]] virtual reloco::cell_ref<string_view> clipboard() const noexcept RELOCO_LIFETIMEBOUND = 0;
   /** @brief Milliseconds on a steady clock (0 when there is none). */
   [[nodiscard]] virtual std::uint64_t now_ms() const noexcept = 0;
   /** @brief Arms @p t (already set up by `view_timer::start`); false when the host keeps no time. A timer disarms
    * itself (`view_timer::stop`, or as it goes). */
-  virtual bool add_timer(const view_timer &t) noexcept = 0;
+  virtual bool add_timer(const view_timer &t) const noexcept = 0;
   /** @brief @p v is leaving the screen (taken out of its group): the host forgets it, and whatever is inside it. */
-  virtual void view_leaving(const view &v) noexcept { (void)v; }
+  virtual void view_leaving(const view &v) const noexcept { (void)v; }
   /**
    * @brief Makes @p image known to the output, to show over @p cells (columns, rows): its id for `image_cell`s, or 0
    * when the output shows no images (`image_view` then draws half blocks). The pixels must stay as they are while
    * any cell of the frame shows the id; `release_image` lets the output forget them.
    */
-  [[nodiscard]] virtual std::uint32_t attach_image(const pixmap &image, extent cells) noexcept {
+  [[nodiscard]] virtual std::uint32_t attach_image(const pixmap &image, extent cells) const noexcept {
     (void)image;
     (void)cells;
     return 0;
   }
-  virtual void release_image(std::uint32_t id) noexcept { (void)id; }
+  virtual void release_image(std::uint32_t id) const noexcept { (void)id; }
   /** @brief @p v's value changed (`view::value_changed`). Nothing by default. */
-  virtual void view_value_changed(const view &v) noexcept { (void)v; }
+  virtual void view_value_changed(const view &v) const noexcept { (void)v; }
 
 protected:
   view_host() noexcept = default;
@@ -256,7 +256,9 @@ private:
   reloco::pin_list_hook hook_; // on target_'s links
 };
 
-class RELOCO_POINTER MICROVIEW_API view : public object {
+// A pinned link (tokio's intrusive nodes under Pin and Drop): a view does not move, and as it goes it leaves its
+// group and clears the links naming it, as a group unlinks its children; so the pointers to it stay valid.
+class RELOCO_PIN_LINK RELOCO_POINTER MICROVIEW_API view : public object {
 public:
   MICROVIEW_ABSTRACT(view, object);
   explicit view(rect bounds) noexcept : bounds_(bounds) {}
@@ -344,7 +346,7 @@ public:
   [[nodiscard]] point screen_origin() const noexcept;
 
   /** @brief The application's services, or null outside an application. */
-  [[nodiscard]] reloco::optional<view_host &> host() const noexcept;
+  [[nodiscard]] reloco::optional<const view_host &> host() const noexcept;
 
   /** @brief Marks the whole view for drawing again. */
   void invalidate() const noexcept { invalidate({0, 0, size().width, size().height}); }
@@ -402,7 +404,9 @@ public:
    */
   virtual void describe(description &d) const noexcept { (void)d; }
   /** @brief The view this one names (a label's link), or null. */
-  [[nodiscard]] virtual reloco::optional<const view &> names() const noexcept { return reloco::nullopt; }
+  [[nodiscard]] virtual reloco::optional<const view &> names() const noexcept RELOCO_LIFETIMEBOUND {
+    return reloco::nullopt;
+  }
 
   /**
    * @brief Opens the view's context menu at @p local (its own coordinates), as a right click would: for Shift+F10 and
@@ -458,7 +462,7 @@ protected:
   virtual void damaged(rect r) const noexcept { (void)r; }
 
   /** @brief Called on the view at the top of a tree by `host()`; the application's screen answers. */
-  [[nodiscard]] virtual reloco::optional<view_host &> provide_host() const noexcept { return reloco::nullopt; }
+  [[nodiscard]] virtual reloco::optional<const view_host &> provide_host() const noexcept { return reloco::nullopt; }
 
   /** @brief The mouse pointer came over the view or left it (`hovered()`); nothing by default. */
   virtual void hover_changed() const noexcept {}
@@ -467,7 +471,7 @@ protected:
    * @brief The view is being taken out of @p h's tree, on its own or inside a group that is: let go of what the host
    * keeps for it (`image_view` releases its picture). Nothing by default; a group tells its children.
    */
-  virtual void leaving_host(view_host &h) const noexcept { (void)h; }
+  virtual void leaving_host(const view_host &h) const noexcept { (void)h; }
 
 private:
   friend class group;
@@ -520,7 +524,7 @@ public:
       v.current_in_owner_.set(false);
     }
     v.mouse_target_in_owner_.set(false);
-    if (const reloco::optional<view_host &> h = host()) {
+    if (const reloco::optional<const view_host &> h = host()) {
       h->view_leaving(v); // the application forgets the view under the mouse, if it is v or inside it
       v.leaving_host(*h);
     }
@@ -660,7 +664,7 @@ protected:
   /** @brief Whether focusing a child also brings it to the front (the desktop's windows); off for controls. */
   void set_raises_focused(bool raise) const noexcept { raises_focused_.set(raise); }
 
-  void leaving_host(view_host &h) const noexcept override;
+  void leaving_host(const view_host &h) const noexcept override;
 
   /** @brief Draws what is behind the children; nothing by default. */
   virtual void draw_background(canvas &c) const noexcept { (void)c; }

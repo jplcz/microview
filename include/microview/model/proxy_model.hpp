@@ -53,7 +53,7 @@ public:
   /** @brief The proxy's index for source index @p source; invalid when the proxy does not show it. */
   [[nodiscard]] virtual model_index map_from_source(const model_index &source) const noexcept = 0;
 
-  [[nodiscard]] result<item_ref> data(const model_index &index, item_role role) const noexcept override;
+  [[nodiscard]] result<item_ref> data(const model_index &index, item_role role) const noexcept RELOCO_LIFETIMEBOUND override;
   [[nodiscard]] result<void> set_data(const model_index &index, item_value value, item_role role) const noexcept override;
   [[nodiscard]] result<item_value> header_data(std::size_t section, orientation o,
                                                item_role role) const noexcept override;

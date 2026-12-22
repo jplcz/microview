@@ -150,7 +150,7 @@ MICROVIEW_INLINE help_system::~help_system() {
   app_.clear_help();
 }
 
-MICROVIEW_INLINE void help_system::show_help(std::uint32_t topic) noexcept {
+MICROVIEW_INLINE void help_system::show_help(std::uint32_t topic) const noexcept {
   if (!window_.is_open()) {
     viewer_.clear_history();
     app_.open(window_);

@@ -26,6 +26,7 @@
 #include "view.hpp"
 #include <reloco/array.hpp>
 #include <reloco/lifetime.hpp>
+#include <reloco/pin_list.hpp>
 #include <reloco/span.hpp>
 #include <reloco/utf.hpp>
 #include <reloco/value_ptr.hpp>
@@ -34,23 +35,7 @@
 
 namespace microview {
 
-class scroll_bar;
-
-/** @brief Told when the user moves a scroll bar. */
-class MICROVIEW_API scroll_client {
-public:
-  virtual ~scroll_client();
-  virtual void scrolled(const scroll_bar &bar) const noexcept = 0;
-  /** @brief @p bar is being destroyed, or now reports to another client: forget it. */
-  virtual void scroll_bar_gone(const scroll_bar &bar) const noexcept { (void)bar; }
-
-protected:
-  scroll_client() = default;
-  scroll_client(const scroll_client &) = default;
-  scroll_client &operator=(const scroll_client &) = default;
-  scroll_client(scroll_client &&) = default;
-  scroll_client &operator=(scroll_client &&) = default;
-};
+class scroll_client;
 
 /**
  * @brief A value between `minimum()` and `maximum()`, shown as a thumb on a track with an arrow at each end:
@@ -88,23 +73,9 @@ public:
 
   /** @brief Who hears about the user's changes. The previous client is told it lost the bar, and so is this one when
    * the bar is destroyed, so either side may go first. */
-  void set_client(const scroll_client &c) const noexcept {
-    const reloco::optional<const scroll_client &> old = client();
-    RELOCO_UNSAFE("clients and bars cannot move, and a client and its bar unlink each other when either is destroyed") {
-      client_.set(&c);
-    }
-    if (old && old.as_ptr() != &c) {
-      old->scroll_bar_gone(*this);
-    }
-  }
+  void set_client(const scroll_client &c) const noexcept;
   /** @brief Takes the client off; it is told it lost the bar. */
-  void clear_client() const noexcept {
-    const reloco::optional<const scroll_client &> old = client();
-    client_.set(nullptr);
-    if (old) {
-      old->scroll_bar_gone(*this);
-    }
-  }
+  void clear_client() const noexcept;
 
   void draw(canvas &c) const noexcept override;
 
@@ -116,22 +87,18 @@ private:
   // Where the thumb is along the bar; -1 when there is no room for it.
   [[nodiscard]] int thumb_at() const noexcept;
 
-  void user_set(int v) const noexcept {
-    const int old = value_.get();
-    set_value(v);
-    if (value_.get() != old && client_.get()) {
-      client()->scrolled(*this);
-    }
-  }
+  void user_set(int v) const noexcept;
 
   [[nodiscard]] reloco::optional<const scroll_client &> client() const noexcept {
-    RELOCO_UNSAFE("clients and bars cannot move, and a client and its bar unlink each other when either is destroyed: "
+    RELOCO_UNSAFE("a client is a pinned link: it takes itself off every bar as it goes, and a bar off its client: "
                   "client_ is null or live") {
       return client_.get().as_mut();
     }
   }
 
+  friend class scroll_client;
   reloco::cell<reloco::value_ptr<const scroll_client>> client_{};
+  reloco::pin_list_hook client_hook_; // on client_'s bars
   reloco::cell<int> value_{0};
   reloco::cell<int> min_{0};
   reloco::cell<int> max_{0};
@@ -140,6 +107,29 @@ private:
   reloco::cell<int> repeat_step_{0}; // -1 or 1 while an arrow is held
   reloco::cell<bool> repeat_over_{false};
   view_timer repeat_{*this};
+};
+
+/**
+ * @brief Told when the user moves a scroll bar. A pinned link: it does not move, and as it goes it takes itself off
+ * every bar attached to it, as a bar takes itself off its client, so either side may go first.
+ */
+class RELOCO_PIN_LINK MICROVIEW_API scroll_client {
+public:
+  virtual ~scroll_client();
+  virtual void scrolled(const scroll_bar &bar) const noexcept = 0;
+  /** @brief @p bar is being destroyed, or now reports to another client: forget it. */
+  virtual void scroll_bar_gone(const scroll_bar &bar) const noexcept { (void)bar; }
+
+protected:
+  scroll_client() = default;
+  scroll_client(const scroll_client &) = delete;
+  scroll_client &operator=(const scroll_client &) = delete;
+  scroll_client(scroll_client &&) = delete;
+  scroll_client &operator=(scroll_client &&) = delete;
+
+private:
+  friend class scroll_bar;
+  reloco::pin_list<scroll_bar, &scroll_bar::client_hook_> bars_; // the bars reporting to this client
 };
 
 namespace detail {

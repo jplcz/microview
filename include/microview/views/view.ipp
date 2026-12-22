@@ -322,7 +322,7 @@ MICROVIEW_INLINE group::~group() {
   }
 }
 
-MICROVIEW_INLINE void group::leaving_host(view_host &h) const noexcept {
+MICROVIEW_INLINE void group::leaving_host(const view_host &h) const noexcept {
   children_.for_each([&h](const view &v) noexcept { v.leaving_host(h); });
 }
 
@@ -339,7 +339,7 @@ MICROVIEW_INLINE void view::damage_in_owner(rect r) const noexcept {
 }
 
 MICROVIEW_INLINE void view::value_changed() const noexcept {
-  if (const reloco::optional<view_host &> h = host()) {
+  if (const reloco::optional<const view_host &> h = host()) {
     h->view_value_changed(*this);
   }
 }
@@ -354,7 +354,7 @@ MICROVIEW_INLINE point view::screen_origin() const noexcept {
 
 MICROVIEW_INLINE bool view_timer::start(int interval_ms, bool repeat) const noexcept {
   stop();
-  const reloco::optional<view_host &> h = owner_.host();
+  const reloco::optional<const view_host &> h = owner_.host();
   if (!h) {
     return false;
   }
@@ -364,7 +364,7 @@ MICROVIEW_INLINE bool view_timer::start(int interval_ms, bool repeat) const noex
   return h->add_timer(*this);
 }
 
-MICROVIEW_INLINE reloco::optional<view_host &> view::host() const noexcept {
+MICROVIEW_INLINE reloco::optional<const view_host &> view::host() const noexcept {
   reloco::optional<const view &> v = *this;
   while (v->owner()) {
     v = v->owner();

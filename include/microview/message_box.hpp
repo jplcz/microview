@@ -88,7 +88,7 @@ public:
    * `yes` or `no`; Esc and the close box give `cancel`). Returns at once: under any loop. A box already open
    * stays as it is, and @p done gets `cancel` at once.
    */
-  void show(application &app, string_view title RELOCO_LIFETIME_CAPTURE_BY_THIS,
+  void show(const application &app, string_view title RELOCO_LIFETIME_CAPTURE_BY_THIS,
             string_view text RELOCO_LIFETIME_CAPTURE_BY_THIS, message_buttons buttons,
             end_handler done RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept;
 

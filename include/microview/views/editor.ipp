@@ -504,7 +504,7 @@ MICROVIEW_INLINE void editor::handle_event(event &e) const noexcept {
     handle_mouse(e);
     return;
   }
-  const reloco::optional<view_host &> h = host();
+  const reloco::optional<const view_host &> h = host();
   const reloco::span<const key_binding> keys =
       h ? h->edit_key_bindings() : reloco::span<const key_binding>(default_edit_key_bindings);
   if (const command_id c = detail::edit_command_of(e, keys); c != 0) {
@@ -646,7 +646,7 @@ MICROVIEW_INLINE void editor::handle_mouse(event &e) const noexcept {
 }
 
 MICROVIEW_INLINE void editor::edit_command(command_id c) const noexcept {
-  const reloco::optional<view_host &> h = host();
+  const reloco::optional<const view_host &> h = host();
   if (c == commands::select_all) {
     select(0, clamp(~std::size_t{0}));
     return;
@@ -673,7 +673,8 @@ MICROVIEW_INLINE void editor::edit_command(command_id c) const noexcept {
   if (c == commands::cut) {
     (void)replace_selection({}, edit_kind::other);
   } else if (c == commands::paste && h) {
-    (void)replace_selection(h->clipboard(), edit_kind::other);
+    const reloco::cell_ref<string_view> clip = h->clipboard();
+    (void)replace_selection(*clip, edit_kind::other);
   }
 }
 

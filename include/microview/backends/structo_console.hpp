@@ -203,12 +203,15 @@ private:
   [[nodiscard]] result<bool> poll_devices(event &out) noexcept {
     // Values, not k copied: gcc 11 and 12 copy a result<bool> declared here through its converting constructor,
     // turning an error into false.
-    if (const result<bool> k = poll_device(keyboard_, out); !k) {
+    // The device handles are copied out: polling changes the backend (Rust: no `&mut self` with `&self.keyboard`).
+    const structo::hw::input_device_ref keyboard = keyboard_;
+    if (const result<bool> k = poll_device(keyboard, out); !k) {
       return reloco::unexpected(k.error());
     } else if (*k) {
       return true;
     }
-    return options_.pointer ? poll_device(options_.pointer, out) : result<bool>(false);
+    const structo::hw::input_device_ref pointer = options_.pointer;
+    return pointer ? poll_device(pointer, out) : result<bool>(false);
   }
 
   // Reads the device's pending events until one makes a microview event.

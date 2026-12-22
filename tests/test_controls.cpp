@@ -202,11 +202,11 @@ class asking_app : public application {
 public:
   using application::application;
   dialog *ask{nullptr};
-  command_id answer{0};
-  bool asked{false};
+  mutable command_id answer{0};
+  mutable bool asked{false};
 
 protected:
-  void handle_unhandled(event &e) noexcept override {
+  void handle_unhandled(event &e) const noexcept override {
     if (e.is_char(U'?') && ask != nullptr) {
       e.clear();
       asked = true;

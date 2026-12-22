@@ -293,10 +293,10 @@ constexpr reloco::array<palette_entry, 2> extras{{{"Something extra", extra}, {"
 class palette_app : public application {
 public:
   using application::application;
-  std::vector<command_id> got;
+  mutable std::vector<command_id> got;
 
 protected:
-  void handle_unhandled(event &e) noexcept override {
+  void handle_unhandled(event &e) const noexcept override {
     if (e.kind == event_kind::command && e.command >= commands::user_commands) {
       got.push_back(e.command);
       e.clear();
@@ -536,10 +536,10 @@ namespace {
 class key_log_app : public application {
 public:
   using application::application;
-  std::vector<event> keys;
+  mutable std::vector<event> keys;
 
 protected:
-  void handle_unhandled(event &e) noexcept override {
+  void handle_unhandled(event &e) const noexcept override {
     if (e.kind == event_kind::key) {
       keys.push_back(e);
       e.clear();

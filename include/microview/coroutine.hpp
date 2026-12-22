@@ -85,7 +85,7 @@ private:
 /** @brief Awaitable of `show(application&, dialog&)`. */
 class [[nodiscard]] RELOCO_POINTER dialog_wait : public detail::modal_wait<command_id> {
 public:
-  dialog_wait(application &app RELOCO_LIFETIMEBOUND, const dialog &d RELOCO_LIFETIMEBOUND, bool center) noexcept
+  dialog_wait(const application &app RELOCO_LIFETIMEBOUND, const dialog &d RELOCO_LIFETIMEBOUND, bool center) noexcept
       : app_(app), dialog_(d), center_(center) {}
   ~dialog_wait() {
     if (waiting_) {
@@ -108,7 +108,7 @@ public:
   }
 
 private:
-  application &app_;
+  const application &app_;
   const dialog &dialog_;
   bool center_{true};
 };
@@ -127,7 +127,7 @@ public:
   popup_wait &operator=(popup_wait &&) = delete;
 
 protected:
-  popup_wait(reloco::optional<view_host &> host RELOCO_LIFETIMEBOUND, T none) noexcept : host_(host) {
+  popup_wait(reloco::optional<const view_host &> host RELOCO_LIFETIMEBOUND, T none) noexcept : host_(host) {
     this->value_ = none;
   }
 
@@ -145,7 +145,7 @@ protected:
     this->done(value);
   }
 
-  reloco::optional<view_host &> host_;
+  reloco::optional<const view_host &> host_;
   reloco::optional<const popup &> shown_{};
 };
 
@@ -172,7 +172,7 @@ private:
 /** @brief Awaitable of `show_menu`. */
 class [[nodiscard]] RELOCO_POINTER menu_wait : public popup_wait<command_id> {
 public:
-  menu_wait(reloco::optional<view_host &> host RELOCO_LIFETIMEBOUND,
+  menu_wait(reloco::optional<const view_host &> host RELOCO_LIFETIMEBOUND,
             reloco::span<const menu_item> items RELOCO_LIFETIMEBOUND, point at) noexcept
       : popup_wait(host, 0), items_(items), at_(at) {}
 
@@ -222,7 +222,7 @@ private:
  * @brief `co_await`: shows @p d (centred unless @p center is false) and gives the command that ended it, `cancel`
  * if the application stopped first or if @p d was already open.
  */
-inline dialog_wait show(application &app RELOCO_LIFETIMEBOUND, const dialog &d RELOCO_LIFETIMEBOUND,
+inline dialog_wait show(const application &app RELOCO_LIFETIMEBOUND, const dialog &d RELOCO_LIFETIMEBOUND,
                         bool center = true) noexcept {
   return {app, d, center};
 }
@@ -231,7 +231,7 @@ inline dialog_wait show(application &app RELOCO_LIFETIMEBOUND, const dialog &d R
  * @brief `co_await`: shows @p box with @p title, @p text and @p buttons (see `message_box_dialog`) and gives the button
  * pressed, `cancel` if the application stopped first or if @p box was already open.
  */
-inline dialog_wait show_message(application &app RELOCO_LIFETIMEBOUND, const message_box_dialog &box RELOCO_LIFETIMEBOUND,
+inline dialog_wait show_message(const application &app RELOCO_LIFETIMEBOUND, const message_box_dialog &box RELOCO_LIFETIMEBOUND,
                                 string_view title RELOCO_LIFETIME_CAPTURE_BY(box),
                                 string_view text RELOCO_LIFETIME_CAPTURE_BY(box),
                                 message_buttons buttons = message_buttons::ok) noexcept {

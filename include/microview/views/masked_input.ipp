@@ -163,7 +163,7 @@ MICROVIEW_INLINE bool masked_input::redo() const noexcept {
 }
 
 MICROVIEW_INLINE void masked_input::edit_command(command_id c) const noexcept {
-  const reloco::optional<view_host &> h = host();
+  const reloco::optional<const view_host &> h = host();
   if (c == commands::undo || c == commands::redo) {
     (void)(c == commands::undo ? undo() : redo());
   } else if ((c == commands::copy || c == commands::cut) && h && !empty()) {
@@ -172,9 +172,9 @@ MICROVIEW_INLINE void masked_input::edit_command(command_id c) const noexcept {
       clear_recorded();
     }
   } else if (c == commands::paste && h) {
-    // The clipboard's text stays valid until the next clipboard call; only its first line goes in.
-    const string_view clip = h->clipboard();
-    paste(clip.substr(0, clip.find_first_of("\r\n")));
+    // Only the clipboard's first line goes in.
+    const reloco::cell_ref<string_view> clip = h->clipboard();
+    paste(clip->substr(0, clip->find_first_of("\r\n")));
   }
 }
 
@@ -306,7 +306,7 @@ MICROVIEW_INLINE void masked_input::handle_event(event &e) const noexcept {
     }
     return;
   }
-  const reloco::optional<view_host &> h = host();
+  const reloco::optional<const view_host &> h = host();
   const reloco::span<const key_binding> keys =
       h ? h->edit_key_bindings() : reloco::span<const key_binding>(default_edit_key_bindings);
   if (const command_id c = detail::edit_command_of(e, keys);

@@ -234,7 +234,7 @@ private:
  */
 class RELOCO_POINTER MICROVIEW_API help_system final : public help_provider {
 public:
-  help_system(application &app RELOCO_LIFETIMEBOUND,
+  help_system(const application &app RELOCO_LIFETIMEBOUND,
               reloco::span<const help_topic> topics RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS,
               extent size = {60, 18}) noexcept
       : app_(app), window_({0, 0, size.width, size.height}, "Help"),
@@ -253,15 +253,17 @@ public:
   help_system(help_system &&) = delete;
   help_system &operator=(help_system &&) = delete;
 
-  void show_help(std::uint32_t topic) noexcept override;
+  void show_help(std::uint32_t topic) const noexcept override;
 
   RELOCO_LT_RETURN(topics) [[nodiscard]] string_view hint(std::uint32_t topic) const noexcept override;
 
-  [[nodiscard]] const dialog &window() & noexcept RELOCO_LIFETIMEBOUND { return window_; }
-  [[nodiscard]] const help_viewer &viewer() & noexcept RELOCO_LIFETIMEBOUND { return viewer_; }
+  [[nodiscard]] const dialog &window() const & noexcept RELOCO_LIFETIMEBOUND { return window_; }
+  const dialog &window() const && = delete;
+  [[nodiscard]] const help_viewer &viewer() const & noexcept RELOCO_LIFETIMEBOUND { return viewer_; }
+  const help_viewer &viewer() const && = delete;
 
 private:
-  application &app_;
+  const application &app_;
   dialog window_;
   help_viewer viewer_;
   reloco::span<const help_topic> topics_ RELOCO_LT(topics);

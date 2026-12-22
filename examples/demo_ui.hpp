@@ -92,11 +92,11 @@ public:
   }
 
 protected:
-  void handle_unhandled(event &e) noexcept override {
+  void handle_unhandled(event &e) const noexcept override {
     if (e.is_key(key::f9)) {
       e.clear();
-      theme_index_ = (theme_index_ + 1) % builtin_themes.size();
-      set_theme(builtin_themes[theme_index_].colors);
+      theme_index_.set((theme_index_.get() + 1) % builtin_themes.size());
+      set_theme(builtin_themes[theme_index_.get()].colors);
       return;
     }
     if (e.is_command(ask_command)) {
@@ -127,27 +127,27 @@ protected:
   }
 
 private:
-  std::size_t theme_index_{0};
+  reloco::cell<std::size_t> theme_index_{0};
 
 public:
   /** @brief Shows @p text in the About window (the reactor demo's clock). */
-  void show_status(string_view text) noexcept { clock.set_text(text); }
+  void show_status(string_view text) const noexcept { clock.set_text(text); }
 
 private:
-  void answered(bool accepted) noexcept {
-    reply_len_ = 0;
+  void answered(bool accepted) const noexcept {
+    reloco::array<char, 96> reply{};
+    std::size_t len = 0;
+    const auto append = [&reply, &len](string_view s) noexcept {
+      for (std::size_t i = 0; i < s.size() && len < reply.size(); ++i) {
+        reply[len++] = s[i];
+      }
+    };
     append(accepted ? "Hello, " : "Cancelled");
     if (accepted) {
       append(*name.text());
       append(remember.checked() ? " (remembered)" : "");
     }
-    answer.set_text(string_view(reply_.data(), reply_len_));
-  }
-
-  void append(string_view s) noexcept {
-    for (std::size_t i = 0; i < s.size() && reply_len_ < reply_.size(); ++i) {
-      reply_[reply_len_++] = s[i];
-    }
+    answer.set_text(string_view(reply.data(), len)); // copied
   }
 
   window about{{3, 2, 44, 12}, "About microview"};
@@ -155,7 +155,7 @@ private:
   label line2{{2, 3, 40, 1}, "Drag a title bar; F6 next window;"};
   label line3{{2, 4, 40, 1}, "Ctrl+W closes; Alt+X or Ctrl+Q quits."};
   label line4{{2, 5, 40, 1}, "Box drawing: ┌─┬─┐ ░▒▓█  wide: 中文"};
-  label answer{{2, 7, 40, 1}, ""};
+  copied_text answer{{2, 7, 40, 1}};
   button ask{{2, 9, 12, 2}, "~A~sk...", ask_command};
   label clock{{2, 6, 40, 1}, ""};
   window events{{30, 9, 36, 6}, "Events"};
@@ -180,8 +180,6 @@ private:
   check_box remember{{3, 4, 30, 1}, "~R~emember me"};
   button ok{{8, 7, 10, 2}, "O~K~", commands::ok};
   button cancel{{21, 7, 12, 2}, "~C~ancel", commands::cancel};
-  reloco::array<char, 96> reply_{};
-  std::size_t reply_len_{0};
 };
 
 } // namespace demo

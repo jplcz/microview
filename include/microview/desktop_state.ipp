@@ -35,7 +35,7 @@ namespace detail::desktop_state {
 
 } // namespace detail::desktop_state
 
-MICROVIEW_INLINE void capture_desktop(application &app, reloco::span<const tracked_window> windows,
+MICROVIEW_INLINE void capture_desktop(const application &app, reloco::span<const tracked_window> windows,
                                       desktop_state &out) noexcept {
   out = desktop_state{};
   const class desktop &d = app.desktop(); // read only
@@ -78,7 +78,7 @@ MICROVIEW_INLINE void capture_desktop(application &app, reloco::span<const track
   }
 }
 
-MICROVIEW_INLINE void apply_desktop(application &app, reloco::span<const tracked_window> windows,
+MICROVIEW_INLINE void apply_desktop(const application &app, reloco::span<const tracked_window> windows,
                                     const desktop_state &state) noexcept {
   const class desktop &d = app.desktop();
   const extent area = d.size();

@@ -230,21 +230,19 @@ public:
 
   [[nodiscard]] bool has_children(const model_index &parent) const noexcept override { return row_count(parent) > 0; }
 
-  [[nodiscard]] result<item_ref> data(const model_index &at, item_role role) const noexcept override {
-    auto t = tree_.borrow();
-    // Read while the nodes are borrowed, then lent with that borrow.
-    result<item_value> value = [&]() noexcept -> result<item_value> {
-      const std::size_t slot = slot_in(*t, at);
+  [[nodiscard]] result<item_ref> data(const model_index &at, item_role role) const noexcept RELOCO_LIFETIMEBOUND override {
+    // Read with the nodes borrowed, and lent with that borrow (Rust's `Ref::filter_map`).
+    return tree_.borrow().try_map([&](const tree &t) noexcept -> result<item_value> {
+      const std::size_t slot = slot_in(t, at);
       if (slot == none) {
         return item_value{};
       }
       if (role == item_role::key) {
-        return make_value(key_in(*t, slot).value);
+        return make_value(key_in(t, slot).value);
       }
       const vector_column<T> &column = columns_[at.column()];
-      return column.get != nullptr ? column.get(*t->slots[slot].value, role, *this) : result<item_value>(item_value{});
-    }();
-    return lend(std::move(t), std::move(value));
+      return column.get != nullptr ? column.get(*t.slots[slot].value, role, *this) : result<item_value>(item_value{});
+    });
   }
 
   [[nodiscard]] result<void> set_data(const model_index &at, item_value value, item_role role) const noexcept override {
@@ -328,7 +326,7 @@ private:
   };
 
   // The nodes, borrowed as one.
-  struct tree {
+  struct RELOCO_OWNER tree {
     explicit tree(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND) noexcept : slots(alloc), top(alloc) {}
 
     // The child slots of @p slot, or the top-level slots for `none`.

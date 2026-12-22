@@ -76,14 +76,14 @@ RELOCO_JSON_FIELDS_WITH_DEFAULTS(window_state, id, x, y, width, height, open, zo
 RELOCO_JSON_FIELDS_WITH_DEFAULTS(desktop_state, version, windows, focused)
 
 /** @brief Fills @p out with the layout of @p windows on @p app's desktop. */
-MICROVIEW_API void capture_desktop(application &app, reloco::span<const tracked_window> windows,
+MICROVIEW_API void capture_desktop(const application &app, reloco::span<const tracked_window> windows,
                                    desktop_state &out) noexcept;
 /** @brief Lays @p windows out on @p app's desktop as @p state says. */
-MICROVIEW_API void apply_desktop(application &app, reloco::span<const tracked_window> windows,
+MICROVIEW_API void apply_desktop(const application &app, reloco::span<const tracked_window> windows,
                                  const desktop_state &state) noexcept;
 
 /** @brief Captures the layout into @p work and writes it as JSON into @p out; returns the length written. */
-[[nodiscard]] inline result<std::size_t> save_desktop(application &app, reloco::span<const tracked_window> windows,
+[[nodiscard]] inline result<std::size_t> save_desktop(const application &app, reloco::span<const tracked_window> windows,
                                                       desktop_state &work, reloco::span<char> out,
                                                       int indent = -1) noexcept {
   capture_desktop(app, windows, work);
@@ -94,7 +94,7 @@ MICROVIEW_API void apply_desktop(application &app, reloco::span<const tracked_wi
  * @brief Reads a layout from @p json into @p work and applies it. On a failure (bad JSON, or a version other than
  * 1) nothing changes.
  */
-[[nodiscard]] inline result<void> load_desktop(application &app, reloco::span<const tracked_window> windows,
+[[nodiscard]] inline result<void> load_desktop(const application &app, reloco::span<const tracked_window> windows,
                                                string_view json, desktop_state &work) noexcept {
   work = desktop_state{};
   if (const auto r = reloco::read_json(json, work); !r) {

@@ -61,8 +61,8 @@ MICROVIEW_INLINE result<void> live_document::apply(const reloco::json &doc) noex
     loaded_(spare);
   }
   // The id of the focused view outlives the old set: it is copied before that goes.
-  focus_.clear();
-  (void)focus_.try_assign(focused_id());
+  reloco::inline_string<64> focus{};
+  (void)focus.try_assign(focused_id());
   if (const reloco::optional<const view &> shown = root()) {
     place_.remove(*shown);
   }
@@ -71,7 +71,7 @@ MICROVIEW_INLINE result<void> live_document::apply(const reloco::json &doc) noex
   const view &made = sets_[current_].root().value(); // the load above worked
   root_ = &made;
   place_.insert(made);
-  focus_id(focus_.view());
+  focus_id(focus.view());
   return {};
 }
 

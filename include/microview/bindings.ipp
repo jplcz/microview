@@ -227,87 +227,115 @@ MICROVIEW_INLINE reloco::optional<const reloco::json &> find_pointer(const reloc
   return node;
 }
 
-MICROVIEW_INLINE data_bindings::data_bindings(application &app, reloco::allocator_ref alloc) noexcept
-    : data_(reloco::json::object(alloc)), bound_(alloc) {
+MICROVIEW_INLINE data_bindings::data_bindings(const application &app, reloco::allocator_ref alloc) noexcept
+    : data_(std::in_place, reloco::json::object(alloc)), bound_(std::in_place, alloc) {
   app.add_watcher(*this);
 }
 
 MICROVIEW_INLINE data_bindings::~data_bindings() = default; // the watcher takes itself off
 
-MICROVIEW_INLINE result<void> data_bindings::set_data(const reloco::json &doc) noexcept {
-  result<reloco::json> copy = doc.try_clone(data_.get_allocator());
+MICROVIEW_INLINE result<reloco::cell_ref<const reloco::json &>> data_bindings::get(string_view pointer) const noexcept {
+  return data_.borrow().try_map([pointer](const reloco::json &doc) noexcept -> result<const reloco::json &> {
+    const reloco::optional<const reloco::json &> found = find_pointer(doc, pointer);
+    if (!found) {
+      return reloco::unexpected(error::not_found);
+    }
+    return *found;
+  });
+}
+
+MICROVIEW_INLINE result<void> data_bindings::set_data(const reloco::json &doc) const noexcept {
+  result<reloco::json> copy = doc.try_clone(allocator());
   if (!copy) {
     return reloco::unexpected(copy.error());
   }
-  data_ = std::move(*copy);
+  {
+    const auto held = data_.borrow_mut();
+    *held = std::move(*copy);
+  }
   refresh();
   return {};
 }
 
-MICROVIEW_INLINE result<void> data_bindings::set(string_view pointer, const reloco::json &value) noexcept {
+MICROVIEW_INLINE result<void> data_bindings::set(string_view pointer, const reloco::json &value) const noexcept {
   if (!pointer.empty() && pointer[0] != '/') {
     return reloco::unexpected(error::invalid_argument);
   }
-  result<reloco::json> copy = value.try_clone(data_.get_allocator());
+  result<reloco::json> copy = value.try_clone(allocator());
   if (!copy) {
     return reloco::unexpected(copy.error());
   }
-  if (pointer.empty()) {
-    data_ = std::move(*copy);
-  } else {
-    // Down the pointer, making the objects that are not there; the last key gets the value.
-    reloco::optional<reloco::json &> node = data_;
-    detail::binding::key_buffer buf{};
-    for (std::size_t at = 0; at < pointer.size();) {
-      string_view key;
-      if (!detail::binding::next_key(pointer, at, buf, key)) {
-        return reloco::unexpected(error::invalid_argument);
-      }
-      const bool last = at >= pointer.size();
-      if (node->is_null()) {
-        *node = reloco::json::object(node->get_allocator()); // a null made here has the document's allocator
-      }
-      std::size_t i = 0;
-      if (node->is_object()) {
-        if (last) { // the value goes in, and the walk ends with it (Rust: a move in a loop must leave it)
-          if (const result<reloco::json &> set = node->try_set(key, std::move(*copy)); !set) {
-            return reloco::unexpected(set.error());
-          }
-          break;
-        }
-        result<reloco::json &> next = node->try_at(key);
-        if (!next) {
-          next = node->try_set(key, reloco::json(nullptr));
-        }
-        if (!next) {
-          return reloco::unexpected(next.error());
-        }
-        node = next.value();
-      } else if (node->is_array() && detail::binding::index_of(key, i)) {
-        const result<reloco::json &> next = node->try_at(i);
-        if (!next) {
-          return reloco::unexpected(error::out_of_bounds);
-        }
-        if (last) {
-          *next = std::move(*copy);
-          break;
-        }
-        node = next.value();
-      } else {
-        return reloco::unexpected(error::invalid_argument);
-      }
+  // The document is borrowed while the value goes in, and given back before any view is shown it.
+  const result<void> stored = store(pointer, std::move(*copy));
+  if (!stored) {
+    return stored;
+  }
+  for (std::size_t i = 0; i < size(); ++i) { // by index, borrowing each time: showing may reach a watcher
+    bool hit = false;
+    {
+      const auto bound = bound_.borrow();
+      hit = detail::binding::overlaps((*bound)[i].pointer.view(), pointer);
+    }
+    if (hit) {
+      show(i);
     }
   }
-  for (std::size_t i = 0; i < bound_.size(); ++i) { // by index: showing may reach a watcher
-    if (detail::binding::overlaps(bound_[i].pointer.view(), pointer)) {
-      show(bound_[i]);
+  return {};
+}
+
+MICROVIEW_INLINE result<void> data_bindings::store(string_view pointer, reloco::json value) const noexcept {
+  const auto doc = data_.borrow_mut();
+  if (pointer.empty()) {
+    *doc = std::move(value);
+    return {};
+  }
+  // Down the pointer, making the objects that are not there; the last key gets the value.
+  reloco::optional<reloco::json &> node = *doc;
+  detail::binding::key_buffer buf{};
+  for (std::size_t at = 0; at < pointer.size();) {
+    string_view key;
+    if (!detail::binding::next_key(pointer, at, buf, key)) {
+      return reloco::unexpected(error::invalid_argument);
+    }
+    const bool last = at >= pointer.size();
+    if (node->is_null()) {
+      *node = reloco::json::object(node->get_allocator()); // a null made here has the document's allocator
+    }
+    std::size_t i = 0;
+    if (node->is_object()) {
+      if (last) { // the value goes in, and the walk ends with it (Rust: a move in a loop must leave it)
+        if (const result<reloco::json &> set = node->try_set(key, std::move(value)); !set) {
+          return reloco::unexpected(set.error());
+        }
+        break;
+      }
+      result<reloco::json &> next = node->try_at(key);
+      if (!next) {
+        next = node->try_set(key, reloco::json(nullptr));
+      }
+      if (!next) {
+        return reloco::unexpected(next.error());
+      }
+      node = next.value();
+    } else if (node->is_array() && detail::binding::index_of(key, i)) {
+      const result<reloco::json &> next = node->try_at(i);
+      if (!next) {
+        return reloco::unexpected(error::out_of_bounds);
+      }
+      if (last) {
+        *next = std::move(value);
+        break;
+      }
+      node = next.value();
+    } else {
+      return reloco::unexpected(error::invalid_argument);
     }
   }
   return {};
 }
 
 MICROVIEW_INLINE reloco::optional<const binding_kind &> data_bindings::kind_of(const view &v) const noexcept {
-  for (const binding_kind &k : kinds_) {
+  for (const binding_kind &k : kinds_.get()) {
     if (v.is_a(k.type)) {
       return k;
     }
@@ -320,7 +348,7 @@ MICROVIEW_INLINE reloco::optional<const binding_kind &> data_bindings::kind_of(c
   return reloco::nullopt;
 }
 
-MICROVIEW_INLINE result<void> data_bindings::bind(const view &v, string_view pointer) noexcept {
+MICROVIEW_INLINE result<void> data_bindings::bind(const view &v, string_view pointer) const noexcept {
   if (!pointer.empty() && pointer[0] != '/') {
     return reloco::unexpected(error::invalid_argument);
   }
@@ -329,14 +357,18 @@ MICROVIEW_INLINE result<void> data_bindings::bind(const view &v, string_view poi
     return reloco::unexpected(error::unsupported_operation);
   }
   unbind(v);
-  binding b{&v, reloco::string(data_.get_allocator()), kind};
+  binding b{&v, reloco::string(allocator()), kind};
   if (const result<void> r = b.pointer.try_assign(pointer); !r) {
     return r;
   }
-  if (!bound_.try_push_back(std::move(b))) {
-    return reloco::unexpected(error::allocation_failed);
+  std::size_t added = 0;
+  {
+    const auto bound = bound_.borrow_mut();
+    if (!bound->try_push_back(std::move(b))) {
+      return reloco::unexpected(error::allocation_failed);
+    }
+    added = bound->size() - 1;
   }
-  binding &added = bound_.back();
   if (get(pointer)) {
     show(added);
     return {};
@@ -344,7 +376,7 @@ MICROVIEW_INLINE result<void> data_bindings::bind(const view &v, string_view poi
   return take(added, false);
 }
 
-MICROVIEW_INLINE result<void> data_bindings::bind_all(view_set &set) noexcept {
+MICROVIEW_INLINE result<void> data_bindings::bind_all(view_set &set) const noexcept {
   result<void> out{};
   set.for_each_binding([this, &out](const view &v, string_view pointer) noexcept {
     if (const result<void> r = bind(v, pointer); !r && out) {
@@ -354,73 +386,106 @@ MICROVIEW_INLINE result<void> data_bindings::bind_all(view_set &set) noexcept {
   return out;
 }
 
-MICROVIEW_INLINE void data_bindings::unbind(const view &v) noexcept {
-  bound_.retain([&v](const binding &b) noexcept { return b.v.get() != &v; });
+MICROVIEW_INLINE void data_bindings::unbind(const view &v) const noexcept {
+  const auto bound = bound_.borrow_mut();
+  bound->retain([&v](const binding &b) noexcept { return b.v.get() != &v; });
 }
 
-MICROVIEW_INLINE string_view data_bindings::pointer_of(const view &v) const noexcept {
-  for (const binding &b : bound_) {
-    if (b.v.get() == &v) {
-      return b.pointer.view();
+MICROVIEW_INLINE reloco::cell_ref<string_view> data_bindings::pointer_of(const view &v) const noexcept {
+  return bound_.borrow().map([&v](const reloco::vector<binding> &bound) noexcept {
+    for (const binding &b : bound) {
+      if (b.v.get() == &v) {
+        return b.pointer.view();
+      }
     }
-  }
-  return {};
+    return string_view{};
+  });
 }
 
-MICROVIEW_INLINE void data_bindings::refresh() noexcept {
-  for (std::size_t i = 0; i < bound_.size(); ++i) { // by index: showing may reach a watcher
-    show(bound_[i]);
+MICROVIEW_INLINE void data_bindings::refresh() const noexcept {
+  for (std::size_t i = 0; i < size(); ++i) { // by index: showing may reach a watcher
+    show(i);
   }
 }
 
-MICROVIEW_INLINE void data_bindings::show(binding &b) noexcept {
-  const reloco::optional<const reloco::json &> value = get(b.pointer.view());
-  if (!value || b.kind->write == nullptr) {
+MICROVIEW_INLINE void data_bindings::show(std::size_t i) const noexcept {
+  // The binding's parts are copied out: the view written may reach the bindings again (they ignore it, showing).
+  reloco::optional<const binding_kind &> kind{};
+  reloco::value_ptr<const view> target{};
+  const auto doc = data_.borrow();
+  reloco::optional<const reloco::json &> value{};
+  {
+    const auto bound = bound_.borrow();
+    const binding &b = (*bound)[i];
+    kind = b.kind;
+    target = b.v;
+    value = find_pointer(*doc, b.pointer.view());
+  }
+  if (!value || kind->write == nullptr) {
     return;
   }
-  const bool was = showing_;
-  showing_ = true;
-  (void)b.kind->write(view_of(b), *value);
-  showing_ = was;
+  const bool was = showing_.replace(true);
+  (void)kind->write(view_at(target), *value);
+  showing_.set(was);
 }
 
-MICROVIEW_INLINE result<void> data_bindings::take(binding &b, bool tell) noexcept {
-  if (b.kind->read == nullptr) {
+MICROVIEW_INLINE result<void> data_bindings::take(std::size_t i, bool tell) const noexcept {
+  reloco::optional<const binding_kind &> kind{};
+  reloco::value_ptr<const view> target{};
+  // Copied: set may show the value in views whose writes reach the bindings again.
+  reloco::string pointer(allocator());
+  {
+    const auto bound = bound_.borrow();
+    const binding &b = (*bound)[i];
+    kind = b.kind;
+    target = b.v;
+    if (const result<void> r = pointer.try_assign(b.pointer.view()); !r) {
+      return r;
+    }
+  }
+  if (kind->read == nullptr) {
     return {};
   }
-  const result<reloco::json> value = b.kind->read(view_of(b), data_.get_allocator());
+  const result<reloco::json> value = kind->read(view_at(target), allocator());
   if (!value) {
     return {}; // a view that only shows: nothing to put there
   }
-  // Copied: set may show it in views whose writes would otherwise reach b through the vector.
-  reloco::string pointer(data_.get_allocator());
-  if (const result<void> r = pointer.try_assign(b.pointer.view()); !r) {
-    return r;
-  }
-  const bool was = showing_;
-  showing_ = true; // the views shown the value do not hand it back
+  const bool was = showing_.replace(true); // the views shown the value do not hand it back
   const result<void> r = set(pointer.view(), *value);
-  showing_ = was;
-  if (r && tell && on_change_) {
-    on_change_(pointer.view());
+  showing_.set(was);
+  if (r && tell) {
+    change_handler handler = on_change_.take(); // Rust's Cell::take: it may set another while it runs
+    if (handler) {
+      handler(pointer.view());
+    }
+    change_handler set_meanwhile = on_change_.take();
+    on_change_.set(set_meanwhile ? std::move(set_meanwhile) : std::move(handler));
   }
   return r;
 }
 
-MICROVIEW_INLINE void data_bindings::watched_value_changed(const view &v) noexcept {
-  if (showing_) {
+MICROVIEW_INLINE void data_bindings::watched_value_changed(const view &v) const noexcept {
+  if (showing_.get()) {
     return; // shown a value by the bindings: no news
   }
-  for (binding &b : bound_) {
-    if (b.v.get() == &v) {
-      (void)take(b, true);
-      return;
+  reloco::optional<std::size_t> found{};
+  {
+    const auto bound = bound_.borrow();
+    for (std::size_t i = 0; i < bound->size(); ++i) {
+      if ((*bound)[i].v.get() == &v) {
+        found = i;
+        break;
+      }
     }
+  }
+  if (found) {
+    (void)take(*found, true);
   }
 }
 
-MICROVIEW_INLINE void data_bindings::watched_view_leaving(const view &v) noexcept {
-  bound_.retain([&v](const binding &b) noexcept {
+MICROVIEW_INLINE void data_bindings::watched_view_leaving(const view &v) const noexcept {
+  const auto bound = bound_.borrow_mut();
+  bound->retain([&v](const binding &b) noexcept {
     for (reloco::optional<const view &> w = view_of(b); w; w = w->owner()) {
       if (w.as_ptr() == &v) {
         return false;

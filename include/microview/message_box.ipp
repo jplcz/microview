@@ -66,7 +66,7 @@ MICROVIEW_INLINE void message_box_dialog::prepare(string_view title RELOCO_LIFET
   focus(button_at(shown_first));
 }
 
-MICROVIEW_INLINE void message_box_dialog::show(application &app, string_view title RELOCO_LIFETIME_CAPTURE_BY_THIS,
+MICROVIEW_INLINE void message_box_dialog::show(const application &app, string_view title RELOCO_LIFETIME_CAPTURE_BY_THIS,
                                                string_view text RELOCO_LIFETIME_CAPTURE_BY_THIS,
                                                message_buttons buttons, end_handler done) const noexcept {
   if (is_open()) {

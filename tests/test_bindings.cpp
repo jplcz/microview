@@ -28,11 +28,11 @@ std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 class counting_app : public application {
 public:
   using application::application;
-  int saves{0};
-  int stray_keys{0};
+  mutable int saves{0};
+  mutable int stray_keys{0};
 
 protected:
-  void handle_unhandled(event &e) noexcept override {
+  void handle_unhandled(event &e) const noexcept override {
     if (e.is_command(save_command)) {
       e.clear();
       ++saves;

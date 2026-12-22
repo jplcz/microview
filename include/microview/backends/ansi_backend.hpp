@@ -452,7 +452,8 @@ private:
   // Erases the rows of the program, placed at @p origin.
   void erase_rows(int origin) noexcept;
   [[nodiscard]] result<bool> poll_terminal(event &out, int timeout_ms) noexcept;
-  void take_decoder_text(input_queue &out) noexcept;
+  // Moves pasted or read clipboard text out of the decoder; a paste queues its command.
+  void take_decoder_text() noexcept;
   void take_probe_answer(const terminal_reply &reply) noexcept;
   void find_images(const screen_buffer &frame) noexcept;
   void show_images() noexcept;

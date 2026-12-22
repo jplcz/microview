@@ -41,10 +41,10 @@ std::vector<std::string> wrap(string_view text, int width) {
 class recording_app : public application {
 public:
   using application::application;
-  std::vector<command_id> commands_seen;
+  mutable std::vector<command_id> commands_seen;
 
 protected:
-  void handle_unhandled(event &e) noexcept override {
+  void handle_unhandled(event &e) const noexcept override {
     if (e.kind == event_kind::command && e.command >= commands::user_commands) {
       commands_seen.push_back(e.command);
       e.clear();
@@ -186,6 +186,23 @@ TEST(ScrollBar, ArrowsTrackAndDrag) {
   EXPECT_EQ(bar.value(), 70);
   EXPECT_EQ(watcher.values().size(), 3U);
   bar.clear_client();
+}
+
+TEST(ScrollBar, AClientGoingFirstTakesItselfOffTheBar) {
+  memory_backend screen({20, 12});
+  application app(screen);
+  scroll_bar bar({0, 0, 1, 10});
+  bar.set_params(0, 0, 70, 10);
+  app.desktop().insert(bar);
+  ASSERT_TRUE(app.start());
+  {
+    const bar_watcher watcher; // no cleanup of its own: scroll_client's destructor does it
+    bar.set_client(watcher);
+    click(app, screen, {0, 9});
+    EXPECT_EQ(watcher.values(), (std::vector<int>{1}));
+  }
+  click(app, screen, {0, 9}); // no client to tell any more
+  EXPECT_EQ(bar.value(), 2);
 }
 
 TEST(ListBox, MovesScrollsAndFollowsItsBar) {

@@ -23,7 +23,10 @@ class RELOCO_POINTER MICROVIEW_API label : public view {
 public:
   MICROVIEW_OBJECT(label, view);
   void describe(description &d) const noexcept override { d.add(text_.get()); }
-  [[nodiscard]] reloco::optional<const view &> names() const noexcept override { const auto link = link_.borrow(); return link->get(); }
+  [[nodiscard]] reloco::optional<const view &> names() const noexcept RELOCO_LIFETIMEBOUND override {
+    const auto link = link_.borrow();
+    return link->get();
+  }
   label(rect bounds, string_view text RELOCO_LIFETIMEBOUND) noexcept
       : view(bounds), text_(text), hotkey_(hotkey_of(text)) {}
 

@@ -352,10 +352,10 @@ public:
   }
 
 protected:
-  void handle_unhandled(event &e) noexcept override {
+  void handle_unhandled(event &e) const noexcept override {
     if (e.is_key(key::f9)) {
       e.clear();
-      pick_theme((theme_index_ + 1) % builtin_themes.size());
+      pick_theme((theme_index_.get() + 1) % builtin_themes.size());
       return;
     }
     if (e.kind != event_kind::command) {
@@ -368,8 +368,8 @@ protected:
       pick_theme(c - theme_command);
     } else if (c == press_command) {
       e.clear();
-      ++press_count_;
-      presses.set_text(press_count_ == 1 ? "Pressed once." : "Pressed again.");
+      press_count_.set(press_count_.get() + 1);
+      presses.set_text(press_count_.get() == 1 ? "Pressed once." : "Pressed again.");
     } else if (c == level_command) {
       e.clear();
       level_bar.set_value(level.value());
@@ -403,9 +403,9 @@ protected:
       application::open(when, [this](command_id answer) noexcept {
         if (answer == commands::ok) {
           const date d = when.picker().date();
-          outcome_text_.assign({});
-          microfmt::format_to(outcome_text_.as_sink(), "Picked {}-{:02}-{:02}.", d.year, d.month, d.day);
-          outcome.set_text(outcome_text_.view());
+          detail::dialogs::fixed_text<32> picked{};
+          microfmt::format_to(picked.as_sink(), "Picked {}-{:02}-{:02}.", d.year, d.month, d.day);
+          outcome.set_text(picked.view()); // copied
         }
       });
     } else if (c == colour_command) {
@@ -513,13 +513,13 @@ private:
     }
   }
 
-  void pick_theme(std::size_t i) noexcept {
-    theme_index_ = i;
+  void pick_theme(std::size_t i) const noexcept {
+    theme_index_.set(i);
     set_theme(builtin_themes[i].colors);
   }
 
   // The terminal page has no program behind it: what is typed comes back, as a terminal in local echo would.
-  void echo(string_view bytes) noexcept {
+  void echo(string_view bytes) const noexcept {
     for (std::size_t i = 0; i < bytes.size(); ++i) {
       const char ch = bytes[i];
       if (ch == '\r') {
@@ -534,7 +534,7 @@ private:
     }
   }
 
-  void open_file() noexcept {
+  void open_file() const noexcept {
 #if MICROVIEW_HAS_FILE_DIALOG
     if (file_picker.set_directory(".")) {
       application::open(file_picker, [this](command_id c) noexcept {
@@ -548,11 +548,11 @@ private:
 
 public:
   /** @brief Shows @p status_text on the Progress page (the reactor demo's uptime). */
-  void show_status(string_view status_text) noexcept { uptime.set_text(status_text); }
+  void show_status(string_view status_text) const noexcept { uptime.set_text(status_text); }
 
 private:
   // A popup menu below the Menu button; the picked item's command comes back here.
-  void open_popup_menu() noexcept {
+  void open_popup_menu() const noexcept {
     const point at = menu_button.screen_origin();
     (void)open_menu(popup_items.as_span(), {at.x, at.y + 2}, [this](command_id c) noexcept {
       if (c != 0) {
@@ -562,8 +562,8 @@ private:
     });
   }
 
-  std::size_t theme_index_{0};
-  int press_count_{0};
+  reloco::cell<std::size_t> theme_index_{0};
+  reloco::cell<int> press_count_{0};
 
   menu_bar bar{{}, menus.as_span()};
   window main{{0, 0, 78, 21}, "microview gallery"};
@@ -705,7 +705,6 @@ private:
   button colour_button{{20, 4, 16, 2}, "Co~l~our...", colour_command};
   button toast_button{{38, 4, 14, 2}, "Toa~s~t", toast_command};
   copied_text outcome{{2, 7, 66, 1}};
-  detail::dialogs::fixed_text<32> outcome_text_{};
   date_dialog when{"Pick a date"};
   color_dialog shade{"Pick a colour"};
   toast note{*this};

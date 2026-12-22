@@ -330,7 +330,7 @@ MICROVIEW_INLINE result<void> parse_script_line(string_view line,
   return detail::testing::parse(line, f, true);
 }
 
-MICROVIEW_INLINE result<void> run_input_script(application &app, memory_backend &screen, string_view script,
+MICROVIEW_INLINE result<void> run_input_script(const application &app, memory_backend &screen, string_view script,
                                                std::size_t &failed_line) noexcept {
   failed_line = 0;
   std::size_t number = 0;

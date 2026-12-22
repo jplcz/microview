@@ -28,7 +28,7 @@
  * struct planets final : microview::table_model {
  *   std::size_t rows() const noexcept override { return 8; }
  *   std::size_t columns() const noexcept override { return 2; }
- *   result<item_ref> data(const model_index &i, item_role role) const noexcept override {
+ *   result<item_ref> data(const model_index &i, item_role role) const noexcept RELOCO_LIFETIMEBOUND override {
  *     if (role != item_role::display) return lend(item_value{});
  *     return lend(i.column() == 0 ? make_value(names[i.row()]) : make_value(moons[i.row()]));
  *   }
@@ -240,17 +240,6 @@ public:
     return item_value(text);
   }
 
-  /**
-   * @brief Lends @p value, read while @p guard (a `borrow()` of the model's cell) was held, with that borrow (Rust's
-   * `Ref::map`): what `data` returns.
-   */
-  template <typename Guard>
-  [[nodiscard]] static result<item_ref> lend(Guard guard, result<item_value> value) noexcept {
-    if (!value) {
-      return reloco::unexpected(value.error());
-    }
-    return std::move(guard).map([&value](const auto & /*rows*/) noexcept { return std::move(*value); });
-  }
   /** @brief Lends @p value, which comes from no cell (an empty value, or one from data outside any cell). */
   [[nodiscard]] static result<item_ref> lend(result<item_value> value) noexcept {
     if (!value) {

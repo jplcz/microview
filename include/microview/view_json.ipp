@@ -1086,17 +1086,18 @@ MICROVIEW_INLINE result<void> view_builder::leave() noexcept {
   return {};
 }
 
-MICROVIEW_INLINE void view_builder::locate(reloco::data_path &where, string_view key) const noexcept {
+MICROVIEW_INLINE void view_builder::locate(const reloco::vector<scope> &scopes, reloco::data_path &where,
+                                           string_view key) noexcept {
   where.clear();
   if (!key.empty()) {
     where.prepend_key(key);
   }
-  prefix(where);
+  prefix(scopes, where);
 }
 
-MICROVIEW_INLINE void view_builder::prefix(reloco::data_path &where) const noexcept {
-  for (std::size_t i = scopes_.size(); i-- > 0;) {
-    const scope &s = scopes_[i];
+MICROVIEW_INLINE void view_builder::prefix(const reloco::vector<scope> &scopes, reloco::data_path &where) noexcept {
+  for (std::size_t i = scopes.size(); i-- > 0;) {
+    const scope &s = scopes[i];
     if (s.indexed) {
       where.prepend_index(s.index);
     }
@@ -1115,7 +1116,7 @@ MICROVIEW_INLINE reloco::unexpected<reloco::error> view_builder::fail_with(strin
   if (!failed_) { // the first mistake is the one told
     failed_ = true;
     code_ = error::invalid_argument;
-    locate(error_.where, key);
+    locate(scopes_, error_.where, key);
     error_.message.clear();
     const std::size_t room = error_.message.capacity();
     (void)error_.message.try_assign(message.substr(0, room));
@@ -1131,7 +1132,7 @@ MICROVIEW_INLINE reloco::unexpected<reloco::error> view_builder::fail_at(string_
     error_.where.clear();
     error_.where.prepend_index(index);
     error_.where.prepend_key(key);
-    prefix(error_.where);
+    prefix(scopes_, error_.where);
   }
   return reloco::unexpected(error::invalid_argument);
 }
@@ -1343,7 +1344,7 @@ MICROVIEW_INLINE result<void> view_builder::link_to(const view &from, string_vie
     return fail(key, "the view linking is not one the set made");
   }
   link_request l{*at, *id, type, any, join, {}};
-  locate(l.where, key);
+  locate(scopes_, l.where, key);
   if (!links_.try_push_back(std::move(l))) {
     return fail(key, error::allocation_failed);
   }
@@ -1867,7 +1868,7 @@ MICROVIEW_INLINE result<const view &> view_set::load(string_view text, view_load
 
 // ---- view_writer -----------------------------------------------------------------------------------------------
 
-MICROVIEW_INLINE view_writer::view_writer(view_set &set, view_load_error &error,
+MICROVIEW_INLINE view_writer::view_writer(const view_set &set, view_load_error &error,
                                           const view_load_options &options) noexcept
     : set_(set), error_(error), options_(options), scopes_(set.alloc_) {}
 
@@ -1978,35 +1979,46 @@ MICROVIEW_INLINE result<void> view_writer::link(string_view key, const view &tar
   return text(key, id);
 }
 
-MICROVIEW_INLINE result<void> view_writer::push(reloco::json &object, string_view key, std::size_t index,
-                                                bool indexed) noexcept {
-  if (!scopes_.try_push_back(scope{&object, key, index, indexed})) {
+MICROVIEW_INLINE result<void> view_writer::push(reloco::value_ptr<reloco::json> object, string_view key,
+                                                std::size_t index, bool indexed) noexcept {
+  if (!scopes_.try_push_back(scope{object, key, index, indexed})) {
     return fail(key, error::allocation_failed);
   }
   return {};
 }
 
 MICROVIEW_INLINE result<void> view_writer::enter(string_view key) noexcept {
-  const result<reloco::json &> o = object().try_set(key, reloco::json::object(allocator()));
+  reloco::json made = reloco::json::object(allocator()); // first: object() lends the writer until o is done
+  const result<reloco::json &> o = object().try_set(key, std::move(made));
   if (!o) {
     return fail(key, error::allocation_failed);
   }
-  return push(*o, key, 0, false);
+  const reloco::value_ptr<reloco::json> entered{reloco::ptr::from_mut(*o)}; // o ends here
+  return push(entered, key, 0, false);
 }
 
 MICROVIEW_INLINE result<void> view_writer::enter_item(string_view key) noexcept {
-  result<reloco::json &> list = object().try_at(key);
-  if (!list) {
-    list = object().try_set(key, reloco::json::array(allocator()));
+  // Made first: object() lends the writer until list and item are done with.
+  reloco::json empty_list = reloco::json::array(allocator());
+  reloco::json made = reloco::json::object(allocator());
+  reloco::value_ptr<reloco::json> entered{};
+  std::size_t index = 0;
+  {
+    result<reloco::json &> list = object().try_at(key);
+    if (!list) {
+      list = object().try_set(key, std::move(empty_list));
+    }
+    if (list && list->is_array()) {
+      if (const result<reloco::json &> item = list->try_push_back(std::move(made))) {
+        entered = reloco::ptr::from_mut(*item);
+        index = list->size() - 1;
+      }
+    }
   }
-  if (!list || !list->is_array()) {
+  if (!entered) {
     return fail(key, error::allocation_failed);
   }
-  const result<reloco::json &> item = list->try_push_back(reloco::json::object(allocator()));
-  if (!item) {
-    return fail(key, error::allocation_failed);
-  }
-  return push(*item, key, list->size() - 1, true);
+  return push(entered, key, index, true);
 }
 
 MICROVIEW_INLINE void view_writer::leave() noexcept { (void)scopes_.try_pop_back(); }
@@ -2119,7 +2131,7 @@ MICROVIEW_INLINE result<void> view_writer::run(const view &root, reloco::json &d
   };
   reloco::vector<frame> frames(set_.alloc_);
   reloco::vector<reloco::optional<const view &>> kids(set_.alloc_);
-  if (!push(doc, {}, 0, false)) {
+  if (!push(reloco::ptr::from_mut(doc), {}, 0, false)) {
     return reloco::unexpected(code_);
   }
   // Each view: its object, then its children's (depth first, without recursion).
@@ -2143,7 +2155,7 @@ MICROVIEW_INLINE result<void> view_writer::run(const view &root, reloco::json &d
       }
       if (kids.size() > base) {
         const result<reloco::json &> list = object().try_set("children", reloco::json::array(allocator()));
-        if (!list || !frames.try_push_back(frame{&list.value(), base, kids.size() - base, 0})) {
+        if (!list || !frames.try_push_back(frame{reloco::ptr::from_mut(list.value()), base, kids.size() - base, 0})) {
           return fail("children", error::allocation_failed);
         }
         opened = true;
@@ -2169,7 +2181,7 @@ MICROVIEW_INLINE result<void> view_writer::run(const view &root, reloco::json &d
                     "refers into it") {
         item = f.list->try_push_back(reloco::json::object(f.list->get_allocator()));
       }
-      if (!item || !push(*item, "children", i, true)) {
+      if (!item || !push(reloco::ptr::from_mut(*item), "children", i, true)) {
         return fail("children", error::allocation_failed);
       }
       v = kids[f.base + i];
@@ -2184,10 +2196,12 @@ MICROVIEW_INLINE result<reloco::json> view_set::save(const view &root, view_load
                                                      const view_load_options &options) noexcept {
   error.where.clear();
   error.message.clear();
-  view_writer w(*this, error, options);
-  reloco::json doc = reloco::json::object(alloc_);
-  if (const result<void> r = w.run(root, doc); !r) {
-    return reloco::unexpected(w.failed_ ? w.code_ : r.error());
+  reloco::json doc = reloco::json::object(alloc_); // first: the writer keeps its address until it is gone
+  {
+    view_writer w(*this, error, options);
+    if (const result<void> r = w.run(root, doc); !r) {
+      return reloco::unexpected(w.failed_ ? w.code_ : r.error());
+    }
   }
   return doc;
 }

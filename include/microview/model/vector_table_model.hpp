@@ -163,21 +163,19 @@ public:
     return {};
   }
 
-  [[nodiscard]] result<item_ref> data(const model_index &index, item_role role) const noexcept override {
-    auto rows = rows_.borrow();
-    // Read while the rows are borrowed, then lent with that borrow.
-    result<item_value> value = [&]() noexcept -> result<item_value> {
-      if (!mine_in(*rows, index)) {
+  [[nodiscard]] result<item_ref> data(const model_index &index, item_role role) const noexcept RELOCO_LIFETIMEBOUND override {
+    // Read with the rows borrowed, and lent with that borrow (Rust's `Ref::filter_map`).
+    return rows_.borrow().try_map([&](const auto &rows) noexcept -> result<item_value> {
+      if (!mine_in(rows, index)) {
         return item_value{};
       }
       const vector_column<T> &column = columns_[index.column()];
       if (role == item_role::key) {
-        return make_value(key_in((*rows)[index.row()]).value);
+        return make_value(key_in(rows[index.row()]).value);
       }
-      return column.get != nullptr ? column.get((*rows)[index.row()].value, role, *this)
+      return column.get != nullptr ? column.get(rows[index.row()].value, role, *this)
                                    : result<item_value>(item_value{});
-    }();
-    return lend(std::move(rows), std::move(value));
+    });
   }
 
   [[nodiscard]] result<void> set_data(const model_index &index, item_value value, item_role role) const noexcept override {

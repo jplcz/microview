@@ -117,21 +117,19 @@ MICROVIEW_INLINE result<void> string_list_model::set_text(std::size_t row, strin
 }
 
 MICROVIEW_INLINE result<item_ref> string_list_model::data(const model_index &index, item_role role) const noexcept {
-  auto entries = entries_.borrow();
-  // Read while the rows are borrowed, then lent with that borrow.
-  result<item_value> value = [&]() noexcept -> result<item_value> {
-    if (!index.valid() || index.model().as_ptr() != this || index.row() >= entries->size()) {
+  // Read with the rows borrowed, and lent with that borrow (Rust's `Ref::filter_map`).
+  return entries_.borrow().try_map([&](const auto &entries) noexcept -> result<item_value> {
+    if (!index.valid() || index.model().as_ptr() != this || index.row() >= entries.size()) {
       return item_value{};
     }
     if (role == item_role::display || role == item_role::edit) {
-      return make_value((*entries)[index.row()].text.view());
+      return make_value(entries[index.row()].text.view());
     }
     if (role == item_role::key) {
-      return make_value((*entries)[index.row()].key);
+      return make_value(entries[index.row()].key);
     }
     return item_value{};
-  }();
-  return lend(std::move(entries), std::move(value));
+  });
 }
 
 MICROVIEW_INLINE result<void> string_list_model::set_data(const model_index &index, item_value value,

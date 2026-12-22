@@ -91,9 +91,9 @@ MICROVIEW_API void write_screen(const screen_buffer &frame, const reloco::sink &
  * first line it cannot run (its number, from 1, goes to @p failed_line) with `invalid_argument`, or with the error
  * of a failing pump.
  */
-[[nodiscard]] MICROVIEW_API result<void> run_input_script(application &app, memory_backend &screen, string_view script,
+[[nodiscard]] MICROVIEW_API result<void> run_input_script(const application &app, memory_backend &screen, string_view script,
                                                           std::size_t &failed_line) noexcept;
-[[nodiscard]] inline result<void> run_input_script(application &app, memory_backend &screen,
+[[nodiscard]] inline result<void> run_input_script(const application &app, memory_backend &screen,
                                                    string_view script) noexcept {
   std::size_t line = 0;
   return run_input_script(app, screen, script, line);

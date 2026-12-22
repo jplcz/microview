@@ -137,7 +137,11 @@ public:
   explicit terminal_session(const terminal_view &view RELOCO_LIFETIMEBOUND,
                             reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : view_(view), process_(alloc), timer_(view) {
-    timer_.on_expiry([this]() noexcept { (void)pump(); });
+    // The handler reaches this session through a raw pointer, as its member holds it (Rust: Pin + Drop).
+    RELOCO_UNSAFE("the session does not move (moves are deleted), and its timer dies with it") {
+      terminal_session *const self = this;
+      timer_.on_expiry([self]() noexcept { (void)self->pump(); });
+    }
   }
   ~terminal_session() { stop(); }
   terminal_session(const terminal_session &) = delete;
@@ -173,6 +177,9 @@ private:
   const terminal_view &view_;
   pty_process process_;
   view_timer timer_;
+  // Takes the session's handlers off the view (once the program has ended, or as the session goes).
+  void detach() noexcept;
+
   exit_fn exit_{};
   reloco::array<char, 4096> buffer_{};
   int interval_ms_{20};

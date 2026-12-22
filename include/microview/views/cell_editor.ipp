@@ -20,7 +20,7 @@ MICROVIEW_INLINE cell_editor::cell_editor() noexcept
 MICROVIEW_INLINE cell_editor::~cell_editor() { close(); }
 
 MICROVIEW_INLINE bool cell_editor::open(const view &from, rect cell, string_view text, end_handler done) const noexcept {
-  const reloco::optional<view_host &> h = from.host();
+  const reloco::optional<const view_host &> h = from.host();
   if (!h || is_open()) {
     return false;
   }
@@ -35,7 +35,7 @@ MICROVIEW_INLINE bool cell_editor::open(const view &from, rect cell, string_view
 }
 
 MICROVIEW_INLINE void cell_editor::close() const noexcept {
-  if (const reloco::optional<view_host &> h = host(); h && is_open()) { // the host it is open in
+  if (const reloco::optional<const view_host &> h = host(); h && is_open()) { // the host it is open in
     h->close_popup(*this);
   }
 }

@@ -10,6 +10,36 @@ namespace microview {
 
 MICROVIEW_INLINE scroll_bar::~scroll_bar() { clear_client(); }
 
+MICROVIEW_INLINE void scroll_bar::set_client(const scroll_client &c) const noexcept {
+  const reloco::optional<const scroll_client &> old = client();
+  RELOCO_UNSAFE("a client is a pinned link: it takes itself off this bar as it goes (~scroll_client)") {
+    client_.set(&c);
+  }
+  c.bars_.push_back(*this); // off the old client's list
+  if (old && old.as_ptr() != &c) {
+    old->scroll_bar_gone(*this);
+  }
+}
+
+MICROVIEW_INLINE void scroll_bar::clear_client() const noexcept {
+  const reloco::optional<const scroll_client &> old = client();
+  client_.set(nullptr);
+  if (old) {
+    old->bars_.remove(*this);
+    old->scroll_bar_gone(*this);
+  }
+}
+
+MICROVIEW_INLINE void scroll_bar::user_set(int v) const noexcept {
+  const int old = value_.get();
+  set_value(v);
+  if (value_.get() != old) {
+    if (const reloco::optional<const scroll_client &> c = client()) {
+      c->scrolled(*this);
+    }
+  }
+}
+
 MICROVIEW_INLINE void scroll_bar::set_params(int value, int minimum, int maximum, int page_step) const noexcept {
   if (maximum < minimum) {
     maximum = minimum;
@@ -380,7 +410,11 @@ MICROVIEW_INLINE void list_box::move(std::size_t i, bool extend) const noexcept 
   }
 }
 
-MICROVIEW_INLINE scroll_client::~scroll_client() = default;
+MICROVIEW_INLINE scroll_client::~scroll_client() {
+  while (const reloco::optional<scroll_bar &> b = bars_.front()) {
+    b->clear_client(); // takes it off bars_
+  }
+}
 
 MICROVIEW_INLINE MICROVIEW_IMPL(scroll_bar) MICROVIEW_INLINE MICROVIEW_IMPL(list_box)
 

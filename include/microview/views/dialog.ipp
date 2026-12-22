@@ -12,7 +12,7 @@ namespace microview {
 // to a dead dialog, and read it on the next event.
 MICROVIEW_INLINE dialog::~dialog() {
   if (open_.get()) {
-    if (const reloco::optional<view_host &> h = host()) {
+    if (const reloco::optional<const view_host &> h = host()) {
       h->close_dialog(*this);
     }
   }

@@ -12,7 +12,7 @@ namespace microview {
 // to a dead popup, and read it on the next event.
 MICROVIEW_INLINE popup::~popup() {
   if (open_.get()) {
-    if (const reloco::optional<view_host &> h = host()) {
+    if (const reloco::optional<const view_host &> h = host()) {
       h->close_popup(*this);
     }
   }
@@ -54,14 +54,25 @@ MICROVIEW_INLINE void menu_popup::handle_popup_event(event &e) const noexcept {
   e.clear();
 }
 
-MICROVIEW_INLINE void list_popup::configure(reloco::span<const string_view> items, int width, int rows) const noexcept {
-  const int h = rows_for(items.size(), rows);
-  const bool scrolls = items.size() > to_size(h);
+MICROVIEW_INLINE void list_popup::fit(std::size_t count, int width, int rows) const noexcept {
+  const int h = rows_for(count, rows);
+  const bool scrolls = count > to_size(h);
   set_bounds({bounds().x, bounds().y, width, h});
   list_.set_bounds({0, 0, scrolls ? width - 1 : width, h});
   bar_.set_bounds({width - 1, 0, 1, h});
   bar_.set_visible(scrolls);
+}
+
+MICROVIEW_INLINE void list_popup::configure(reloco::span<const string_view> items, int width, int rows) const noexcept {
+  fit(items.size(), width, rows);
+  list_.clear_model();
   list_.set_items(items);
+  list_.set_current(0);
+}
+
+MICROVIEW_INLINE void list_popup::configure(const item_model &model, int width, int rows) const noexcept {
+  list_.set_model(model);
+  fit(list_.count(), width, rows);
   list_.set_current(0);
 }
 

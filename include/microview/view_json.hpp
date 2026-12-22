@@ -82,6 +82,7 @@
 #include <reloco/json.hpp>
 #include <reloco/json_serialize.hpp>
 #include <reloco/pin_list.hpp>
+#include <reloco/ptr.hpp>
 #include <reloco/type_id.hpp>
 #include <reloco/typed_arena.hpp>
 #include <reloco/unique_polymorphic_ptr.hpp>
@@ -396,20 +397,22 @@ private:
                reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND,
                const view_load_options &options RELOCO_LIFETIMEBOUND) noexcept;
 
-  [[nodiscard]] reloco::optional<const reloco::json &> field(string_view key) noexcept RELOCO_LIFETIMEBOUND;
+  RELOCO_LT_RETURN(document) [[nodiscard]] reloco::optional<const reloco::json &> field(string_view key) noexcept;
   [[nodiscard]] result<void> push(const reloco::json &object RELOCO_LIFETIME_CAPTURE_BY_THIS,
                                   string_view key RELOCO_LIFETIME_CAPTURE_BY_THIS, std::size_t index,
                                   bool indexed) noexcept;
   [[nodiscard]] result<void> unread() noexcept;
   [[nodiscard]] result<void> link_to(const view &from, string_view key, reloco::type_id type RELOCO_LIFETIME_CAPTURE_BY_THIS,
                                      bool any, join_fn join) noexcept;
-  void locate(reloco::data_path &where, string_view key) const noexcept;
-  void prefix(reloco::data_path &where) const noexcept;
+  // Where @p key is in the scopes @p scopes: static, so the error's path, a field of this builder, may be written
+  // while the scopes are read (Rust: disjoint fields).
+  static void locate(const reloco::vector<scope> &scopes, reloco::data_path &where, string_view key) noexcept;
+  static void prefix(const reloco::vector<scope> &scopes, reloco::data_path &where) noexcept;
   [[nodiscard]] reloco::unexpected<reloco::error> fail_at(string_view key, std::size_t index,
                                                           string_view message) noexcept;
   [[nodiscard]] reloco::unexpected<reloco::error> fail_with(string_view key, string_view message,
                                                             string_view detail) noexcept;
-  [[nodiscard]] result<const view &> make_node(reloco::optional<const view_type &> &type) noexcept;
+  RELOCO_LT_RETURN(set) [[nodiscard]] result<const view &> make_node(reloco::optional<const view_type &> &type) noexcept;
   [[nodiscard]] result<void> set_common(const view &v) noexcept;
   [[nodiscard]] result<void> set_theme(const view &v) noexcept;
   [[nodiscard]] result<void> merge_style(reloco::json &into, const reloco::json &style RELOCO_LIFETIME_CAPTURE_BY_THIS,
@@ -423,7 +426,7 @@ private:
   const reloco::typed_arena<detail::view_json::holding> &kept_ RELOCO_LT(set);
   reloco::vector<detail::view_json::view_entry> &entries_;
   reloco::flat_hash_map<string_view, std::size_t> &ids_; // a view's id to its place; the ids are kept
-  reloco::allocator_ref alloc_;
+  reloco::allocator_ref alloc_ RELOCO_LT(set);
   view_load_error error_{}; // the mistake told last; the set takes it when the builder is done
   const view_load_options &options_;
   reloco::vector<scope> scopes_ RELOCO_LT(document);
@@ -494,19 +497,22 @@ private:
   };
 
   // a writer lives inside view_set::save, which its arguments outlive.
-  view_writer(view_set &set RELOCO_LIFETIMEBOUND, view_load_error &error RELOCO_LIFETIMEBOUND,
+  view_writer(const view_set &set RELOCO_LIFETIMEBOUND, view_load_error &error RELOCO_LIFETIMEBOUND,
               const view_load_options &options RELOCO_LIFETIMEBOUND) noexcept;
 
   [[nodiscard]] result<void> put(string_view key, reloco::json value) noexcept;
-  [[nodiscard]] result<void> push(reloco::json &object, string_view key RELOCO_LIFETIME_CAPTURE_BY_THIS,
+  // Enters @p object, an object or array inside the innermost one, held by address (Rust's `&raw mut`): its scope
+  // ends before the one around it changes again.
+  [[nodiscard]] result<void> push(reloco::value_ptr<reloco::json> object RELOCO_LIFETIME_CAPTURE_BY_THIS,
+                                  string_view key RELOCO_LIFETIME_CAPTURE_BY_THIS,
                                   std::size_t index, bool indexed) noexcept;
   RELOCO_LT_RETURN(options) [[nodiscard]] result<const view_type &> save_node(const view &v) noexcept;
   [[nodiscard]] result<void> save_common(const view &v) noexcept;
   [[nodiscard]] result<void> save_theme(const view &v) noexcept;
-  [[nodiscard]] result<void> run(const view &root, reloco::json &doc) noexcept;
+  [[nodiscard]] result<void> run(const view &root, reloco::json &doc RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept;
   RELOCO_LT_RETURN(set) [[nodiscard]] string_view id_of(const view &v) const noexcept;
 
-  view_set &set_ RELOCO_LT(set);
+  const view_set &set_ RELOCO_LT(set);
   view_load_error &error_;
   const view_load_options &options_ RELOCO_LT(options);
   reloco::vector<scope> scopes_;

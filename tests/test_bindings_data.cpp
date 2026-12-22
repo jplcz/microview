@@ -33,6 +33,15 @@ std::string str(reloco::optional<const reloco::json &> j) {
   return {s.data(), s.size()};
 }
 
+// The value at @p pointer, borrowed from @p d for the look alone.
+std::string str(const result<reloco::cell_ref<const reloco::json &>> &j) {
+  return j ? str(reloco::optional<const reloco::json &>(**j)) : str(reloco::optional<const reloco::json &>());
+}
+template <typename T> T value_at(const data_bindings &d, string_view pointer) {
+  const auto j = d.get(pointer);
+  return (**j).get<T>().value();
+}
+
 struct fixture {
   memory_backend screen{{60, 20}};
   application app{screen};
@@ -96,10 +105,10 @@ TEST(DataBindings, TakesTheViewsValueWhenThereIsNone) {
   f.agree.set_checked(true);
   ASSERT_TRUE(f.data.bind(f.agree, "/terms/agreed"));
   ASSERT_TRUE(f.data.get("/terms/agreed"));
-  EXPECT_TRUE(f.data.get("/terms/agreed")->get<bool>().value());
+  EXPECT_TRUE(value_at<bool>(f.data, "/terms/agreed"));
   EXPECT_TRUE(f.changes.empty()); // binding is not a change
   f.agree.set_checked(false);     // code changes are taken too
-  EXPECT_FALSE(f.data.get("/terms/agreed")->get<bool>().value());
+  EXPECT_FALSE(value_at<bool>(f.data, "/terms/agreed"));
   ASSERT_TRUE(f.data.set("/terms/agreed", reloco::json(true)));
   EXPECT_TRUE(f.agree.checked());
   ASSERT_TRUE(f.data.set("/terms/agreed", reloco::json(5))); // does not suit a check box: left as it is
@@ -120,7 +129,7 @@ TEST(DataBindings, IndexesAndArrays) {
   EXPECT_EQ(size.value(), 1U);
   EXPECT_EQ(pick.current(), 2U);
   pick.set_current(0);
-  EXPECT_EQ(f.data.get("/order/0/size")->get<std::int64_t>().value(), 0);
+  EXPECT_EQ(value_at<std::int64_t>(f.data, "/order/0/size"), 0);
   EXPECT_FALSE(f.data.set("/order/5/size", reloco::json(1)));   // past the end
   EXPECT_FALSE(f.data.set("/order/0/size/x", reloco::json(1))); // through a number
   EXPECT_FALSE(f.data.bind(f.w, "/window"));                    // a window shows no value
@@ -133,7 +142,7 @@ TEST(DataBindings, ForgetsViewsLeavingTheScreen) {
   EXPECT_EQ(f.data.size(), 2U);
   f.app.desktop().remove(f.w); // with everything in it
   EXPECT_EQ(f.data.size(), 0U);
-  EXPECT_TRUE(f.data.pointer_of(f.name).empty());
+  EXPECT_TRUE(f.data.pointer_of(f.name)->empty());
 }
 
 TEST(DataBindings, FromDocuments) {
@@ -152,7 +161,7 @@ TEST(DataBindings, FromDocuments) {
   ASSERT_TRUE(data.set("/name", text("Lin")));
   ASSERT_TRUE(data.bind_all(views));
   EXPECT_EQ(*views.find<input_line>("name")->text(), "Lin");
-  EXPECT_EQ(data.pointer_of(*views.find<view>("ok")), "/ok");
+  EXPECT_EQ(*data.pointer_of(*views.find<view>("ok")), "/ok");
   const result<reloco::json> doc = views.save(*root, error);
   ASSERT_TRUE(doc);
   const result<reloco::string> dumped = doc->dump();

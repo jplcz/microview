@@ -101,7 +101,6 @@ private:
   loaded_fn loaded_{};
   error_fn error_{};
   view_load_error last_error_{};
-  reloco::inline_string<64> focus_{}; // the focused view's id, across a swap
 };
 
 } // namespace microview

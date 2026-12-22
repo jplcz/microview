@@ -313,7 +313,7 @@ private:
 class RELOCO_POINTER MICROVIEW_API toast : public view {
 public:
   MICROVIEW_OBJECT(toast, view);
-  explicit toast(application &app RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
+  explicit toast(const application &app RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept
       : view({0, 0, 1, 1}), app_(app) {
     timer_.on_expiry([this]() noexcept { dismiss(); });
   }
@@ -336,7 +336,7 @@ public:
   void handle_event(event &e) const noexcept override;
 
 private:
-  application &app_;
+  const application &app_;
   reloco::ref_cell<detail::dialogs::fixed_text<120>> text_{};
   view_timer timer_{*this};
 };

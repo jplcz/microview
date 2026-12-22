@@ -315,8 +315,13 @@ MICROVIEW_INLINE result<void> terminal_session::start(reloco::span<const char *c
   if (const auto r = process_.start(argv, view_.size(), options); !r) {
     return r;
   }
-  view_.on_send([this](string_view bytes) noexcept { (void)process_.write(bytes); });
-  view_.on_resize([this](extent size) noexcept { process_.resize(size); });
+  // The view's handlers reach this session through a raw pointer (Rust: Pin + Drop).
+  RELOCO_UNSAFE("the session does not move (moves are deleted), and it takes these handlers off the view when the "
+                "program ends or as it goes (detach), before it dies") {
+    terminal_session *const self = this;
+    view_.on_send([self](string_view bytes) noexcept { (void)self->process_.write(bytes); });
+    view_.on_resize([self](extent size) noexcept { self->process_.resize(size); });
+  }
   reported_ = false;
   if (interval_ms_ > 0) {
     (void)timer_.start(interval_ms_, true);
@@ -355,6 +360,7 @@ MICROVIEW_INLINE bool terminal_session::pump() noexcept {
   reported_ = true;
   timer_.stop();
   process_.stop();
+  detach(); // before the handler, which may give the view handlers of its own
   if (exit_) {
     exit_(*code);
   }
@@ -364,7 +370,15 @@ MICROVIEW_INLINE bool terminal_session::pump() noexcept {
 MICROVIEW_INLINE void terminal_session::stop() noexcept {
   timer_.stop();
   process_.stop();
+  if (!reported_) {
+    detach(); // still the session's handlers: a view that outlives it must not call into it
+  }
   reported_ = true;
+}
+
+MICROVIEW_INLINE void terminal_session::detach() noexcept {
+  view_.on_send(terminal_view::send_fn{});
+  view_.on_resize(terminal_view::resize_fn{});
 }
 
 } // namespace microview

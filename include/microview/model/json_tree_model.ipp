@@ -165,14 +165,13 @@ MICROVIEW_INLINE bool json_tree_model::has_children(const model_index &parent) c
 }
 
 MICROVIEW_INLINE result<item_ref> json_tree_model::data(const model_index &at, item_role role) const noexcept {
-  auto entries = entries_.borrow();
-  // Read while the rows are borrowed, then lent with that borrow.
-  result<item_value> value = [&]() noexcept -> result<item_value> {
+  // Read with the rows borrowed, and lent with that borrow (Rust's `Ref::filter_map`).
+  return entries_.borrow().try_map([&](const auto &entries) noexcept -> result<item_value> {
     const std::size_t e = entry_of(at);
     if (e == none) {
       return item_value{};
     }
-    const entry &n = (*entries)[e];
+    const entry &n = entries[e];
     if (role == item_role::key) {
       return make_value(n.key);
     }
@@ -182,7 +181,7 @@ MICROVIEW_INLINE result<item_ref> json_tree_model::data(const model_index &at, i
     const reloco::json &v = n.node.value();
     switch (at.column()) {
     case name_column:
-      return (*entries)[n.parent].node->is_object() ? make_value(n.name) : make_value(n.row);
+      return entries[n.parent].node->is_object() ? make_value(n.name) : make_value(n.row);
     case type_column:
       return make_value(detail::json_tree::type_name(v.type()));
     default:
@@ -213,8 +212,7 @@ MICROVIEW_INLINE result<item_ref> json_tree_model::data(const model_index &at, i
       return make_value(string_view("{…}"));
     }
     return item_value{};
-  }();
-  return lend(std::move(entries), std::move(value));
+  });
 }
 
 MICROVIEW_INLINE result<item_value> json_tree_model::header_data(std::size_t section, orientation o,

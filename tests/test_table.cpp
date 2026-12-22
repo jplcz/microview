@@ -37,10 +37,10 @@ struct file {
 class opening_app : public application {
 public:
   using application::application;
-  int opened{0};
+  mutable int opened{0};
 
 protected:
-  void handle_unhandled(event &e) noexcept override {
+  void handle_unhandled(event &e) const noexcept override {
     if (e.is_command(open_command)) {
       e.clear();
       ++opened;

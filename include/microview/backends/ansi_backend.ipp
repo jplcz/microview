@@ -753,7 +753,8 @@ MICROVIEW_INLINE bool ansi_backend::read_clipboard(const reloco::sink &out) noex
   return true;
 }
 
-MICROVIEW_INLINE void ansi_backend::take_decoder_text(input_queue &out) noexcept {
+MICROVIEW_INLINE void ansi_backend::take_decoder_text() noexcept {
+  input_queue &out = queue_;
   if (decoder_.take_paste()) {
     decoder_.move_text_to(clipboard_cache_);
     have_clipboard_cache_ = true;
@@ -1253,7 +1254,7 @@ MICROVIEW_INLINE result<bool> ansi_backend::poll_terminal(event &out, int timeou
     }
     for (std::size_t i = 0; i < *n; ++i) {
       decoder_.feed(buf[i], queue_);
-      take_decoder_text(queue_);
+      take_decoder_text();
       point reported;
       if (decoder_.take_cursor_report(reported)) { // the resize goes in order with the keys around it
         const bool origin = (report_kinds_ & 1U) != 0;

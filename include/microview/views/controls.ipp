@@ -268,7 +268,7 @@ MICROVIEW_INLINE void input_line::handle_event(event &e) const noexcept {
   const bool edits = completion_.get() && e.kind == event_kind::key &&
                      ((e.code == key::character && e.mods == modifiers::none && e.ch >= 0x20) ||
                       e.is_key(key::backspace) || e.is_key(key::del));
-  const reloco::optional<view_host &> h = host();
+  const reloco::optional<const view_host &> h = host();
   const reloco::span<const key_binding> keys =
       h ? h->edit_key_bindings() : reloco::span<const key_binding>(default_edit_key_bindings);
   if (const command_id c = detail::edit_command_of(e, keys); c != 0 && c != commands::find) {
@@ -381,7 +381,7 @@ MICROVIEW_INLINE void input_line::handle_mouse(event &e) const noexcept {
 }
 
 MICROVIEW_INLINE void input_line::edit_command(command_id c) const noexcept {
-  const reloco::optional<view_host &> h = host();
+  const reloco::optional<const view_host &> h = host();
   if (c == commands::select_all) {
     select(0, length());
     return;
@@ -396,11 +396,9 @@ MICROVIEW_INLINE void input_line::edit_command(command_id c) const noexcept {
   if (c == commands::cut) {
     (void)replace_selection({}, edit_kind::other);
   } else if (c == commands::paste && h) {
-    // The clipboard's text stays valid until the next clipboard call; only its first line goes in.
-    string_view clip = h->clipboard();
-    const std::size_t eol = clip.find_first_of("\r\n");
-    clip = clip.substr(0, eol);
-    (void)replace_selection(clip, edit_kind::other);
+    // Only the clipboard's first line goes in.
+    const reloco::cell_ref<string_view> clip = h->clipboard();
+    (void)replace_selection(clip->substr(0, clip->find_first_of("\r\n")), edit_kind::other);
   }
   scroll_to_cursor();
   invalidate();

@@ -25,7 +25,7 @@ inline constexpr int page = 10;
 
 } // namespace detail::inspecting
 
-MICROVIEW_INLINE inspector::inspector(application &app) noexcept : app_(app) { app.add_overlay(*this); }
+MICROVIEW_INLINE inspector::inspector(const application &app) noexcept : app_(app) { app.add_overlay(*this); }
 
 MICROVIEW_INLINE void inspector::show() noexcept {
   if (shown_) {
@@ -65,7 +65,7 @@ MICROVIEW_INLINE void inspector::overlay_view_leaving(const view &v) noexcept {
   }
 }
 
-MICROVIEW_INLINE std::size_t inspector::depth_of(const view &v) noexcept {
+MICROVIEW_INLINE std::size_t inspector::depth_of(const view &v) const noexcept {
   std::size_t depth = 0;
   for (reloco::optional<const group &> g = v.owner(); g && g.as_ptr() != &top(); g = g->owner()) {
     ++depth;
@@ -73,7 +73,7 @@ MICROVIEW_INLINE std::size_t inspector::depth_of(const view &v) noexcept {
   return &v == &top() ? 0 : depth + 1;
 }
 
-MICROVIEW_INLINE reloco::optional<const view &> inspector::next_of(const view &v) noexcept {
+MICROVIEW_INLINE reloco::optional<const view &> inspector::next_of(const view &v) const noexcept {
   if (const reloco::optional<const group &> g = v.as_group(); g && g->first_child()) {
     return g->first_child();
   }
@@ -84,7 +84,7 @@ MICROVIEW_INLINE reloco::optional<const view &> inspector::next_of(const view &v
   return !w || w.as_ptr() == &top() ? reloco::optional<const view &>(top()) : w->next_sibling();
 }
 
-MICROVIEW_INLINE reloco::optional<const view &> inspector::previous_of(const view &v) noexcept {
+MICROVIEW_INLINE reloco::optional<const view &> inspector::previous_of(const view &v) const noexcept {
   reloco::optional<const view &> w{};
   if (&v == &top()) {
     w = top(); // the last of all: down the last children

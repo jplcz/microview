@@ -173,9 +173,11 @@ MICROVIEW_INLINE void structo_console_backend::show_pointer_now() noexcept {
     return;
   }
   if (pointer_shown_ && drawn_pointer_ != pointer_ && previous_.contains(drawn_pointer_)) {
-    put_cell(drawn_pointer_, previous_.at(drawn_pointer_), false);
+    const cell under = previous_.at(drawn_pointer_); // copied: put_cell changes the backend
+    put_cell(drawn_pointer_, under, false);
   }
-  put_cell(pointer_, previous_.at(pointer_), true);
+  const cell shown = previous_.at(pointer_);
+  put_cell(pointer_, shown, true);
   drawn_pointer_ = pointer_;
   pointer_shown_ = true;
 }

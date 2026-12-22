@@ -55,7 +55,7 @@ public:
 
 protected:
   void resized(extent old_size) const noexcept override;
-  void leaving_host(view_host &h) const noexcept override;
+  void leaving_host(const view_host &h) const noexcept override;
 
 private:
   void forget() const noexcept;

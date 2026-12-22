@@ -127,7 +127,7 @@ private:
  * menu is open already. Works under any loop.
  */
 inline bool open_popup_menu(const view &from, point local, reloco::span<const menu_item> items, end_handler done) noexcept {
-  const reloco::optional<view_host &> h = from.host();
+  const reloco::optional<const view_host &> h = from.host();
   return h && static_cast<bool>(h->open_menu(items, from.screen_origin() + local, std::move(done)));
 }
 
@@ -148,6 +148,11 @@ public:
 
   /** @brief Shows @p items (they must outlive the popup), @p width wide and at most @p rows tall, from the top. */
   void configure(reloco::span<const string_view> items RELOCO_LIFETIME_CAPTURE_BY_THIS, int width, int rows) const noexcept;
+  /**
+   * @brief Shows @p model's top-level rows (`list_box::set_model`), @p width wide and at most @p rows tall, from the
+   * top. The popup and the model unlink each other when either goes.
+   */
+  void configure(const item_model &model, int width, int rows) const noexcept;
 
   /** @brief The current item: the one picked once the popup finished with `commands::ok`. */
   [[nodiscard]] std::size_t current() const noexcept { return list_.current(); }
@@ -160,6 +165,7 @@ private:
     const int n = to_int(count);
     return n < 1 ? 1 : (n < rows ? n : rows);
   }
+  void fit(std::size_t count, int width, int rows) const noexcept;
 
   list_box list_;
   scroll_bar bar_;

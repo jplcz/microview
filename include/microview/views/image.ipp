@@ -24,14 +24,14 @@ MICROVIEW_INLINE image_view::~image_view() { forget(); }
 MICROVIEW_INLINE void image_view::forget() const noexcept {
   if (id_.get() != 0) {
     // Only while in an application's tree: one gone with it has forgotten the picture already.
-    if (const reloco::optional<view_host &> h = host()) {
+    if (const reloco::optional<const view_host &> h = host()) {
       h->release_image(id_.get());
     }
     id_.set(0);
   }
 }
 
-MICROVIEW_INLINE void image_view::leaving_host(view_host &h) const noexcept {
+MICROVIEW_INLINE void image_view::leaving_host(const view_host &h) const noexcept {
   if (id_.get() != 0) {
     h.release_image(id_.get());
     id_.set(0);
@@ -89,7 +89,7 @@ MICROVIEW_INLINE void image_view::draw(canvas &c) const noexcept {
   if (id_.get() != 0 && cells != id_cells_.get()) {
     forget(); // another size: the output places it anew
   }
-  const reloco::optional<view_host &> h = host();
+  const reloco::optional<const view_host &> h = host();
   if (id_.get() == 0 && h) {
     id_.set(h->attach_image((*image), cells));
     id_cells_.set(cells);
