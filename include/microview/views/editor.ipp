@@ -417,7 +417,7 @@ MICROVIEW_INLINE style editor::highlighted(std::size_t at, const style &base) co
 }
 
 MICROVIEW_INLINE void editor::draw(canvas &c) const noexcept {
-  const auto highlighter = highlighter_.borrow_mut();
+  const auto paint = highlighter_.borrow_mut();
   const auto buffer = buffer_.borrow();
   const theme &t = c.colors();
   const style &st = focused() ? t.input_focused : t.input;
@@ -441,10 +441,10 @@ MICROVIEW_INLINE void editor::draw(canvas &c) const noexcept {
       (void)c.print({gutter - 1 - digits, y}, numbers, "{}", line + 1); // right-aligned before the space
     }
     const std::size_t first = line_start(start);
-    if ((*highlighter) && highlighted_line != line) { // once a line, for all its rows
+    if ((*paint) && highlighted_line != line) { // once a line, for all its rows
       const auto highlights = highlights_.borrow_mut();
       highlight_sink sink(reloco::span<highlight_span>(highlights->data(), highlights->size()));
-      (*highlighter)(line, buffer->text().substr(first, line_end(first) - first), sink);
+      (*paint)(line, buffer->text().substr(first, line_end(first) - first), sink);
       highlight_count_.set(sink.count());
       highlighted_line = line;
     }

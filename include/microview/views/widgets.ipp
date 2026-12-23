@@ -193,11 +193,9 @@ MICROVIEW_INLINE void static_text::draw(canvas &c) const noexcept {
 
 MICROVIEW_INLINE void copied_text::set_text(string_view t) const noexcept {
   {
-    const auto copy = text_.borrow_mut();
-    copy->size = t.size() < capacity ? t.size() : capacity;
-    for (std::size_t i = 0; i < copy->size; ++i) {
-      copy->bytes[i] = t[i];
-    }
+    const auto stored = text_.borrow_mut();
+    stored->size = t.size() < capacity ? t.size() : capacity;
+    stored->bytes.as_span().first(stored->size).copy_from(reloco::span<const char>(t).first(stored->size));
   }
   invalidate();
 }

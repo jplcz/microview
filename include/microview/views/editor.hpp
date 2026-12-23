@@ -204,8 +204,8 @@ public:
    * an empty function turns highlighting off.
    */
   template <typename F> void set_highlighter(F &&f) const noexcept {
-    const auto highlighter = highlighter_.borrow_mut();
-    (*highlighter) = std::forward<F>(f);
+    const auto slot = highlighter_.borrow_mut();
+    (*slot) = std::forward<F>(f);
     invalidate();
   }
 
