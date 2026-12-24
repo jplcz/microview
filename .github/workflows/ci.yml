@@ -17,6 +17,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  tidy:
+    name: reloco-tidy
+    runs-on: ubuntu-latest
+    # reloco's image: Clang 24 and the reloco-tidy plugin (RELOCO_TIDY_PLUGIN), pushed from reloco master once the
+    # plugin passes its spec suite. reloco itself is fetched from master, as in every job, so the two match.
+    container:
+      image: ghcr.io/jplcz/reloco/tidy:latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure and build
+        # The build generates what the sources include; the tests are not checked.
+        run: |
+          cmake -S . -B build-tidy -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            "-DCMAKE_CXX_COMPILER=clang++-$CLANG_VERSION" "-DCMAKE_C_COMPILER=clang-$CLANG_VERSION" \
+            -DJPLCZ_MICROVIEW_BUILD_TESTS=OFF -DJPLCZ_MICROVIEW_BUILD_EXAMPLES=ON -DJPLCZ_MICROVIEW_BUILD_SHARED=ON
+          cmake --build build-tidy
+
+      - name: Run reloco-tidy (strict, .clang-tidy)
+        # Every translation unit of this repository but the tests' (the header check is one) and the dependencies'.
+        run: >-
+          run-clang-tidy-$CLANG_VERSION -clang-tidy-binary "clang-tidy-$CLANG_VERSION" -load "$RELOCO_TIDY_PLUGIN"
+          -config-file .clang-tidy -p build-tidy -quiet -j "$(nproc)"
+          "^$PWD/(?!tests/(?!compile_all_headers\.cpp$)|build-tidy/_deps/)"
+
   build:
     name: ${{ matrix.name }}
     runs-on: ubuntu-26.04
