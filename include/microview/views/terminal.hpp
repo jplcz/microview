@@ -246,11 +246,6 @@ private:
   void copy_selection() const noexcept;
   void keep_row(std::size_t row, const terminal_screen &screen) const noexcept;
   void rewidth_scrollback(int width) const noexcept;
-  // structo's vt100_callbacks signatures: ctx is this view.
-  static void bell_thunk(void *ctx) noexcept;
-  static void title_thunk(void *ctx, reloco::string_view text) noexcept;
-  static void reply_thunk(void *ctx, reloco::string_view bytes) noexcept;
-  static void scrolled_off_thunk(void *ctx, std::size_t row) noexcept;
 
   // The screen, the main screen kept while the alternate one shows, and the emulator writing into them: one cell,
   // as the emulator is built on the screen (in place; it never moves).
@@ -269,6 +264,11 @@ private:
         return *owner_;
       }
     }
+    // The vt100 hooks (vt100_callbacks::bind_pinned): the terminal reports to the view.
+    void on_bell() const noexcept;
+    void on_title(reloco::string_view text) const noexcept;
+    void on_reply(reloco::string_view bytes) const noexcept;
+    void on_scrolled_off(std::size_t row, const structo::hw::console_ref &console) const noexcept;
     terminal_screen screen;
     reloco::vector<structo::hw::console_rich_cell> alt; // the emulator keeps the main screen here
     structo::hw::vt100_terminal vt;

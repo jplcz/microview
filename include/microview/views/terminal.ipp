@@ -230,54 +230,35 @@ MICROVIEW_INLINE terminal_view::terminal_view(rect bounds, reloco::allocator_ref
 
 MICROVIEW_INLINE terminal_view::emulator::emulator(const terminal_view &owner, reloco::allocator_ref alloc) noexcept
     : screen(alloc), alt(alloc), vt(structo::hw::console_ref(screen)), owner_(&owner) {
-  structo::hw::vt100_callbacks cb;
-  RELOCO_UNSAFE("the thunks cast ctx back to this emulator, which owns vt, so outlives every call; it does not move "
+  RELOCO_UNSAFE("the callbacks reach this emulator, which owns vt, so outlives every call; it does not move "
                 "(built in place in its cell, its copy and move deleted)") {
-    cb.ctx = this;
-  }
-  cb.bell = &terminal_view::bell_thunk;
-  cb.title = &terminal_view::title_thunk;
-  cb.reply = &terminal_view::reply_thunk;
-  cb.scrolled_off = &terminal_view::scrolled_off_thunk;
-  vt.set_callbacks(cb);
-}
-
-// structo's vt100_callbacks signature: ctx is the emulator.
-MICROVIEW_INLINE void terminal_view::bell_thunk(void *ctx) noexcept {
-  RELOCO_UNSAFE("ctx is the emulator, set by its constructor; it makes this call, so it is alive") {
-    const terminal_view &self = static_cast<const emulator *>(ctx)->owner();
-    const auto bell = self.bell_.borrow_mut();
-    if (*bell) {
-      (*bell)();
-    }
+    vt.set_callbacks(structo::hw::vt100_callbacks::bind_pinned(std::as_const(*this)));
   }
 }
 
-// structo's vt100_callbacks signature: ctx is the emulator.
-MICROVIEW_INLINE void terminal_view::title_thunk(void *ctx, reloco::string_view text) noexcept {
-  RELOCO_UNSAFE("ctx is the emulator, set by its constructor; it makes this call, so it is alive") {
-    const terminal_view &self = static_cast<const emulator *>(ctx)->owner();
-    const auto title = self.title_.borrow_mut();
-    if (*title) {
-      (*title)(text);
-    }
+MICROVIEW_INLINE void terminal_view::emulator::on_bell() const noexcept {
+  const auto bell = owner().bell_.borrow_mut();
+  if (*bell) {
+    (*bell)();
   }
 }
 
-// structo's vt100_callbacks signature: ctx is the emulator.
-MICROVIEW_INLINE void terminal_view::reply_thunk(void *ctx, reloco::string_view bytes) noexcept {
-  RELOCO_UNSAFE("ctx is the emulator, set by its constructor; it makes this call, so it is alive") {
-    static_cast<const emulator *>(ctx)->owner().send(bytes);
+MICROVIEW_INLINE void terminal_view::emulator::on_title(reloco::string_view text) const noexcept {
+  const auto title = owner().title_.borrow_mut();
+  if (*title) {
+    (*title)(text);
   }
 }
 
-// structo's vt100_callbacks signature: ctx is the emulator.
-MICROVIEW_INLINE void terminal_view::scrolled_off_thunk(void *ctx, std::size_t row) noexcept {
-  RELOCO_UNSAFE("ctx is the emulator, set by its constructor; vt makes this call between its writes to the screen, "
-                "which it reads only after the call returns, so the screen is read here while nothing writes it") {
-    const emulator &e = *static_cast<const emulator *>(ctx);
-    e.owner().keep_row(row, e.screen);
-  }
+MICROVIEW_INLINE void terminal_view::emulator::on_reply(reloco::string_view bytes) const noexcept {
+  owner().send(bytes);
+}
+
+// vt makes this call between its writes to the screen, which it reads only after the call returns: the screen is
+// read here while nothing writes it.
+MICROVIEW_INLINE void terminal_view::emulator::on_scrolled_off(std::size_t row,
+                                                               const structo::hw::console_ref &) const noexcept {
+  owner().keep_row(row, screen);
 }
 
 MICROVIEW_INLINE void terminal_view::keep_row(std::size_t row, const terminal_screen &screen) const noexcept {

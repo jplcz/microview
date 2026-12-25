@@ -526,11 +526,11 @@ TEST(StructoFont, MakesABitmapFontWithUnicodeGlyphs) {
   for (const char32_t cp : {U'A', U'é', U'ł', U'Ж', U'π', U'▲', U'▼', U'←', U'✓', U'█', U'┌'}) {
     const std::uint32_t g = font.glyph_of(cp);
     ASSERT_NE(g, bitmap_font::no_glyph) << static_cast<unsigned>(cp);
-    const std::uint8_t *rows_of = terminus::glyph_bitmap_unicode(cp);
+    const auto rows_of = terminus::glyph_bitmap_unicode(cp);
+    ASSERT_TRUE(rows_of.has_value()) << static_cast<unsigned>(cp);
     for (int y = 0; y < 16; ++y) {
       for (int x = 0; x < 8; ++x) {
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic): the font's 16 row bytes
-        const bool set = (rows_of[y] & (0x80U >> static_cast<unsigned>(x))) != 0;
+        const bool set = ((*rows_of)[static_cast<std::size_t>(y)] & (0x80U >> static_cast<unsigned>(x))) != 0;
         EXPECT_EQ(font.glyph_pixel(g, x, y), set);
       }
     }

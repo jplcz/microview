@@ -83,6 +83,7 @@
 #include <reloco/json_serialize.hpp>
 #include <reloco/pin_list.hpp>
 #include <reloco/ptr.hpp>
+#include <reloco/send_sync.hpp>
 #include <reloco/type_id.hpp>
 #include <reloco/typed_arena.hpp>
 #include <reloco/unique_polymorphic_ptr.hpp>
@@ -670,6 +671,11 @@ template <typename T> result<reloco::span<T>> view_builder::keep_array(std::size
 }
 
 } // namespace microview
+
+// The registry is shared between threads (Sync through its lock), so its list's nodes must be Send.
+template <>
+struct RELOCO_UNSAFE("its hook changes only under the registry's lock: registering, lookups and its destructor take it")
+    reloco::is_send<microview::view_type_registration> : std::true_type {};
 
 #if MICROVIEW_SHARED_PROVIDE_DEFINITIONS
 #include "view_json.ipp"
