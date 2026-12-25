@@ -12,6 +12,8 @@
 #include <microview/views/controls.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/cell.hpp>
+
 #include <array>
 #include <string>
 #include <vector>
@@ -20,18 +22,17 @@ using namespace microview;
 
 namespace {
 
+// Appends what a sink writes to @p out (the sink borrows it).
+void append_std(std::string &out, reloco::string_view sv) noexcept { out.append(sv.to_std()); }
+
 std::string screen_text(const memory_backend &m) {
   std::string out;
-  reloco::sink into;
-  into.ctx = &out;
-  into.write_fn = [](void *ctx, string_view sv) noexcept {
-    static_cast<std::string *>(ctx)->append(sv.data(), sv.size());
-  };
-  write_screen(m.frame(), into);
+  reloco::sink into = reloco::sink::to<&append_std>(out);
+  write_screen(*m.frame(), into);
   return out;
 }
 
-std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(string_view s) { return std::string(s.to_std()); }
 std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 struct form {
@@ -54,16 +55,16 @@ TEST(Testing, WritesAndComparesTheScreen) {
   ASSERT_TRUE(run_input_script(f.app, f.screen, "type héllo\n"));
   const std::string text = screen_text(f.screen);
   EXPECT_NE(text.find("║ héllo"), std::string::npos) << text;
-  EXPECT_EQ(first_screen_difference(f.screen.frame(), text), -1);
+  EXPECT_EQ(first_screen_difference(*f.screen.frame(), text), -1);
   // Without the final newline and with trailing spaces added, it still matches.
   std::string loose = text.substr(0, text.size() - 1);
   loose.insert(loose.find('\n'), "   ");
-  EXPECT_EQ(first_screen_difference(f.screen.frame(), loose), -1);
+  EXPECT_EQ(first_screen_difference(*f.screen.frame(), loose), -1);
   std::string changed = text;
   changed.replace(changed.find("héllo"), 6, "hallo");
-  EXPECT_EQ(first_screen_difference(f.screen.frame(), changed), 1);
+  EXPECT_EQ(first_screen_difference(*f.screen.frame(), changed), 1);
   const std::string longer = text + "extra\n";
-  EXPECT_EQ(first_screen_difference(f.screen.frame(), longer), 6); // a line below the screen
+  EXPECT_EQ(first_screen_difference(*f.screen.frame(), longer), 6); // a line below the screen
 }
 
 TEST(Testing, ScriptsDriveTheApplication) {
@@ -93,30 +94,31 @@ TEST(Testing, ScriptsDriveTheApplication) {
 }
 
 TEST(Testing, ParsesEveryCommand) {
-  std::vector<event> got;
-  const auto collect = [&got](const event &e) noexcept { got.push_back(e); };
+  // Shared with the collector, which pushes while the test reads between calls (Rust: `RefCell`).
+  reloco::ref_cell<std::vector<event>> got{};
+  const auto collect = [&got](const event &e) noexcept { got.borrow_mut()->push_back(e); };
   ASSERT_TRUE(parse_script_line("key alt+x f12 space ctrl+shift+z", collect));
-  ASSERT_EQ(got.size(), 4U);
-  EXPECT_TRUE(got[0].is_char(U'x', modifiers::alt));
-  EXPECT_TRUE(got[1].is_key(key::f12));
-  EXPECT_TRUE(got[2].is_char(U' '));
-  EXPECT_TRUE(got[3].is_char(U'z', modifiers::ctrl | modifiers::shift));
-  got.clear();
+  ASSERT_EQ(got.borrow()->size(), 4U);
+  EXPECT_TRUE(got.borrow()->at(0).is_char(U'x', modifiers::alt));
+  EXPECT_TRUE(got.borrow()->at(1).is_key(key::f12));
+  EXPECT_TRUE(got.borrow()->at(2).is_char(U' '));
+  EXPECT_TRUE(got.borrow()->at(3).is_char(U'z', modifiers::ctrl | modifiers::shift));
+  got.borrow_mut()->clear();
   ASSERT_TRUE(parse_script_line("drag 1 2 5 6", collect));
-  ASSERT_EQ(got.size(), 3U);
-  EXPECT_EQ(got[1].action, mouse_action::move);
-  EXPECT_EQ(got[2].pos, (point{5, 6}));
-  got.clear();
+  ASSERT_EQ(got.borrow()->size(), 3U);
+  EXPECT_EQ(got.borrow()->at(1).action, mouse_action::move);
+  EXPECT_EQ(got.borrow()->at(2).pos, (point{5, 6}));
+  got.borrow_mut()->clear();
   ASSERT_TRUE(parse_script_line("wheel down 3 4", collect));
   ASSERT_TRUE(parse_script_line("rclick 3 4", collect));
   ASSERT_TRUE(parse_script_line("command 1001", collect));
-  ASSERT_EQ(got.size(), 4U);
-  EXPECT_EQ(got[0].button, mouse_button::wheel_down);
-  EXPECT_EQ(got[1].button, mouse_button::right);
-  EXPECT_TRUE(got[3].is_command(1001));
-  got.clear();
+  ASSERT_EQ(got.borrow()->size(), 4U);
+  EXPECT_EQ(got.borrow()->at(0).button, mouse_button::wheel_down);
+  EXPECT_EQ(got.borrow()->at(1).button, mouse_button::right);
+  EXPECT_TRUE(got.borrow()->at(3).is_command(1001));
+  got.borrow_mut()->clear();
   EXPECT_FALSE(parse_script_line("key up nonsense", collect));
-  EXPECT_TRUE(got.empty()); // nothing called for a line that fails
+  EXPECT_TRUE(got.borrow()->empty()); // nothing called for a line that fails
   EXPECT_FALSE(parse_script_line("wheel sideways 1 1", collect));
   EXPECT_EQ(parse_script_line("wait 10", collect).error(), reloco::error::unsupported_operation);
   EXPECT_TRUE(parse_script_line("   ", collect));
@@ -148,5 +150,5 @@ TEST(Testing, RecordsAScriptThatReplaysTheSameSession) {
   ASSERT_TRUE(run_input_script(again.app, again.screen, script));
   EXPECT_EQ(str(again.line.text()), str(line.text()));
   const std::string recorded_screen = screen_text(inner);
-  EXPECT_EQ(first_screen_difference(again.screen.frame(), recorded_screen), -1);
+  EXPECT_EQ(first_screen_difference(*again.screen.frame(), recorded_screen), -1);
 }

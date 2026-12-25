@@ -14,6 +14,7 @@
 #include "../backend.hpp"
 #include "framebuffer.hpp"
 
+#include <reloco/cell.hpp>
 #include <reloco/lifetime.hpp>
 #include <reloco/utf.hpp>
 
@@ -28,18 +29,19 @@ struct RELOCO_POINTER sdl3_options {
   int scale{1};         ///< Pixels per font pixel.
 };
 
-class sdl3_backend final : public backend {
-public:
-  explicit sdl3_backend(const bitmap_font &font RELOCO_LIFETIMEBOUND, const sdl3_options &options = {},
-                        reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
-      : options_(options), surface_(font, pixel_format::xrgb8888, alloc) {}
-  ~sdl3_backend() override { close(); }
-  sdl3_backend(const sdl3_backend &) = delete;
-  sdl3_backend &operator=(const sdl3_backend &) = delete;
-  sdl3_backend(sdl3_backend &&) = delete;
-  sdl3_backend &operator=(sdl3_backend &&) = delete;
+namespace detail::sdl3 {
 
-  [[nodiscard]] result<void> open() noexcept override {
+// What a sdl3_backend changes as it draws and reads (Rust: its RefCell's contents), lent per call.
+class RELOCO_OWNER backend_state {
+public:
+  explicit backend_state(const bitmap_font &font RELOCO_LIFETIMEBOUND, const sdl3_options &options = {},
+                         reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
+      : options_(options), surface_(font, pixel_format::xrgb8888, alloc) {}
+  ~backend_state() { close(); }
+  backend_state(const backend_state &) = delete;
+  backend_state &operator=(const backend_state &) = delete;
+
+  [[nodiscard]] result<void> open() noexcept {
     RELOCO_UNSAFE("SDL video calls on the handles this backend creates and owns; each is null-checked before use") {
       if (window_ != nullptr) {
         return {};
@@ -60,7 +62,7 @@ public:
     }
   }
 
-  void close() noexcept override {
+  void close() noexcept {
     RELOCO_UNSAFE("destroys only the handles open() created, each once, and nulls it after") {
       if (texture_ != nullptr) {
         SDL_DestroyTexture(texture_);
@@ -79,18 +81,16 @@ public:
     }
   }
 
-  [[nodiscard]] extent size() const noexcept override { return surface_.cells(); }
-  [[nodiscard]] capabilities caps() const noexcept override {
+  [[nodiscard]] extent size() const noexcept { return surface_.cells(); }
+  [[nodiscard]] capabilities caps() const noexcept {
     return {color_depth::true_color, true, true, graphics_protocol::pixels};
   }
-  /** @brief Pictures are drawn as pixels in the window (`framebuffer_surface::attach_image`). */
-  [[nodiscard]] std::uint32_t attach_image(const pixmap &image, extent cells) noexcept override {
+  [[nodiscard]] std::uint32_t attach_image(const pixmap &image, extent cells) noexcept {
     return surface_.attach_image(image, cells);
   }
-  void release_image(std::uint32_t id) noexcept override { surface_.release_image(id); }
+  void release_image(std::uint32_t id) noexcept { surface_.release_image(id); }
 
-  /** @brief Puts @p text on SDL's clipboard (the system's). */
-  void set_clipboard(string_view text) noexcept override {
+  void set_clipboard(string_view text) noexcept {
     RELOCO_UNSAFE("copy is text.size() + 1 bytes from SDL_malloc, null-checked, written in bounds and freed once") {
       // SDL wants a C string: copy into SDL's own memory, which it frees nowhere but here.
       // SDL_malloc'd C string, freed below.
@@ -106,8 +106,7 @@ public:
     }
   }
 
-  /** @brief Writes SDL's clipboard text to @p out. */
-  [[nodiscard]] bool read_clipboard(const reloco::sink &out) noexcept override {
+  [[nodiscard]] bool read_clipboard(const reloco::sink &out) noexcept {
     RELOCO_UNSAFE("SDL's clipboard string is null-checked, read as a C string and freed once") {
       if (!SDL_HasClipboardText()) {
         return false;
@@ -124,7 +123,7 @@ public:
   }
 
   [[nodiscard]] result<void> present(const screen_buffer &frame,
-                                     reloco::optional<const link_table &> /*links*/) noexcept override {
+                                     reloco::optional<const link_table &> /*links*/) noexcept {
     RELOCO_UNSAFE("texture_ and renderer_ are live while open; each dirty rect lies inside the surface, so offset and "
                   "the rect stay within its bytes") {
       auto changed = surface_.render(frame);
@@ -150,13 +149,13 @@ public:
     }
   }
 
-  void show_cursor(point p) noexcept override {
+  void show_cursor(point p) noexcept {
     cursor_ = p;
     cursor_visible_ = true;
   }
-  void hide_cursor() noexcept override { cursor_visible_ = false; }
+  void hide_cursor() noexcept { cursor_visible_ = false; }
 
-  [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) noexcept override {
+  [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) noexcept {
     RELOCO_UNSAFE("e is a local SDL_Event that SDL fills") {
       while (queue_.empty()) {
         SDL_Event e{};
@@ -368,6 +367,46 @@ private:
   point last_mouse_{-1, -1};
   bool cursor_visible_{false};
   bool skip_text_{false};
+};
+
+} // namespace detail::sdl3
+
+/** @brief Shared, as every `backend`: its state is in a `ref_cell` lent to each call. */
+class sdl3_backend final : public backend {
+public:
+  explicit sdl3_backend(const bitmap_font &font RELOCO_LIFETIMEBOUND, const sdl3_options &options = {},
+                        reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
+      : s_(std::in_place, font, options, alloc) {}
+  ~sdl3_backend() override = default;
+  sdl3_backend(const sdl3_backend &) = delete;
+  sdl3_backend &operator=(const sdl3_backend &) = delete;
+  sdl3_backend(sdl3_backend &&) = delete;
+  sdl3_backend &operator=(sdl3_backend &&) = delete;
+
+  [[nodiscard]] result<void> open() const noexcept override { return s_.borrow_mut()->open(); }
+  void close() const noexcept override { s_.borrow_mut()->close(); }
+  [[nodiscard]] extent size() const noexcept override { return s_.borrow()->size(); }
+  [[nodiscard]] capabilities caps() const noexcept override { return s_.borrow()->caps(); }
+  [[nodiscard]] result<void> present(const screen_buffer &frame,
+                                     reloco::optional<const link_table &> links) const noexcept override {
+    return s_.borrow_mut()->present(frame, links);
+  }
+  void show_cursor(point p) const noexcept override { s_.borrow_mut()->show_cursor(p); }
+  void hide_cursor() const noexcept override { s_.borrow_mut()->hide_cursor(); }
+  [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) const noexcept override {
+    return s_.borrow_mut()->poll_event(out, timeout_ms);
+  }
+  void set_clipboard(string_view text) const noexcept override { s_.borrow_mut()->set_clipboard(text); }
+  [[nodiscard]] bool read_clipboard(const reloco::sink &out) const noexcept override {
+    return s_.borrow_mut()->read_clipboard(out);
+  }
+  [[nodiscard]] std::uint32_t attach_image(const pixmap &image, extent cells) const noexcept override {
+    return s_.borrow_mut()->attach_image(image, cells);
+  }
+  void release_image(std::uint32_t id) const noexcept override { s_.borrow_mut()->release_image(id); }
+
+private:
+  reloco::ref_cell<detail::sdl3::backend_state> s_;
 };
 
 } // namespace microview

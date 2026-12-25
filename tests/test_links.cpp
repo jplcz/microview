@@ -93,17 +93,17 @@ TEST(LinkTable, TheApplicationForgetsLinksNoLongerShown) {
   // The table is the application's, borrowed for each look (a pump draws into it).
   const auto link = [&app](std::uint16_t n) {
     const auto links = app.links();
-    return std::string(links->at(n).data(), links->at(n).size());
+    return std::string(links->at(n).to_std());
   };
   const point at = app.desktop().bounds().origin(); // the label is at the desktop's corner
-  const std::uint16_t first = screen.frame().at(at).link;
+  const std::uint16_t first = screen.frame()->at(at).link;
   ASSERT_NE(first, 0);
   EXPECT_EQ(link(first), "https://example.org");
 
   label.url = "https://example.com";
   label.invalidate();
   ASSERT_TRUE(app.pump());
-  const std::uint16_t second = screen.frame().at(at).link;
+  const std::uint16_t second = screen.frame()->at(at).link;
   EXPECT_EQ(link(second), "https://example.com");
   EXPECT_EQ(link(first), ""); // no cell shows it now
 

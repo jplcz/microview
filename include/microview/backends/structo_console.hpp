@@ -54,6 +54,7 @@
 #include <structo/hw/input_device_ref.hpp>
 
 #include <reloco/array.hpp>
+#include <reloco/cell.hpp>
 #include <reloco/int_ops.hpp>
 #include <reloco/value_ptr.hpp>
 
@@ -129,47 +130,42 @@ struct RELOCO_POINTER structo_console_options {
   bool show_pointer{true};
 };
 
-class MICROVIEW_API structo_console_backend final : public backend {
-public:
-  structo_console_backend(structo::hw::console_ref screen RELOCO_LIFETIMEBOUND,
-                          structo::hw::input_device_ref keyboard RELOCO_LIFETIMEBOUND,
-                          const structo_console_options &options = {},
-                          reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
-      : screen_(screen), keyboard_(keyboard), options_(options), previous_(alloc) {}
-  ~structo_console_backend() override;
-  structo_console_backend(const structo_console_backend &) = delete;
-  structo_console_backend &operator=(const structo_console_backend &) = delete;
-  structo_console_backend(structo_console_backend &&) = delete;
-  structo_console_backend &operator=(structo_console_backend &&) = delete;
+namespace detail::console {
 
-  /** @brief Called between polls while `poll_event` waits (halt until an interrupt, say); nothing by default. */
+// What a structo_console_backend changes as it draws and reads (Rust: its RefCell's contents), lent per call.
+class RELOCO_OWNER MICROVIEW_API backend_state {
+public:
+  backend_state(structo::hw::console_ref screen RELOCO_LIFETIMEBOUND,
+                structo::hw::input_device_ref keyboard RELOCO_LIFETIMEBOUND,
+                const structo_console_options &options = {},
+                reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
+      : screen_(screen), keyboard_(keyboard), options_(options), previous_(alloc) {}
+  ~backend_state();
+  backend_state(const backend_state &) = delete;
+  backend_state &operator=(const backend_state &) = delete;
+
   template <typename F> void on_idle(F &&f) noexcept { idle_ = std::forward<F>(f); }
 
-  /** @brief Fails with `invalid_argument` without a console of at least one cell. */
-  [[nodiscard]] result<void> open() noexcept override;
+  [[nodiscard]] result<void> open() noexcept;
 
-  /** @brief Clears the console to light gray on black and shows its cursor at the top left. */
-  void close() noexcept override;
+  void close() noexcept;
 
-  [[nodiscard]] extent size() const noexcept override { return {to_int(screen_.columns()), to_int(screen_.rows())}; }
+  [[nodiscard]] extent size() const noexcept { return {to_int(screen_.columns()), to_int(screen_.rows())}; }
 
-  [[nodiscard]] capabilities caps() const noexcept override;
+  [[nodiscard]] capabilities caps() const noexcept;
 
-  [[nodiscard]] result<void> present(const screen_buffer &frame,
-                                     reloco::optional<const link_table &> links) noexcept override;
+  [[nodiscard]] result<void> present(const screen_buffer &frame, reloco::optional<const link_table &> links) noexcept;
 
-  void show_cursor(point p) noexcept override;
-  void hide_cursor() noexcept override { cursor_visible_ = false; }
+  void show_cursor(point p) noexcept;
+  void hide_cursor() noexcept { cursor_visible_ = false; }
 
-  [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) noexcept override;
+  [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) noexcept;
 
-  /**
-   * @brief Registers with the keyboard and the pointer for their interrupts, if they have them (both must, for
-   * a loop to sleep safely); an empty @p notify unregisters.
-   */
-  [[nodiscard]] bool notify_input(input_notify notify RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept override;
+  [[nodiscard]] std::uint64_t now_ms() const noexcept;
 
-  [[nodiscard]] std::uint64_t now_ms() const noexcept override;
+  // Copies of the device handles: they borrow the devices, not the state.
+  [[nodiscard]] structo::hw::input_device_ref keyboard() const noexcept { return keyboard_; }
+  [[nodiscard]] structo::hw::input_device_ref pointer() const noexcept { return options_.pointer; }
 
 private:
   struct input_state {
@@ -179,12 +175,6 @@ private:
     bool alt{false};
     bool caps_lock{false};
   };
-
-  void input_arrived() noexcept {
-    if (notify_) {
-      notify_();
-    }
-  }
 
   // Writes one cell; @p pointer swaps its colors (the pointer is over it).
   void put_cell(point p, const cell &c, bool pointer) noexcept;
@@ -196,7 +186,7 @@ private:
   [[nodiscard]] static structo::hw::console_color fg_of(const style &st) noexcept;
   [[nodiscard]] static structo::hw::console_color bg_of(const style &st) noexcept {
     return st.bg.is_default() ? structo::hw::console_color::black
-                              : detail::console_color_of(downgrade(st.bg, color_depth::ansi16).index());
+                              : microview::detail::console_color_of(downgrade(st.bg, color_depth::ansi16).index());
   }
 
   // One pass over both devices: true when an event came out.
@@ -245,10 +235,74 @@ private:
   bool cursor_visible_{false};
   bool pointer_moved_{false};
   bool open_{false};
-  input_notify notify_{};
   point drawn_pointer_{};
   bool pointer_shown_{false};
-  bool registered_{false};
+};
+
+} // namespace detail::console
+
+/**
+ * @brief A text console and input devices from structo. Shared, as every `backend`: its state is in a `ref_cell`
+ * lent to each call; the input interrupts only read the registered callable.
+ */
+class MICROVIEW_API structo_console_backend final : public backend {
+public:
+  structo_console_backend(structo::hw::console_ref screen RELOCO_LIFETIMEBOUND,
+                          structo::hw::input_device_ref keyboard RELOCO_LIFETIMEBOUND,
+                          const structo_console_options &options = {},
+                          reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
+      : s_(std::in_place, screen, keyboard, options, alloc) {}
+  ~structo_console_backend() override;
+  structo_console_backend(const structo_console_backend &) = delete;
+  structo_console_backend &operator=(const structo_console_backend &) = delete;
+  structo_console_backend(structo_console_backend &&) = delete;
+  structo_console_backend &operator=(structo_console_backend &&) = delete;
+
+  /** @brief Called between polls while `poll_event` waits (halt until an interrupt, say); nothing by default. */
+  template <typename F> void on_idle(F &&f) const noexcept { s_.borrow_mut()->on_idle(std::forward<F>(f)); }
+
+  /** @brief Fails with `invalid_argument` without a console of at least one cell. */
+  [[nodiscard]] result<void> open() const noexcept override { return s_.borrow_mut()->open(); }
+
+  /** @brief Clears the console to light gray on black and shows its cursor at the top left. */
+  void close() const noexcept override { s_.borrow_mut()->close(); }
+
+  [[nodiscard]] extent size() const noexcept override { return s_.borrow()->size(); }
+
+  [[nodiscard]] capabilities caps() const noexcept override { return s_.borrow()->caps(); }
+
+  [[nodiscard]] result<void> present(const screen_buffer &frame,
+                                     reloco::optional<const link_table &> links) const noexcept override {
+    return s_.borrow_mut()->present(frame, links);
+  }
+
+  void show_cursor(point p) const noexcept override { s_.borrow_mut()->show_cursor(p); }
+  void hide_cursor() const noexcept override { s_.borrow_mut()->hide_cursor(); }
+
+  [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) const noexcept override {
+    return s_.borrow_mut()->poll_event(out, timeout_ms);
+  }
+
+  /**
+   * @brief Registers with the keyboard and the pointer for their interrupts, if they have them (both must, for
+   * a loop to sleep safely); an empty @p notify unregisters.
+   */
+  [[nodiscard]] bool notify_input(input_notify notify RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept override;
+
+  [[nodiscard]] std::uint64_t now_ms() const noexcept override { return s_.borrow()->now_ms(); }
+
+private:
+  // The devices' interrupt: calls what notify_input registered.
+  void input_arrived() const noexcept {
+    const auto notify = notify_.borrow_mut();
+    if (*notify) {
+      (*notify)();
+    }
+  }
+
+  reloco::ref_cell<detail::console::backend_state> s_;
+  reloco::ref_cell<input_notify> notify_{};
+  reloco::cell<bool> registered_{false};
 };
 
 } // namespace microview

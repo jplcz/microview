@@ -50,7 +50,7 @@ std::string rows_of(const item_model &m) {
   for (std::size_t r = 0; r < m.row_count({}); ++r) {
     const result<item_ref> v = m.data(m.index(r, 0, {}), item_role::display);
     const reloco::optional<string_view> s = v ? (*v)->text() : reloco::nullopt;
-    out += (out.empty() ? "" : " ") + (s ? std::string(s->data(), s->size()) : std::string("?"));
+    out += (out.empty() ? "" : " ") + (s ? std::string(s->to_std()) : std::string("?"));
   }
   return out;
 }
@@ -64,7 +64,7 @@ struct files final : table_model {
     if (role != item_role::display || !i.valid()) {
       return lend(item_value{});
     }
-    const auto &r = rows_[i.row()];
+    const auto &r = rows_.at(i.row());
     return lend(i.column() == 0 ? make_value(r.first) : make_value(r.second));
   }
 };
@@ -122,7 +122,7 @@ TEST(Proxy, ItSortsStablyInEitherDirection) {
   for (std::size_t r = 0; r < proxy.row_count({}); ++r) {
     const result<item_ref> v = proxy.data(proxy.index(r, 0, {}), item_role::display);
     const string_view t = (*v)->text().value();
-    order += std::string(t.data(), t.size()) + " ";
+    order += std::string(t.to_std()) + " ";
   }
   EXPECT_EQ(order, "c b.txt d.md a.c ");
   // A custom order: the source's, backwards.

@@ -24,8 +24,8 @@ constexpr reloco::array<grid_track, 3> three_rows{{{1, 0}, {1, 0}, {0, 1}}};
 } // namespace
 
 TEST(Grid, PlacesChildrenInTheirCellsAndFlowsTheRest) {
+  static constexpr reloco::array<grid_cell, 1> first{{{0, 0}}};
   grid g({0, 0, 41, 10}, two_columns, three_rows, 1);
-  constexpr reloco::array<grid_cell, 1> first{{{0, 0}}};
   g.set_cells(first);
   static_text a({}, "a"), b({}, "b"), c({}, "c"), d({}, "d");
   g.add(a);
@@ -83,7 +83,7 @@ TEST(Grid, LoadsAndSavesFromDocuments) {
   }
   const result<reloco::string> text = doc->dump();
   ASSERT_TRUE(text);
-  const std::string out(text->data(), text->size());
+  const std::string out(text->view().to_std());
   EXPECT_NE(out.find(R"("cells":[{"column":1},{"row":1,"columns":2}])"), std::string::npos) << out;
 }
 

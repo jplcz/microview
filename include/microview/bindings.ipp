@@ -376,7 +376,7 @@ MICROVIEW_INLINE result<void> data_bindings::bind(const view &v, string_view poi
   return take(added, false);
 }
 
-MICROVIEW_INLINE result<void> data_bindings::bind_all(view_set &set) const noexcept {
+MICROVIEW_INLINE result<void> data_bindings::bind_all(const view_set &set) const noexcept {
   result<void> out{};
   set.for_each_binding([this, &out](const view &v, string_view pointer) noexcept {
     if (const result<void> r = bind(v, pointer); !r && out) {

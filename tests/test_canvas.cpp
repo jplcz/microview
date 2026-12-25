@@ -20,7 +20,7 @@ std::string row(const screen_buffer &b, int y) {
       continue;
     }
     const reloco::utf8_encoded e = reloco::encode_utf8(c.ch);
-    s.append(e.units.data(), e.length);
+    s.append(reloco::string_view(reloco::span<const char>(e.units).subspan(0, e.length)).to_std());
   }
   return s;
 }
@@ -30,26 +30,24 @@ std::string row(const screen_buffer &b, int y) {
 TEST(Canvas, TextIsClippedToTheSubCanvas) {
   screen_buffer b;
   ASSERT_TRUE(b.resize({10, 3}));
-  canvas c(b);
-  canvas child = c.sub({2, 1, 4, 1});
-  EXPECT_EQ(child.text({0, 0}, "abcdefgh", {}), 8); // columns walked, even when clipped
+  // A canvas lends the buffer mutably: each draws in a scope of its own, and the buffer is read after it.
+  EXPECT_EQ(canvas(b).sub({2, 1, 4, 1}).text({0, 0}, "abcdefgh", {}), 8); // columns walked, even when clipped
   EXPECT_EQ(row(b, 1), "  abcd    ");
   EXPECT_EQ(row(b, 0), "          ");
-  (void)child.text({-2, 0}, "XYZ", {}); // starts left of the canvas
+  (void)canvas(b).sub({2, 1, 4, 1}).text({-2, 0}, "XYZ", {}); // starts left of the canvas
   EXPECT_EQ(row(b, 1), "  Zbcd    ");
 }
 
 TEST(Canvas, WideCharactersTakeTwoCells) {
   screen_buffer b;
   ASSERT_TRUE(b.resize({6, 1}));
-  canvas c(b);
-  EXPECT_EQ(c.text({0, 0}, "中x", {}), 3);
+  EXPECT_EQ(canvas(b).text({0, 0}, "中x", {}), 3);
   EXPECT_EQ(b.at({0, 0}).width, 2);
   EXPECT_EQ(b.at({1, 0}).width, 0);
   EXPECT_EQ(row(b, 0), "中x   ");
-  (void)c.put({1, 0}, U'y', {}); // over the second half: the first half goes blank
+  (void)canvas(b).put({1, 0}, U'y', {}); // over the second half: the first half goes blank
   EXPECT_EQ(row(b, 0), " yx   ");
-  (void)c.put({5, 0}, U'中', {}); // its second half would be outside: dropped
+  (void)canvas(b).put({5, 0}, U'中', {}); // its second half would be outside: dropped
   EXPECT_EQ(row(b, 0), " yx   ");
 }
 

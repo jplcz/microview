@@ -59,8 +59,8 @@ std::vector<std::uint8_t> psf2_font(bool table) {
   return v;
 }
 
-reloco::span<const std::uint8_t> as_bytes(const std::vector<std::uint8_t> &v) {
-  return reloco::span<const std::uint8_t>(v.data(), v.size());
+reloco::span<const std::uint8_t> as_bytes(const std::vector<std::uint8_t> &v RELOCO_LIFETIMEBOUND) {
+  return reloco::span<const std::uint8_t>(v);
 }
 
 } // namespace

@@ -39,6 +39,7 @@
 #include "../links.hpp"
 
 #include <reloco/array.hpp>
+#include <reloco/cell.hpp>
 #include <reloco/default_allocator.hpp>
 #include <reloco/fmt.hpp>
 #include <reloco/lifetime.hpp>
@@ -73,7 +74,8 @@ public:
                   "byte_source::from: Read must be callable noexcept with (T &, reloco::span<char>, int)");
     RELOCO_UNSAFE("ctx is target's address, which the source borrows (RELOCO_LIFETIMEBOUND), and read_fn is the "
                   "trampoline that casts it back to T, the type it was taken as") {
-      return byte_source(static_cast<void *>(std::addressof(target)), &read_from<Read, T>);
+      // A const target (`&self` with interior mutability) is read as the T it was taken as, const still.
+      return byte_source(const_cast<void *>(static_cast<const void *>(std::addressof(target))), &read_from<Read, T>);
     }
   }
 
@@ -334,11 +336,14 @@ struct image_area {
 
 } // namespace detail::ansi
 
-class MICROVIEW_API ansi_backend : public backend {
+namespace detail::ansi {
+
+// What an ansi_backend changes as it draws and reads (Rust: its RefCell's contents); the backend lends it per call.
+class MICROVIEW_API backend_state {
 public:
-  ansi_backend(reloco::sink out RELOCO_LIFETIMEBOUND, byte_source in RELOCO_LIFETIMEBOUND, extent size,
-               const ansi_options &options = {},
-               reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
+  backend_state(reloco::sink out RELOCO_LIFETIMEBOUND, byte_source in RELOCO_LIFETIMEBOUND, extent size,
+                const ansi_options &options = {},
+                reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : writer_(out), decoder_(alloc), in_(in), options_(options), size_(size), terminal_(size), previous_(alloc),
         clipboard_cache_(alloc), shown_(alloc), found_(alloc) {
     if (options_.graphics == graphics_protocol::pixels) {
@@ -348,56 +353,36 @@ public:
     origin_ = terminal_.height - size_.height;
   }
 
-  [[nodiscard]] result<void> open() noexcept override;
-  void close() noexcept override;
-  [[nodiscard]] extent size() const noexcept override { return size_; }
-  [[nodiscard]] capabilities caps() const noexcept override;
-  [[nodiscard]] result<void> present(const screen_buffer &frame,
-                                     reloco::optional<const link_table &> links) noexcept override;
-  void show_cursor(point p) noexcept override;
-  void hide_cursor() noexcept override { cursor_visible_ = false; }
-  /** @brief The escape timeout while part of a key sequence waits for the rest. */
-  [[nodiscard]] int pending_input_timeout_ms() const noexcept override;
-  /** @brief Turns the waiting part of a sequence into keys now (a lone ESC becomes Escape). */
-  void expire_pending_input() noexcept override;
-  /** @brief Sends @p text to the terminal's clipboard with OSC 52, if enabled; terminals without it ignore it. */
-  void set_clipboard(string_view text) noexcept override;
-  /**
-   * @brief The text of the last bracketed paste or OSC 52 reply, if the program has not copied anything since;
-   * false otherwise (the application then pastes its own clipboard).
-   */
-  [[nodiscard]] bool read_clipboard(const reloco::sink &out) noexcept override;
-  [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) noexcept override;
-  /** @brief With `ansi_options::graphics`, keeps @p image (sending it, with kitty) for `image_cell`s to show. */
-  [[nodiscard]] std::uint32_t attach_image(const pixmap &image, extent cells) noexcept override;
-  void release_image(std::uint32_t id) noexcept override;
+  [[nodiscard]] result<void> open() noexcept;
+  void close() noexcept;
+  [[nodiscard]] extent size() const noexcept { return size_; }
+  [[nodiscard]] capabilities caps() const noexcept;
+  [[nodiscard]] result<void> present(const screen_buffer &frame, reloco::optional<const link_table &> links) noexcept;
+  void show_cursor(point p) noexcept;
+  void hide_cursor() noexcept { cursor_visible_ = false; }
+  [[nodiscard]] int pending_input_timeout_ms() const noexcept;
+  void expire_pending_input() noexcept;
+  void set_clipboard(string_view text) noexcept;
+  [[nodiscard]] bool read_clipboard(const reloco::sink &out) noexcept;
+  [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) noexcept;
+  [[nodiscard]] std::uint32_t attach_image(const pixmap &image, extent cells) noexcept;
+  void release_image(std::uint32_t id) noexcept;
 
-  /** @brief The inline rows moved (the terminal said where they are): everything is to be drawn there. */
-  [[nodiscard]] bool take_redraw() noexcept override {
+  [[nodiscard]] bool take_redraw() noexcept {
     const bool r = moved_;
     moved_ = false;
     return r;
   }
 
-  /** @brief A cell's size in pixels: `ansi_options::cell_pixels`, or what the terminal said (`probe_graphics`). */
   [[nodiscard]] extent cell_pixels() const noexcept;
 
-  /**
-   * @brief Tells the backend the terminal's size changed; queues a resize event and redraws everything next. Inline,
-   * @p s is still the whole terminal's, and the rows' place is asked again.
-   */
   void set_size(extent s) noexcept;
 
-  /** @brief Asks the terminal for its size; the answer arrives with the input and becomes `set_size`. */
   void request_size() noexcept;
-  /** @brief Asks the terminal for its clipboard (OSC 52); the answer, if any, arrives with the input. */
   void request_clipboard() noexcept;
-  /** @brief With `query_size`, asks the terminal for its size again (`io_driver` calls this on SIGWINCH). */
-  void refresh_size() noexcept override;
+  void refresh_size() noexcept;
 
-protected:
   [[nodiscard]] bool is_open() const noexcept { return open_; }
-  /** @brief Sets the size without queuing a resize event (before `open`). */
   void set_size_quietly(extent s) noexcept {
     terminal_ = s;
     size_ = area_of(s);
@@ -427,9 +412,9 @@ private:
   bool probing_{false};                  // probe_graphics asked; the answers are not all in
   reloco::vector<char> clipboard_cache_; // the last paste or OSC 52 reply
   bool have_clipboard_cache_{false};
-  detail::image_table<16> images_{};
-  reloco::vector<detail::ansi::image_area> shown_; // where the pictures were shown, as of the last frame
-  reloco::vector<detail::ansi::image_area> found_; // where they are in the frame being presented
+  microview::detail::image_table<16> images_{};
+  reloco::vector<image_area> shown_; // where the pictures were shown, as of the last frame
+  reloco::vector<image_area> found_; // where they are in the frame being presented
 
   [[nodiscard]] bool is_inline() const noexcept { return options_.inline_rows > 0; }
   // The size the program sees for a terminal of @p terminal.
@@ -457,9 +442,84 @@ private:
   void take_probe_answer(const terminal_reply &reply) noexcept;
   void find_images(const screen_buffer &frame) noexcept;
   void show_images() noexcept;
-  void send_kitty(const detail::ansi::image_entry &e) noexcept;
+  void send_kitty(const image_entry &e) noexcept;
   // OSC 8: starts the link @p id to @p uri, or ends the one open (id 0).
   void write_link(std::uint16_t id, string_view uri) noexcept;
+};
+
+} // namespace detail::ansi
+
+/**
+ * @brief A VT100/xterm terminal over any byte stream (UART, socket, pty). Shared, as every `backend`: its state is in
+ * a `ref_cell` lent to each call, so a call must not reach this backend again (its sink and byte source do not).
+ */
+class MICROVIEW_API ansi_backend : public backend {
+public:
+  ansi_backend(reloco::sink out RELOCO_LIFETIMEBOUND, byte_source in RELOCO_LIFETIMEBOUND, extent size,
+               const ansi_options &options = {},
+               reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
+      : s_(std::in_place, out, in, size, options, alloc) {}
+
+  [[nodiscard]] result<void> open() const noexcept override { return s_.borrow_mut()->open(); }
+  void close() const noexcept override { s_.borrow_mut()->close(); }
+  [[nodiscard]] extent size() const noexcept override { return s_.borrow()->size(); }
+  [[nodiscard]] capabilities caps() const noexcept override { return s_.borrow()->caps(); }
+  [[nodiscard]] result<void> present(const screen_buffer &frame,
+                                     reloco::optional<const link_table &> links) const noexcept override {
+    return s_.borrow_mut()->present(frame, links);
+  }
+  void show_cursor(point p) const noexcept override { s_.borrow_mut()->show_cursor(p); }
+  void hide_cursor() const noexcept override { s_.borrow_mut()->hide_cursor(); }
+  /** @brief The escape timeout while part of a key sequence waits for the rest. */
+  [[nodiscard]] int pending_input_timeout_ms() const noexcept override {
+    return s_.borrow()->pending_input_timeout_ms();
+  }
+  /** @brief Turns the waiting part of a sequence into keys now (a lone ESC becomes Escape). */
+  void expire_pending_input() const noexcept override { s_.borrow_mut()->expire_pending_input(); }
+  /** @brief Sends @p text to the terminal's clipboard with OSC 52, if enabled; terminals without it ignore it. */
+  void set_clipboard(string_view text) const noexcept override { s_.borrow_mut()->set_clipboard(text); }
+  /**
+   * @brief The text of the last bracketed paste or OSC 52 reply, if the program has not copied anything since;
+   * false otherwise (the application then pastes its own clipboard).
+   */
+  [[nodiscard]] bool read_clipboard(const reloco::sink &out) const noexcept override {
+    return s_.borrow_mut()->read_clipboard(out);
+  }
+  [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) const noexcept override {
+    return s_.borrow_mut()->poll_event(out, timeout_ms);
+  }
+  /** @brief With `ansi_options::graphics`, keeps @p image (sending it, with kitty) for `image_cell`s to show. */
+  [[nodiscard]] std::uint32_t attach_image(const pixmap &image, extent cells) const noexcept override {
+    return s_.borrow_mut()->attach_image(image, cells);
+  }
+  void release_image(std::uint32_t id) const noexcept override { s_.borrow_mut()->release_image(id); }
+
+  /** @brief The inline rows moved (the terminal said where they are): everything is to be drawn there. */
+  [[nodiscard]] bool take_redraw() const noexcept override { return s_.borrow_mut()->take_redraw(); }
+
+  /** @brief A cell's size in pixels: `ansi_options::cell_pixels`, or what the terminal said (`probe_graphics`). */
+  [[nodiscard]] extent cell_pixels() const noexcept { return s_.borrow()->cell_pixels(); }
+
+  /**
+   * @brief Tells the backend the terminal's size changed; queues a resize event and redraws everything next. Inline,
+   * @p s is still the whole terminal's, and the rows' place is asked again.
+   */
+  void set_size(extent s) const noexcept { s_.borrow_mut()->set_size(s); }
+
+  /** @brief Asks the terminal for its size; the answer arrives with the input and becomes `set_size`. */
+  void request_size() const noexcept { s_.borrow_mut()->request_size(); }
+  /** @brief Asks the terminal for its clipboard (OSC 52); the answer, if any, arrives with the input. */
+  void request_clipboard() const noexcept { s_.borrow_mut()->request_clipboard(); }
+  /** @brief With `query_size`, asks the terminal for its size again (`io_driver` calls this on SIGWINCH). */
+  void refresh_size() const noexcept override { s_.borrow_mut()->refresh_size(); }
+
+protected:
+  [[nodiscard]] bool is_open() const noexcept { return s_.borrow()->is_open(); }
+  /** @brief Sets the size without queuing a resize event (before `open`). */
+  void set_size_quietly(extent s) const noexcept { s_.borrow_mut()->set_size_quietly(s); }
+
+private:
+  reloco::ref_cell<detail::ansi::backend_state> s_;
 };
 
 } // namespace microview

@@ -8,12 +8,11 @@
 
 namespace microview {
 
-MICROVIEW_INLINE structo_console_backend::~structo_console_backend() {
-  (void)notify_input({});
-  close();
-}
+MICROVIEW_INLINE detail::console::backend_state::~backend_state() { close(); }
 
-MICROVIEW_INLINE result<void> structo_console_backend::open() noexcept {
+MICROVIEW_INLINE structo_console_backend::~structo_console_backend() { (void)notify_input({}); }
+
+MICROVIEW_INLINE result<void> detail::console::backend_state::open() noexcept {
   if (!screen_ || screen_.columns() == 0 || screen_.rows() == 0) {
     return reloco::unexpected(error::invalid_argument);
   }
@@ -25,7 +24,7 @@ MICROVIEW_INLINE result<void> structo_console_backend::open() noexcept {
   return {};
 }
 
-MICROVIEW_INLINE void structo_console_backend::close() noexcept {
+MICROVIEW_INLINE void detail::console::backend_state::close() noexcept {
   if (!open_) {
     return;
   }
@@ -35,7 +34,7 @@ MICROVIEW_INLINE void structo_console_backend::close() noexcept {
   screen_.set_cursor_visible(true);
 }
 
-MICROVIEW_INLINE capabilities structo_console_backend::caps() const noexcept {
+MICROVIEW_INLINE capabilities detail::console::backend_state::caps() const noexcept {
   capabilities c;
   const bool rich = options_.glyphs == console_glyphs::rich;
   c.colors = rich ? color_depth::true_color : color_depth::ansi16;
@@ -46,7 +45,8 @@ MICROVIEW_INLINE capabilities structo_console_backend::caps() const noexcept {
 }
 
 MICROVIEW_INLINE result<void>
-structo_console_backend::present(const screen_buffer &frame, reloco::optional<const link_table &> /*links*/) noexcept {
+detail::console::backend_state::present(const screen_buffer &frame,
+                                        reloco::optional<const link_table &> /*links*/) noexcept {
   for_each_change(previous_, frame, [this](point p, const cell &c) noexcept { put_cell(p, c, false); });
   if (pointer_shown_ && frame.contains(pointer_)) {
     put_cell(pointer_, frame.at(pointer_), true); // the frame may have drawn over it
@@ -61,12 +61,12 @@ structo_console_backend::present(const screen_buffer &frame, reloco::optional<co
   return previous_.assign(frame);
 }
 
-MICROVIEW_INLINE void structo_console_backend::show_cursor(point p) noexcept {
+MICROVIEW_INLINE void detail::console::backend_state::show_cursor(point p) noexcept {
   cursor_ = p;
   cursor_visible_ = true;
 }
 
-MICROVIEW_INLINE result<bool> structo_console_backend::poll_event(event &out, int timeout_ms) noexcept {
+MICROVIEW_INLINE result<bool> detail::console::backend_state::poll_event(event &out, int timeout_ms) noexcept {
   const extent now_size = size();
   if (now_size != reported_size_ && open_) {
     const bool first = reported_size_ == extent{};
@@ -102,42 +102,47 @@ MICROVIEW_INLINE result<bool> structo_console_backend::poll_event(event &out, in
   }
 }
 
-MICROVIEW_INLINE bool structo_console_backend::notify_input(input_notify notify) noexcept {
-  const bool keyboard_irq = keyboard_ && keyboard_.capabilities().supports_callback;
-  const bool pointer_irq = !options_.pointer || options_.pointer.capabilities().supports_callback;
-  if (registered_) { // unregister before the callable changes under a running interrupt
-    (void)keyboard_.clear_callback();
-    if (options_.pointer) {
-      (void)options_.pointer.clear_callback();
+MICROVIEW_INLINE bool structo_console_backend::notify_input(input_notify notify) const noexcept {
+  // The handles are copied out: the state is not borrowed while a device runs the callback.
+  const auto [keyboard, pointer] = [this]() noexcept {
+    const auto s = s_.borrow();
+    return std::pair<structo::hw::input_device_ref, structo::hw::input_device_ref>(s->keyboard(), s->pointer());
+  }();
+  const bool keyboard_irq = keyboard && keyboard.capabilities().supports_callback;
+  const bool pointer_irq = !pointer || pointer.capabilities().supports_callback;
+  if (registered_.get()) { // unregister before the callable changes under a running interrupt
+    (void)keyboard.clear_callback();
+    if (pointer) {
+      (void)pointer.clear_callback();
     }
-    registered_ = false;
+    registered_.set(false);
   }
-  notify_ = std::move(notify);
-  if (!notify_ || !keyboard_irq || !pointer_irq) {
-    notify_ = {};
+  const bool wanted = static_cast<bool>(notify) && keyboard_irq && pointer_irq;
+  *notify_.borrow_mut() = wanted ? std::move(notify) : input_notify{};
+  if (!wanted) {
     return false;
   }
   const reloco::function_ref<void()> cb(reloco::nontype<&structo_console_backend::input_arrived>, *this);
-  if (!keyboard_.set_callback(cb) || (options_.pointer && !options_.pointer.set_callback(cb))) {
-    (void)keyboard_.clear_callback();
-    notify_ = {};
+  if (!keyboard.set_callback(cb) || (pointer && !pointer.set_callback(cb))) {
+    (void)keyboard.clear_callback();
+    *notify_.borrow_mut() = {};
     return false;
   }
-  registered_ = true;
+  registered_.set(true);
   return true;
 }
 
-MICROVIEW_INLINE std::uint64_t structo_console_backend::now_ms() const noexcept {
+MICROVIEW_INLINE std::uint64_t detail::console::backend_state::now_ms() const noexcept {
   const reloco::optional<structo::hw::clock_reader &> clock = options_.clock;
   if (!clock) {
-    return backend::now_ms();
+    return backend::system_now_ms();
   }
   const result<reloco::instant> t = clock->now();
   // + 1: 0 means "no clock", and the clock starts at 0.
   return t ? t->duration_since(reloco::instant()).as_millis() + 1U : 0U;
 }
 
-MICROVIEW_INLINE void structo_console_backend::put_cell(point p, const cell &c, bool pointer) noexcept {
+MICROVIEW_INLINE void detail::console::backend_state::put_cell(point p, const cell &c, bool pointer) noexcept {
   if (options_.glyphs == console_glyphs::rich) {
     (void)screen_.put_rich(to_size(p.x), to_size(p.y), detail::rich_cell_of(c, pointer));
     if (c.width == 2 && !pointer) {
@@ -163,7 +168,7 @@ MICROVIEW_INLINE void structo_console_backend::put_cell(point p, const cell &c, 
   }
 }
 
-MICROVIEW_INLINE void structo_console_backend::show_pointer_now() noexcept {
+MICROVIEW_INLINE void detail::console::backend_state::show_pointer_now() noexcept {
   if (!options_.show_pointer) {
     return;
   }
@@ -182,7 +187,7 @@ MICROVIEW_INLINE void structo_console_backend::show_pointer_now() noexcept {
   pointer_shown_ = true;
 }
 
-MICROVIEW_INLINE structo::hw::console_color structo_console_backend::fg_of(const style &st) noexcept {
+MICROVIEW_INLINE structo::hw::console_color detail::console::backend_state::fg_of(const style &st) noexcept {
   if (st.fg.is_default()) {
     return has(st.attrs, attr::bold) ? structo::hw::console_color::white : structo::hw::console_color::light_gray;
   }
@@ -193,8 +198,8 @@ MICROVIEW_INLINE structo::hw::console_color structo_console_backend::fg_of(const
   return detail::console_color_of(i);
 }
 
-MICROVIEW_INLINE result<bool> structo_console_backend::poll_device(const structo::hw::input_device_ref &dev,
-                                                                   event &out) noexcept {
+MICROVIEW_INLINE result<bool> detail::console::backend_state::poll_device(const structo::hw::input_device_ref &dev,
+                                                                          event &out) noexcept {
   if (!dev) {
     return false;
   }
@@ -216,7 +221,8 @@ MICROVIEW_INLINE result<bool> structo_console_backend::poll_device(const structo
   }
 }
 
-MICROVIEW_INLINE bool structo_console_backend::translate(const structo::hw::input_event &in, event &out) noexcept {
+MICROVIEW_INLINE bool detail::console::backend_state::translate(const structo::hw::input_event &in,
+                                                                event &out) noexcept {
   switch (in.type) {
   case structo::hw::input_event_type::key:
     return translate_key(in, out);
@@ -237,7 +243,8 @@ MICROVIEW_INLINE bool structo_console_backend::translate(const structo::hw::inpu
   return false;
 }
 
-MICROVIEW_INLINE bool structo_console_backend::translate_key(const structo::hw::input_event &in, event &out) noexcept {
+MICROVIEW_INLINE bool detail::console::backend_state::translate_key(const structo::hw::input_event &in,
+                                                                    event &out) noexcept {
   using structo::hw::hid_key;
   const bool down = in.value != static_cast<std::int32_t>(structo::hw::input_key_state::released);
   const auto is = [&in](hid_key k) noexcept { return in.code == static_cast<std::uint16_t>(k); };
@@ -261,7 +268,7 @@ MICROVIEW_INLINE bool structo_console_backend::translate_key(const structo::hw::
   return false;
 }
 
-MICROVIEW_INLINE bool structo_console_backend::key_down(std::uint16_t usage, event &out) noexcept {
+MICROVIEW_INLINE bool detail::console::backend_state::key_down(std::uint16_t usage, event &out) noexcept {
   using structo::hw::hid_key;
   struct named {
     hid_key from{};
@@ -314,8 +321,8 @@ MICROVIEW_INLINE bool structo_console_backend::key_down(std::uint16_t usage, eve
   return true;
 }
 
-MICROVIEW_INLINE bool structo_console_backend::translate_button(const structo::hw::input_event &in,
-                                                                event &out) noexcept {
+MICROVIEW_INLINE bool detail::console::backend_state::translate_button(const structo::hw::input_event &in,
+                                                                       event &out) noexcept {
   using structo::hw::input_button;
   mouse_button b = mouse_button::none;
   if (in.code == static_cast<std::uint16_t>(input_button::left) ||
@@ -337,7 +344,8 @@ MICROVIEW_INLINE bool structo_console_backend::translate_button(const structo::h
   return true;
 }
 
-MICROVIEW_INLINE bool structo_console_backend::translate_axis(const structo::hw::input_event &in, event &out) noexcept {
+MICROVIEW_INLINE bool detail::console::backend_state::translate_axis(const structo::hw::input_event &in,
+                                                                     event &out) noexcept {
   using structo::hw::input_axis;
   const bool rel = in.type == structo::hw::input_event_type::rel;
   if (in.code == static_cast<std::uint16_t>(input_axis::wheel) && rel) {

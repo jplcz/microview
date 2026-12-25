@@ -9,6 +9,8 @@
 #include <microview/damage.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/cell.hpp>
+
 #include <array>
 #include <string>
 #include <vector>
@@ -19,10 +21,10 @@ namespace {
 
 std::vector<std::string> rows(const memory_backend &m) {
   std::vector<std::string> out;
-  for (int y = 0; y < m.frame().size().height; ++y) {
+  for (int y = 0; y < m.frame()->size().height; ++y) {
     std::array<char, 512> buf{};
     const std::size_t n = m.row_text(y, buf);
-    out.emplace_back(buf.data(), n);
+    out.emplace_back(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
   }
   return out;
 }
@@ -30,7 +32,7 @@ std::vector<std::string> rows(const memory_backend &m) {
 bool starts_with(const std::string &s, const std::string &prefix) { return s.compare(0, prefix.size(), prefix) == 0; }
 
 // The screen after drawing only what was invalidated must match drawing everything.
-void expect_same_as_full_redraw(application &app, const memory_backend &screen) {
+void expect_same_as_full_redraw(const application &app, const memory_backend &screen) {
   ASSERT_TRUE(app.render());
   const std::vector<std::string> partial = rows(screen);
   app.invalidate();
@@ -122,7 +124,7 @@ TEST(Invalidation, DrawsOnlyWhatChanged) {
   ASSERT_TRUE(app.render());
   EXPECT_EQ(a.draws.get(), 2);
   EXPECT_EQ(b.draws.get(), 1);
-  EXPECT_PRED2(starts_with, rows(screen)[1], "│xxxxx ");
+  EXPECT_PRED2(starts_with, rows(screen).at(1), "│xxxxx ");
 
   app.desktop().focus(left); // both windows change their frames
   ASSERT_TRUE(app.render());
@@ -144,7 +146,7 @@ TEST(Invalidation, OverlappingViewsStayInOrder) {
   ASSERT_TRUE(app.start());
   under.set_char(U'v'); // partly hidden by the upper window
   expect_same_as_full_redraw(app, screen);
-  EXPECT_PRED2(starts_with, rows(screen)[5], "│vvvvv║o");
+  EXPECT_PRED2(starts_with, rows(screen).at(5), "│vvvvv║o");
 }
 
 TEST(Invalidation, MovingAndClosingUncoverWhatWasBehind) {
@@ -159,7 +161,7 @@ TEST(Invalidation, MovingAndClosingUncoverWhatWasBehind) {
   for (int i = 0; i < 40; ++i) {
     desktop_row += "░";
   }
-  EXPECT_EQ(rows(screen)[2], desktop_row);
+  EXPECT_EQ(rows(screen).at(2), desktop_row);
   app.desktop().remove(w);
   expect_same_as_full_redraw(app, screen);
   w.set_visible(false);
@@ -181,9 +183,9 @@ TEST(Invalidation, WideCharactersAtTheEdgeAreNotCutInHalf) {
   ASSERT_TRUE(app.start());
   narrow.set_char(U'm');
   expect_same_as_full_redraw(app, screen);
-  EXPECT_PRED2(starts_with, rows(screen)[1], "║中文中文中文");
+  EXPECT_PRED2(starts_with, rows(screen).at(1), "║中文中文中文");
   // Damage that starts in the middle of a wide character.
   w.invalidate({4, 1, 1, 1});
   expect_same_as_full_redraw(app, screen);
-  EXPECT_PRED2(starts_with, rows(screen)[1], "║中文中文中文");
+  EXPECT_PRED2(starts_with, rows(screen).at(1), "║中文中文中文");
 }

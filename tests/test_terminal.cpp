@@ -12,11 +12,16 @@
 #include <microview/views/terminal.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/cell.hpp>
+
 #include <string>
 
 using namespace microview;
 
 namespace {
+
+// Appends what a sink writes to @p out (the sink borrows it).
+void append_std(std::string &out, reloco::string_view sv) noexcept { out.append(sv.to_std()); }
 
 std::string row(const terminal_screen &s, int y) {
   std::string out;
@@ -24,9 +29,7 @@ std::string row(const terminal_screen &s, int y) {
     const char32_t ch = s.at({x, y}).ch;
     out.push_back(ch < 0x80 ? static_cast<char>(ch) : '#');
   }
-  while (!out.empty() && out.back() == ' ') {
-    out.pop_back();
-  }
+  out.erase(out.find_last_not_of(' ') + 1); // none left: npos + 1 is 0
   return out;
 }
 
@@ -40,7 +43,7 @@ struct ui {
   ui() {
     w.insert(term);
     app.desktop().insert(w);
-    term.on_send([this](string_view bytes) noexcept { sent.append(bytes.data(), bytes.size()); });
+    term.on_send([this](string_view bytes) noexcept { sent.append(bytes.to_std()); });
     EXPECT_TRUE(app.start());
   }
 };
@@ -63,25 +66,25 @@ TEST(TerminalView, DrawsWhatTheProgramWrites) {
 
   ASSERT_TRUE(u.app.pump());
   const point origin = u.term.screen_origin();
-  const cell &red = u.screen.frame().at({origin.x, origin.y + 1});
+  const cell red = u.screen.frame()->at({origin.x, origin.y + 1});
   EXPECT_EQ(red.ch, U'r');
   EXPECT_EQ(red.st.fg, color::indexed(1));
-  const cell &plain = u.screen.frame().at(origin);
+  const cell plain = u.screen.frame()->at(origin);
   EXPECT_EQ(plain.st.fg, color::light_gray()); // the default colours become the view's
   EXPECT_EQ(plain.st.bg, color::black());
-  EXPECT_EQ(u.screen.frame().at({origin.x + 4, origin.y + 1}).ch, U'中');
+  EXPECT_EQ(u.screen.frame()->at({origin.x + 4, origin.y + 1}).ch, U'中');
 }
 
 TEST(TerminalView, RepliesTitleAndBell) {
+  reloco::cell<int> bells{0};
+  reloco::ref_cell<std::string> title{}; // before the view, whose handler sets it
   ui u;
-  std::string title;
-  int bells = 0;
-  u.term.on_title([&title](string_view t) noexcept { title.assign(t.data(), t.size()); });
-  u.term.on_bell([&bells]() noexcept { ++bells; });
+  u.term.on_title([&title](string_view t) noexcept { title.borrow_mut()->assign(t.to_std()); });
+  u.term.on_bell([&bells]() noexcept { bells.set(bells.get() + 1); });
   u.term.write("\x1b[3;5H\x1b[6n\x1b]2;hello\x07\x07");
   EXPECT_EQ(u.sent, "\x1b[3;5R");
-  EXPECT_EQ(title, "hello");
-  EXPECT_EQ(bells, 1);
+  EXPECT_EQ(*title.borrow(), "hello");
+  EXPECT_EQ(bells.get(), 1);
 }
 
 TEST(TerminalView, EncodesKeysWithTheProgramsModes) {
@@ -143,15 +146,15 @@ TEST(TerminalView, PastesAndReportsTheMouseWhenAsked) {
 }
 
 TEST(TerminalView, FollowsTheViewsSizeAndKeepsTheAlternateScreen) {
+  reloco::cell<extent> told{}; // before the view, whose handler sets it
   ui u;
-  extent told{};
-  u.term.on_resize([&told](extent s) noexcept { told = s; });
+  u.term.on_resize([&told](extent s) noexcept { told.set(s); });
   u.term.write("main\x1b[?1049halt");
   EXPECT_TRUE(u.term.terminal()->alternate_screen());
   EXPECT_EQ(row(*u.term.screen(), 0), "alt");
   u.term.set_bounds({1, 1, 12, 4});
   u.term.write("");
-  EXPECT_EQ(told, (extent{12, 4}));
+  EXPECT_EQ(told.get(), (extent{12, 4}));
   EXPECT_EQ(u.term.screen()->size(), (extent{12, 4}));
   u.term.write("\x1b[?1049l");
   EXPECT_EQ(row(*u.term.screen(), 0), "main"); // laid out again at the new size
@@ -167,9 +170,7 @@ std::string shown_row(const terminal_view &t, int y) {
     const char32_t ch = t.shown_cell({x, y}).ch;
     out.push_back(ch == 0 ? ' ' : (ch < 0x80 ? static_cast<char>(ch) : '#'));
   }
-  while (!out.empty() && out.back() == ' ') {
-    out.pop_back();
-  }
+  out.erase(out.find_last_not_of(' ') + 1); // none left: npos + 1 is 0
   return out;
 }
 
@@ -224,28 +225,29 @@ TEST(TerminalView, SelectsTextAndCopiesIt) {
   ASSERT_TRUE(u.term.has_selection());
   {
     const reloco::cell_ref<string_view> clip = u.app.clipboard();
-    EXPECT_EQ(std::string(clip->data(), clip->size()), "world\nsec");
+    EXPECT_EQ(std::string(clip->to_std()), "world\nsec");
   }
   EXPECT_TRUE(u.sent.empty());
   // Selected cells are drawn reversed.
-  const cell &w = u.screen.frame().at({o.x + 6, o.y});
+  const cell w = u.screen.frame()->at({o.x + 6, o.y});
   EXPECT_EQ(w.st.bg, color::light_gray());
   // A wide character and the selection's text, set directly.
   u.term.select({0, 2}, {6, 2});
-  std::string text;
-  reloco::sink into;
-  into.ctx = &text;
-  into.write_fn = [](void *ctx, string_view sv) noexcept {
-    static_cast<std::string *>(ctx)->append(sv.data(), sv.size());
-  };
-  u.term.write_selection(into);
-  EXPECT_EQ(text, "\xe4\xb8\xad wide");
+  {
+    std::string text;
+    reloco::sink into = reloco::sink::to<&append_std>(text);
+    u.term.write_selection(into);
+    EXPECT_EQ(text, "\xe4\xb8\xad wide");
+  }
   // The selection follows its text when it scrolls.
   u.term.select({0, 1}, {5, 1});    // "second"
   u.term.write("\r\n\r\n\r\n\r\n"); // three rows scroll off
-  text.clear();
-  u.term.write_selection(into);
-  EXPECT_EQ(text, "second");
+  {
+    std::string text;
+    reloco::sink into = reloco::sink::to<&append_std>(text);
+    u.term.write_selection(into);
+    EXPECT_EQ(text, "second");
+  }
   // A click without a drag clears it; Ctrl+Shift+C does nothing then.
   const std::string click = "click " + std::to_string(o.x) + " " + std::to_string(o.y);
   ASSERT_TRUE(run_input_script(u.app, u.screen, click));

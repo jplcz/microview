@@ -20,27 +20,27 @@ using namespace microview;
 
 namespace {
 
-std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(string_view s) { return std::string(s.to_std()); }
 std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
-void send(application &app, memory_backend &screen, const event &e) {
+void send(const application &app, const memory_backend &screen, const event &e) {
   ASSERT_TRUE(screen.push(e));
   ASSERT_TRUE(app.pump());
 }
 
-void type(application &app, memory_backend &screen, const char *text) {
-  for (const char *p = text; *p != '\0'; ++p) {
-    send(app, screen, *p == '\n' ? event::key_press(key::enter) : event::character(static_cast<char32_t>(*p)));
+void type(const application &app, const memory_backend &screen, std::string_view text) {
+  for (const char c : text) {
+    send(app, screen, c == '\n' ? event::key_press(key::enter) : event::character(static_cast<char32_t>(c)));
   }
 }
 
-template <std::size_t N> reloco::span<char> span_of(std::array<char, N> &a) {
+template <std::size_t N> reloco::span<char> span_of(std::array<char, N> &a RELOCO_LIFETIMEBOUND) {
   return reloco::span<char>(a.data(), a.size());
 }
 
@@ -185,8 +185,8 @@ TEST(InputLineUndo, TakesBackTypingWithTheValidatorsLiterals) {
   window w({0, 0, 40, 6}, "Form");
   std::array<char, 16> buf{};
   std::array<char, 128> undo{};
+  const picture_validator phone("###-###"); // before the line, which keeps it
   input_line line({2, 2, 20, 1}, span_of(buf));
-  const picture_validator phone("###-###");
   line.set_validator(phone);
   line.set_undo_buffer(span_of(undo));
   w.insert(line);

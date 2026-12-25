@@ -20,6 +20,9 @@
 #include <microview/views/widgets.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/cell.hpp>
+#include <reloco/unique_ptr.hpp>
+
 #include <array>
 #include <memory>
 #include <string>
@@ -32,7 +35,7 @@ namespace {
 std::string screen_row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 bool shows(const memory_backend &m, int y, const std::string &text) {
@@ -41,12 +44,12 @@ bool shows(const memory_backend &m, int y, const std::string &text) {
 
 std::string where(const view_load_error &e) {
   const string_view w = e.where.view();
-  return std::string(w.data(), w.size());
+  return std::string(w.to_std());
 }
 
 std::string what(const view_load_error &e) {
   const string_view m = e.message.view();
-  return std::string(m.data(), m.size());
+  return std::string(m.to_std());
 }
 
 // Loads @p text, expecting a mistake: "where: what".
@@ -71,7 +74,7 @@ constexpr const char *find_dialog = R"({
 TEST(ViewJson, MakesADialogItsControlsAndTheirText) {
   view_set views;
   view_load_error error;
-  std::unique_ptr<std::string> text = std::make_unique<std::string>(find_dialog);
+  reloco::unique_ptr<std::string> text = reloco::unique_ptr<std::string>::try_create(find_dialog).value();
   const result<const view &> root = views.load(string_view(text->data(), text->size()), error);
   ASSERT_TRUE(root) << where(error) << ": " << what(error);
   text.reset(); // the views copied what they show
@@ -159,7 +162,7 @@ TEST(ViewJson, SplitsTwoPanes) {
       { "type": "text", "id": "right", "text": "preview" } ] })",
                                          error);
   ASSERT_TRUE(root) << where(error) << ": " << what(error);
-  EXPECT_EQ(static_cast<const splitter &>(*root).position(), 12);
+  EXPECT_EQ(object_cast<splitter>(*root)->position(), 12);
   EXPECT_EQ(views.find<list_box>("left")->bounds().width, 12);
 }
 
@@ -289,7 +292,7 @@ public:
     return static_cast<const view &>(*g);
   }
   static result<void> to_json(view_writer &w, const view &v) noexcept {
-    return w.integer("level", static_cast<const gauge &>(v).level());
+    return w.integer("level", object_cast<gauge>(v)->level());
   }
   [[nodiscard]] int level() const noexcept { return level_.get(); }
   void set_level(int l) const noexcept { level_.set(l); }
@@ -319,7 +322,7 @@ public:
   static result<void> adopt_json(view_builder & /*b*/, const view &parent,
                                  reloco::span<const reloco::optional<const view &>> children) noexcept {
     for (std::size_t i = children.size(); i-- > 0;) {
-      static_cast<const stack &>(parent).insert(*children[i]);
+      object_cast<stack>(parent)->insert(*children[i]);
     }
     return {};
   }
@@ -373,7 +376,8 @@ TEST(ViewJson, ARegistrationHidesEarlierOnesAndARegistryCanBeTheLoadsOwn) {
 namespace {
 
 // Saves @p root of @p views and loads the document into @p again: the document's text, or the mistake.
-std::string round_trip(view_set &views, const view &root, view_set &again, const view_load_options &options = {}) {
+std::string round_trip(const view_set &views, const view &root, view_set &again,
+                       const view_load_options &options = {}) {
   view_load_error error;
   const result<reloco::json> doc = views.save(root, error, options);
   if (!doc) {
@@ -383,14 +387,14 @@ std::string round_trip(view_set &views, const view &root, view_set &again, const
   if (!text) {
     return "dump";
   }
-  const std::string out(text->data(), text->size());
+  const std::string out(text->view().to_std());
   if (!again.load(*doc, error, options)) {
     return "load " + where(error) + ": " + what(error) + " in " + out;
   }
   return out;
 }
 
-bool has(const std::string &doc, const char *part) { return doc.find(part) != std::string::npos; }
+bool has(const std::string &doc, std::string_view part) { return doc.find(part) != std::string::npos; }
 
 class custom_check final : public validator {
 public:
@@ -420,10 +424,10 @@ TEST(ViewJson, SavesViewsAsTheyAreAndLoadsThemBack) {
   EXPECT_EQ(again.find<radio_buttons>("where")->value(), 0U);
   EXPECT_EQ(again.find<view>("ok")->bounds().x, 24);
   // The label has no id; it is the dialog's first child, and still names the line it was linked to.
-  reloco::value_ptr<const view> first{};
+  reloco::optional<const view &> first{};
   again.find<view>("ok")->owner()->for_each([&first](const view &v) noexcept {
     if (!first) {
-      first = &v;
+      first = v;
     }
   });
   ASSERT_TRUE(first);
@@ -470,6 +474,9 @@ TEST(ViewJson, SavesLayoutsColumnsNodesAndTheCallersControls) {
 }
 
 TEST(ViewJson, SavesViewsCodePutInAndTellsWhatItCannotSave) {
+  // Before the views, which keep them once set.
+  const custom_check mine;
+  const styled_text_painter styled([](const item_model &, const model_index &, const style &s) noexcept { return s; });
   view_set views;
   view_load_error error;
   const result<const view &> root = views.load(string_view(R"({"type": "group", "bounds": [0, 0, 30, 10], "children": [
@@ -478,7 +485,7 @@ TEST(ViewJson, SavesViewsCodePutInAndTellsWhatItCannotSave) {
         {"type": "table", "id": "t", "columns": [{"title": "A"}]}]})"),
                                          error);
   ASSERT_TRUE(root) << where(error) << ": " << what(error);
-  auto &g = static_cast<const group &>(*root);
+  const group &g = *object_cast<group>(*root);
   button extra{{1, 8, 8, 1}, "More", commands::help};
   g.insert(extra);
   view_set again;
@@ -501,13 +508,11 @@ TEST(ViewJson, SavesViewsCodePutInAndTellsWhatItCannotSave) {
   EXPECT_EQ(round_trip(views, g, none), "save /children/0/link: the view it links to has no id");
   views.find<label>("l")->set_link(*views.find<view>("in"));
 
-  const custom_check mine;
   views.find<input_line>("in")->set_validator(mine);
   EXPECT_EQ(round_trip(views, g, none),
             "save /children/1/validator: a validator of the caller's: documents describe microview's only");
   views.find<input_line>("in")->clear_validator();
 
-  styled_text_painter styled([](const item_model &, const model_index &, const style &s) noexcept { return s; });
   const reloco::span<table_column> cols = views.find<table_view>("t")->columns();
   cols.front().painter = styled;
   EXPECT_EQ(round_trip(views, g, none),
@@ -610,12 +615,12 @@ TEST(ViewJson, AViewsThemeColorsItAndWhatIsInside) {
   app.desktop().insert(loud);
   ASSERT_TRUE(app.start());
   ASSERT_TRUE(app.pump());
-  EXPECT_EQ(screen.frame().at({2, 3}).st, default_theme.window_body);
-  EXPECT_EQ(screen.frame().at({30, 3}).st, alarm.window_body);
-  EXPECT_EQ(screen.frame().at({22, 2}).st, alarm.window_body); // the label inside: its window's body, themed too
+  EXPECT_EQ(screen.frame()->at({2, 3}).st, default_theme.window_body);
+  EXPECT_EQ(screen.frame()->at({30, 3}).st, alarm.window_body);
+  EXPECT_EQ(screen.frame()->at({22, 2}).st, alarm.window_body); // the label inside: its window's body, themed too
   loud.clear_theme();
   ASSERT_TRUE(app.pump());
-  EXPECT_EQ(screen.frame().at({30, 3}).st, default_theme.window_body);
+  EXPECT_EQ(screen.frame()->at({30, 3}).st, default_theme.window_body);
   app.stop();
 }
 

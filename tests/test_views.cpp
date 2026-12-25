@@ -7,6 +7,8 @@
 #include <microview/views/widgets.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/cell.hpp>
+
 #include <string>
 #include <vector>
 
@@ -17,16 +19,17 @@ namespace {
 // Records what reaches it.
 class probe : public view {
 public:
-  explicit probe(rect r, std::vector<std::string> &log, std::string name) noexcept
-      : view(r), log_(&log), name_(std::move(name)) {
+  explicit probe(rect r, const reloco::ref_cell<std::vector<std::string>> &log RELOCO_LIFETIMEBOUND,
+                 std::string name) noexcept
+      : view(r), log_(log), name_(std::move(name)) {
     set_focusable(true);
   }
   void draw(canvas &c) const noexcept override { c.fill(c.bounds(), U'#', {}); }
   void handle_event(event &e) const noexcept override {
     if (e.kind == event_kind::mouse) {
-      log_->push_back(name_ + "@" + std::to_string(e.pos.x) + "," + std::to_string(e.pos.y));
+      log_.borrow_mut()->push_back(name_ + "@" + std::to_string(e.pos.x) + "," + std::to_string(e.pos.y));
     } else {
-      log_->push_back(name_);
+      log_.borrow_mut()->push_back(name_);
     }
     if (consume) {
       e.clear();
@@ -35,7 +38,7 @@ public:
   bool consume{true};
 
 private:
-  std::vector<std::string> *log_;
+  const reloco::ref_cell<std::vector<std::string>> &log_; // shared: every probe of a test logs into it
   std::string name_;
 };
 
@@ -43,7 +46,7 @@ std::string row(const screen_buffer &b, int y) {
   std::string s;
   for (int x = 0; x < b.size().width; ++x) {
     const reloco::utf8_encoded e = reloco::encode_utf8(b.at({x, y}).ch);
-    s.append(e.units.data(), e.length);
+    s.append(reloco::string_view(reloco::span<const char>(e.units).subspan(0, e.length)).to_std());
   }
   return s;
 }
@@ -51,7 +54,7 @@ std::string row(const screen_buffer &b, int y) {
 } // namespace
 
 TEST(Views, KeysGoToTheFocusedChild) {
-  std::vector<std::string> log;
+  const reloco::ref_cell<std::vector<std::string>> log{};
   group g({0, 0, 20, 10});
   probe a({0, 0, 5, 5}, log, "a");
   probe b({5, 0, 5, 5}, log, "b");
@@ -64,13 +67,13 @@ TEST(Views, KeysGoToTheFocusedChild) {
   g.focus_next();
   e = event::character(U'y');
   g.handle_event(e);
-  EXPECT_EQ(log, (std::vector<std::string>{"a", "b"}));
+  EXPECT_EQ(*log.borrow(), (std::vector<std::string>{"a", "b"}));
   EXPECT_TRUE(b.focused());
   EXPECT_FALSE(a.focused());
 }
 
 TEST(Views, MouseGoesToTheTopmostViewUnderIt) {
-  std::vector<std::string> log;
+  const reloco::ref_cell<std::vector<std::string>> log{};
   group g({0, 0, 20, 10});
   probe below({0, 0, 10, 10}, log, "below");
   probe above({5, 5, 10, 5}, log, "above");
@@ -82,12 +85,12 @@ TEST(Views, MouseGoesToTheTopmostViewUnderIt) {
   g.handle_event(e);
   e = event::mouse(mouse_action::press, mouse_button::left, {1, 1});
   g.handle_event(e);
-  EXPECT_EQ(log, (std::vector<std::string>{"above@1,2", "above@1,2", "below@1,1"}));
+  EXPECT_EQ(*log.borrow(), (std::vector<std::string>{"above@1,2", "above@1,2", "below@1,1"}));
   EXPECT_TRUE(below.focused()); // a click focuses and raises
 }
 
 TEST(Views, APressedChildGetsTheMouseUntilRelease) {
-  std::vector<std::string> log;
+  const reloco::ref_cell<std::vector<std::string>> log{};
   group g({0, 0, 20, 10});
   probe p({0, 0, 3, 3}, log, "p");
   g.insert(p);
@@ -99,11 +102,11 @@ TEST(Views, APressedChildGetsTheMouseUntilRelease) {
   g.handle_event(e);
   e = event::mouse(mouse_action::move, mouse_button::left, {15, 8}); // nobody's now
   g.handle_event(e);
-  EXPECT_EQ(log, (std::vector<std::string>{"p@1,1", "p@15,8", "p@15,8"}));
+  EXPECT_EQ(*log.borrow(), (std::vector<std::string>{"p@1,1", "p@15,8", "p@15,8"}));
 }
 
 TEST(Views, DestroyedChildrenLeaveTheirGroup) {
-  std::vector<std::string> log;
+  const reloco::ref_cell<std::vector<std::string>> log{};
   group g({0, 0, 20, 10});
   {
     probe p({0, 0, 3, 3}, log, "p");

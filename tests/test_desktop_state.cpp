@@ -11,6 +11,8 @@
 #include <microview/desktop_state.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/unique_ptr.hpp>
+
 #include <array>
 #include <memory>
 #include <string>
@@ -37,7 +39,7 @@ struct fixture {
 } // namespace
 
 TEST(DesktopState, SavesAndRestoresBoundsOrderZoomAndFocus) {
-  auto state = std::make_unique<desktop_state>(); // off the stack
+  auto state = reloco::unique_ptr<desktop_state>::try_create().value(); // off the stack
   std::array<char, 2048> text{};
   std::size_t length = 0;
   {
@@ -47,12 +49,11 @@ TEST(DesktopState, SavesAndRestoresBoundsOrderZoomAndFocus) {
     f.a.zoom();
     f.app.desktop().bring_to_front(f.b);
     f.app.desktop().focus(f.b);
-    const reloco::result<std::size_t> n =
-        save_desktop(f.app, f.tracked, *state, reloco::span<char>(text.data(), text.size()));
+    const reloco::result<std::size_t> n = save_desktop(f.app, f.tracked, *state, reloco::span<char>(text));
     ASSERT_TRUE(n);
     length = *n;
   }
-  const std::string json(text.data(), length);
+  const std::string json(reloco::string_view(reloco::span<const char>(text).subspan(0, length)).to_std());
   EXPECT_NE(json.find(R"("id":"a","x":1,"y":1,"width":30,"height":10,"open":true,"zoomed":true,"z":0)"),
             std::string::npos)
       << json;
@@ -73,7 +74,7 @@ TEST(DesktopState, SavesAndRestoresBoundsOrderZoomAndFocus) {
 }
 
 TEST(DesktopState, FitsWindowsToASmallerDesktopAndRejectsOtherVersions) {
-  auto state = std::make_unique<desktop_state>();
+  auto state = reloco::unique_ptr<desktop_state>::try_create().value();
   fixture f;
   const std::string json = R"({"version":1,"windows":[{"id":"a","x":70,"y":20,"width":100,"height":10,"open":true},)"
                            R"({"id":"unknown","x":0,"y":0,"width":5,"height":5,"open":true}],"focused":"a"})";

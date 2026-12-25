@@ -12,6 +12,8 @@
 #include <microview/views/controls.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/unique_ptr.hpp>
+
 #include <array>
 #include <memory>
 #include <string>
@@ -23,7 +25,7 @@ namespace {
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 constexpr std::array<string_view, 5> fruits{"apple", "apricot", "avocado", "banana", "blueberry"};
@@ -41,12 +43,12 @@ struct fixture {
   application app{screen};
   window w{{0, 0, 40, 12}, "Fruit"};
   std::array<char, 32> text{};
+  std::array<char, 128> undo{}; // before the line, which keeps it
   input_line line{{1, 1, 20, 1}, text};
   std::array<char, 256> found_text{};
   std::array<string_view, 8> found{};
   completions storage{found_text, found};
-  std::unique_ptr<autocomplete> names = std::make_unique<autocomplete>(line, storage);
-  std::array<char, 128> undo{};
+  reloco::unique_ptr<autocomplete> names = reloco::unique_ptr<autocomplete>::try_create(line, storage).value();
   fixture() {
     line.set_undo_buffer(undo);
     names->set_source(&starting_with);
@@ -162,11 +164,11 @@ TEST(Autocomplete, EitherCanGoFirst) {
   std::array<char, 64> found_text{};
   std::array<string_view, 4> found{};
   completions storage(found_text, found);
-  std::unique_ptr<autocomplete> names;
+  reloco::unique_ptr<autocomplete> names;
   {
     std::array<char, 8> text{};
     input_line line({0, 0, 8, 1}, text);
-    names = std::make_unique<autocomplete>(line, storage);
+    names = reloco::unique_ptr<autocomplete>::try_create(line, storage).value();
     EXPECT_EQ(line.completion().as_ptr(), names.get());
   }
   EXPECT_FALSE(names->line());

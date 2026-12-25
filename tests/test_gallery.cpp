@@ -11,6 +11,8 @@
 
 #include <microview/backends/memory_backend.hpp>
 
+#include <reloco/unique_ptr.hpp>
+
 #include <array>
 #include <memory>
 #include <string>
@@ -22,7 +24,7 @@ namespace {
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 bool on_screen(const memory_backend &m, const std::string &part) {
@@ -34,14 +36,14 @@ bool on_screen(const memory_backend &m, const std::string &part) {
   return false;
 }
 
-void send(application &app, memory_backend &screen, const event &e) {
+void send(const application &app, const memory_backend &screen, const event &e) {
   ASSERT_TRUE(screen.push(e));
   ASSERT_TRUE(app.pump());
 }
 
 struct fixture {
   memory_backend screen{{80, 25}};
-  std::unique_ptr<gallery::gallery_app> app = std::make_unique<gallery::gallery_app>(screen);
+  reloco::unique_ptr<gallery::gallery_app> app = reloco::unique_ptr<gallery::gallery_app>::try_create(screen).value();
 
   void key(key k, modifiers m = modifiers::none) { send(*app, screen, event::key_press(k, m)); }
   void character(char32_t c, modifiers m = modifiers::none) { send(*app, screen, event::character(c, m)); }
@@ -128,13 +130,13 @@ TEST(Gallery, ClicksLandOnWhatIsDrawn) {
 TEST(Gallery, ThemesSwitchFromTheMenuAndF9) {
   fixture f;
   ASSERT_TRUE(f.app->start());
-  const cell before = f.screen.frame().at({0, 24});
+  const cell before = f.screen.frame()->at({0, 24});
   f.key(key::f9);
-  EXPECT_FALSE(f.screen.frame().at({0, 24}) == before);
+  EXPECT_FALSE(f.screen.frame()->at({0, 24}) == before);
   f.character(U'h', modifiers::alt); // the Theme menu
   EXPECT_TRUE(on_screen(f.screen, "High contrast"));
   f.character(U'c'); // Classic
-  EXPECT_TRUE(f.screen.frame().at({0, 24}) == before);
+  EXPECT_TRUE(f.screen.frame()->at({0, 24}) == before);
   f.app->stop();
 }
 
@@ -222,7 +224,7 @@ TEST(Gallery, CtrlGMarksTheControlsOfThePage) {
   ASSERT_TRUE(f.app->start());
   f.character(U'g', modifiers::ctrl);
   EXPECT_TRUE(f.app->focus_hints_shown());
-  EXPECT_EQ(f.screen.frame().at({3, 4}).ch, U'1'); // on "Press me"
+  EXPECT_EQ(f.screen.frame()->at({3, 4}).ch, U'1'); // on "Press me"
   f.character(U'2');                               // Bold
   EXPECT_FALSE(f.app->focus_hints_shown());
   f.character(U' ');

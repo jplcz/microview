@@ -84,29 +84,30 @@ public:
   structo_uart_backend &operator=(structo_uart_backend &&) = delete;
 
   /** @brief Called between polls while `poll_event` waits (halt until an interrupt, say); nothing by default. */
-  template <typename F> void on_idle(F &&f) noexcept { idle_ = std::forward<F>(f); }
+  template <typename F> void on_idle(F &&f) const noexcept { *idle_.borrow_mut() = std::forward<F>(f); }
 
   /**
    * @brief With `rx_interrupt` set: calls @p notify from each `rx_interrupt()`. Without it there is no interrupt
    * to wait for, and loops poll.
    */
-  [[nodiscard]] bool notify_input(input_notify notify RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept override;
+  [[nodiscard]] bool notify_input(input_notify notify RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept override;
 
   /** @brief Call from the UART's receive interrupt handler: wakes a loop waiting under an `io_driver`. */
-  void rx_interrupt() noexcept {
-    if (notify_) {
-      notify_();
+  void rx_interrupt() const noexcept {
+    const auto notify = notify_.borrow_mut();
+    if (*notify) {
+      (*notify)();
     }
   }
 
   /** @brief Fails with `invalid_argument` on an unbound UART. */
-  [[nodiscard]] result<void> open() noexcept override;
+  [[nodiscard]] result<void> open() const noexcept override;
 
   [[nodiscard]] std::uint64_t now_ms() const noexcept override;
 
 private:
   // What the ansi_backend writes and reads through (reloco::sink::to, byte_source::from).
-  void write_all(string_view bytes) noexcept {
+  void write_all(string_view bytes) const noexcept {
     for (const char ch : bytes) {
       if (!uart_.put_byte(static_cast<std::uint8_t>(ch))) {
         return; // the line is stuck: nothing sensible to do with the rest
@@ -114,12 +115,12 @@ private:
     }
   }
 
-  [[nodiscard]] result<std::size_t> read_some(reloco::span<char> buf, int timeout_ms) noexcept;
+  [[nodiscard]] result<std::size_t> read_some(reloco::span<char> buf, int timeout_ms) const noexcept;
 
   structo::hw::uart_ref uart_;
   structo_uart_options options_;
-  function<void()> idle_{};
-  input_notify notify_{};
+  reloco::ref_cell<function<void()>> idle_{};
+  reloco::ref_cell<input_notify> notify_{};
 };
 
 } // namespace microview

@@ -18,7 +18,7 @@ namespace {
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 } // namespace
@@ -45,7 +45,7 @@ TEST(Application, ResizeLaysOutAgain) {
   ASSERT_TRUE(app.start());
   screen.resize({10, 3});
   ASSERT_TRUE(app.pump());
-  EXPECT_EQ(screen.frame().size(), (extent{10, 3}));
+  EXPECT_EQ(screen.frame()->size(), (extent{10, 3}));
   EXPECT_EQ(app.desktop().bounds(), (rect{0, 0, 10, 2}));
   EXPECT_EQ(app.status().bounds(), (rect{0, 2, 10, 1}));
 }

@@ -22,14 +22,13 @@ namespace detail::concat {
 
 // ---- part -----------------------------------------------------------------------------------------------------------
 
-MICROVIEW_INLINE concat_proxy::part::part(const concat_proxy &owner, const item_model &source) noexcept
-    : owner_(reloco::optional<const concat_proxy &>(owner)) {
+MICROVIEW_INLINE concat_proxy::part::part(const concat_proxy &owner, const item_model &source) noexcept {
   source.listen(*this);
   owner.join(*this);
 }
 
 MICROVIEW_INLINE concat_proxy::part::~part() {
-  if (const reloco::optional<const concat_proxy &> o = owner_.get()) {
+  if (const reloco::optional<const concat_proxy &> o = owner()) {
     o->leave(*this);
   }
 }
@@ -40,7 +39,7 @@ MICROVIEW_INLINE std::size_t concat_proxy::part::rows() const noexcept {
 }
 
 MICROVIEW_INLINE void concat_proxy::part::data_changed(const model_index &first, const model_index &last) const noexcept {
-  const reloco::optional<const concat_proxy &> o = owner_.get();
+  const reloco::optional<const concat_proxy &> o = owner();
   const std::size_t columns = o ? o->column_count({}) : 0;
   if (!o || hidden(first.valid() ? source()->parent(first) : model_index{}) || columns == 0 ||
       first.column() >= columns) {
@@ -52,84 +51,84 @@ MICROVIEW_INLINE void concat_proxy::part::data_changed(const model_index &first,
 }
 
 MICROVIEW_INLINE void concat_proxy::part::header_changed(orientation o, std::size_t first, std::size_t last) const noexcept {
-  if (const reloco::optional<const concat_proxy &> p = owner_.get(); p && p->parts_.front().as_ptr() == this) {
+  if (const reloco::optional<const concat_proxy &> p = owner(); p && p->parts_.front().as_ptr() == this) {
     p->emit_header_changed(o, first, last); // the titles are the first part's
   }
 }
 
 MICROVIEW_INLINE void concat_proxy::part::rows_inserting(const model_index &parent, std::size_t /*first*/,
                                                          std::size_t /*last*/) const noexcept {
-  if (owner_.get() && !hidden(parent)) {
-    owner_.get()->begin_reset();
+  if (owner() && !hidden(parent)) {
+    owner()->begin_reset();
   }
 }
 
 MICROVIEW_INLINE void concat_proxy::part::rows_inserted(const model_index &parent, std::size_t /*first*/,
                                                         std::size_t /*last*/) const noexcept {
-  if (owner_.get() && !hidden(parent)) {
-    owner_.get()->end_reset();
+  if (owner() && !hidden(parent)) {
+    owner()->end_reset();
   }
 }
 
 MICROVIEW_INLINE void concat_proxy::part::rows_removing(const model_index &parent, std::size_t /*first*/,
                                                         std::size_t /*last*/) const noexcept {
-  if (owner_.get() && !hidden(parent)) {
-    owner_.get()->begin_reset();
+  if (owner() && !hidden(parent)) {
+    owner()->begin_reset();
   }
 }
 
 MICROVIEW_INLINE void concat_proxy::part::rows_removed(const model_index &parent, std::size_t /*first*/,
                                                        std::size_t /*last*/) const noexcept {
-  if (owner_.get() && !hidden(parent)) {
-    owner_.get()->end_reset();
+  if (owner() && !hidden(parent)) {
+    owner()->end_reset();
   }
 }
 
 MICROVIEW_INLINE void concat_proxy::part::columns_inserting(const model_index &parent, std::size_t /*first*/,
                                                             std::size_t /*last*/) const noexcept {
-  if (owner_.get() && !hidden(parent)) {
-    owner_.get()->begin_reset();
+  if (owner() && !hidden(parent)) {
+    owner()->begin_reset();
   }
 }
 
 MICROVIEW_INLINE void concat_proxy::part::columns_inserted(const model_index &parent, std::size_t /*first*/,
                                                            std::size_t /*last*/) const noexcept {
-  if (owner_.get() && !hidden(parent)) {
-    owner_.get()->end_reset();
+  if (owner() && !hidden(parent)) {
+    owner()->end_reset();
   }
 }
 
 MICROVIEW_INLINE void concat_proxy::part::columns_removing(const model_index &parent, std::size_t /*first*/,
                                                            std::size_t /*last*/) const noexcept {
-  if (owner_.get() && !hidden(parent)) {
-    owner_.get()->begin_reset();
+  if (owner() && !hidden(parent)) {
+    owner()->begin_reset();
   }
 }
 
 MICROVIEW_INLINE void concat_proxy::part::columns_removed(const model_index &parent, std::size_t /*first*/,
                                                           std::size_t /*last*/) const noexcept {
-  if (owner_.get() && !hidden(parent)) {
-    owner_.get()->end_reset();
+  if (owner() && !hidden(parent)) {
+    owner()->end_reset();
   }
 }
 
 MICROVIEW_INLINE void concat_proxy::part::model_resetting() const noexcept {
-  if (owner_.get()) {
-    owner_.get()->begin_reset();
+  if (owner()) {
+    owner()->begin_reset();
   }
 }
 
 MICROVIEW_INLINE void concat_proxy::part::model_reset() const noexcept {
-  if (owner_.get()) {
-    owner_.get()->end_reset();
+  if (owner()) {
+    owner()->end_reset();
   }
 }
 
 MICROVIEW_INLINE void concat_proxy::part::model_gone() const noexcept {
   // The model has already let go of the part (source() is none), so views see its rows gone.
-  if (owner_.get()) {
-    owner_.get()->begin_reset();
-    owner_.get()->end_reset();
+  if (owner()) {
+    owner()->begin_reset();
+    owner()->end_reset();
   }
 }
 
@@ -138,12 +137,15 @@ MICROVIEW_INLINE void concat_proxy::part::model_gone() const noexcept {
 
 MICROVIEW_INLINE concat_proxy::~concat_proxy() {
   for (reloco::optional<const part &> p = parts_.front(); p; p = parts_.next(*p)) {
-    p->owner_.set(reloco::nullopt); // the parts stay with their models, attached to nothing
+    p->owner_.set(nullptr); // the parts stay with their models, attached to nothing
   }
 }
 
 MICROVIEW_INLINE void concat_proxy::join(const part &p) const noexcept {
   begin_reset();
+  RELOCO_UNSAFE("~concat_proxy clears owner_ of every part, and a part leaves as it goes: owner_ is null or live") {
+    p.owner_.set(reloco::value_ptr<const concat_proxy>(this));
+  }
   p.number_.set(next_number_.get());
   next_number_.set(next_number_.get() + 1);
   parts_.push_back(p);
@@ -155,7 +157,7 @@ MICROVIEW_INLINE void concat_proxy::leave(const part &p) const noexcept {
   if (parts_.contains(p)) {
     parts_.remove(p);
   }
-  p.owner_.set(reloco::nullopt);
+  p.owner_.set(nullptr);
   end_reset();
 }
 

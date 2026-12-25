@@ -21,25 +21,25 @@ namespace {
 
 constexpr command_id save_command = commands::user_commands + 1;
 
-std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(string_view s) { return std::string(s.to_std()); }
 std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 // Counts the save commands that reach it, and the keys nobody took.
 class counting_app : public application {
 public:
   using application::application;
-  mutable int saves{0};
-  mutable int stray_keys{0};
+  reloco::cell<int> saves{0};
+  reloco::cell<int> stray_keys{0};
 
 protected:
   void handle_unhandled(event &e) const noexcept override {
     if (e.is_command(save_command)) {
       e.clear();
-      ++saves;
+      saves.set(saves.get() + 1);
       return;
     }
     if (e.kind == event_kind::key) {
-      ++stray_keys;
+      stray_keys.set(stray_keys.get() + 1);
     }
     application::handle_unhandled(e);
   }
@@ -50,7 +50,7 @@ struct fixture {
   counting_app app{screen};
   window w{{0, 0, 30, 6}, "Form"};
   std::array<char, 32> buf{};
-  input_line line{{1, 1, 20, 1}, reloco::span<char>(buf.data(), buf.size())};
+  input_line line{{1, 1, 20, 1}, reloco::span<char>(buf)};
   fixture() {
     w.insert(line);
     app.desktop().insert(w);
@@ -84,8 +84,8 @@ TEST(KeyBindings, AReplacedTableChangesTheKeys) {
   f.app.set_key_bindings(keys);
   ASSERT_TRUE(run_input_script(f.app, f.screen, "key alt+x f2 f2"));
   EXPECT_TRUE(f.app.running()); // Alt+X is no longer bound
-  EXPECT_EQ(f.app.saves, 2);
-  EXPECT_EQ(f.app.stray_keys, 1); // Alt+X reached handle_unhandled as a key
+  EXPECT_EQ(f.app.saves.get(), 2);
+  EXPECT_EQ(f.app.stray_keys.get(), 1); // Alt+X reached handle_unhandled as a key
   ASSERT_TRUE(run_input_script(f.app, f.screen, "key ctrl+shift+q"));
   EXPECT_FALSE(f.app.running());
 }
@@ -96,23 +96,23 @@ TEST(KeyBindings, GlobalBindingsComeBeforeTheFocusedView) {
   static constexpr std::array<key_binding, 1> unhandled_only{{bind_char(U'a', modifiers::ctrl, save_command)}};
   f.app.set_key_bindings(unhandled_only);
   ASSERT_TRUE(run_input_script(f.app, f.screen, "type abc\nkey ctrl+a"));
-  EXPECT_EQ(f.app.saves, 0); // the input line took it
+  EXPECT_EQ(f.app.saves.get(), 0); // the input line took it
   static constexpr std::array<key_binding, 1> global{
       {bind_char(U'a', modifiers::ctrl, save_command, binding_scope::global)}};
   f.app.set_key_bindings(global);
   ASSERT_TRUE(run_input_script(f.app, f.screen, "key ctrl+a"));
-  EXPECT_EQ(f.app.saves, 1);
+  EXPECT_EQ(f.app.saves.get(), 1);
 }
 
 TEST(KeyBindings, EditingKeysFollowTheirTable) {
+  std::array<char, 64> undo{}; // before the fixture, whose line keeps it
   fixture f;
   static constexpr std::array<key_binding, 2> edit_keys{{
       bind_key(key::f5, modifiers::none, commands::select_all),
       bind_key(key::f8, modifiers::none, commands::undo),
   }};
   f.app.set_edit_key_bindings(edit_keys);
-  std::array<char, 64> undo{};
-  f.line.set_undo_buffer(reloco::span<char>(undo.data(), undo.size()));
+  f.line.set_undo_buffer(reloco::span<char>(undo));
   ASSERT_TRUE(run_input_script(f.app, f.screen, "type hello\nkey ctrl+a"));
   EXPECT_EQ(str(f.line.text()), "hello"); // Ctrl+A is no longer select all
   ASSERT_TRUE(run_input_script(f.app, f.screen, "key f5\ntype x"));

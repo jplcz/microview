@@ -41,8 +41,13 @@ struct quiet_meter final : meter {
 };
 
 std::string name_of(reloco::type_id t) {
-  const char *n = t.name();
-  return n != nullptr ? std::string(n) : std::string("(none)");
+  const char *RELOCO_STATIC_STR n = t.name();
+  if (n == nullptr) {
+    return "(none)";
+  }
+  RELOCO_UNSAFE("type names are NUL-terminated string literals or typeid names, which live for the whole program") {
+    return std::string(n);
+  }
 }
 
 } // namespace

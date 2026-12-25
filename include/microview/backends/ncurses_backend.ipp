@@ -8,9 +8,9 @@
 
 namespace microview {
 
-MICROVIEW_INLINE ncurses_backend::~ncurses_backend() { close(); }
+MICROVIEW_INLINE detail::ncurses::backend_state::~backend_state() { close(); }
 
-MICROVIEW_INLINE result<void> ncurses_backend::open() noexcept {
+MICROVIEW_INLINE result<void> detail::ncurses::backend_state::open() noexcept {
   RELOCO_UNSAFE(
       "ncurses calls on the screen newterm creates, null-checked; stdscr is that screen's while it is current") {
     if (screen_ != nullptr) {
@@ -37,7 +37,7 @@ MICROVIEW_INLINE result<void> ncurses_backend::open() noexcept {
   }
 }
 
-MICROVIEW_INLINE void ncurses_backend::close() noexcept {
+MICROVIEW_INLINE void detail::ncurses::backend_state::close() noexcept {
   RELOCO_UNSAFE("ends and frees the screen open() made, once, and nulls it") {
     if (screen_ != nullptr) {
       ::endwin();
@@ -47,13 +47,13 @@ MICROVIEW_INLINE void ncurses_backend::close() noexcept {
   }
 }
 
-MICROVIEW_INLINE extent ncurses_backend::size() const noexcept {
+MICROVIEW_INLINE extent detail::ncurses::backend_state::size() const noexcept {
   RELOCO_UNSAFE("stdscr is the open screen's window: read only while screen_ is non-null") {
     return screen_ != nullptr ? extent{getmaxx(stdscr), getmaxy(stdscr)} : extent{};
   }
 }
 
-MICROVIEW_INLINE capabilities ncurses_backend::caps() const noexcept {
+MICROVIEW_INLINE capabilities detail::ncurses::backend_state::caps() const noexcept {
   RELOCO_UNSAFE("COLORS is ncurses' global, set by start_color and only read here") {
     color_depth d = color_depth::mono;
     if (screen_ != nullptr && ::has_colors()) {
@@ -63,8 +63,9 @@ MICROVIEW_INLINE capabilities ncurses_backend::caps() const noexcept {
   }
 }
 
-MICROVIEW_INLINE result<void> ncurses_backend::present(const screen_buffer &frame,
-                                                       reloco::optional<const link_table &> /*links*/) noexcept {
+MICROVIEW_INLINE result<void>
+detail::ncurses::backend_state::present(const screen_buffer &frame,
+                                        reloco::optional<const link_table &> /*links*/) noexcept {
   RELOCO_UNSAFE("setcchar reads a NUL-terminated wide string of the cell's text and writes the local cchar_t; the "
                 "screen is open") {
     const color_depth depth = caps().colors;
@@ -89,12 +90,12 @@ MICROVIEW_INLINE result<void> ncurses_backend::present(const screen_buffer &fram
   }
 }
 
-MICROVIEW_INLINE void ncurses_backend::show_cursor(point p) noexcept {
+MICROVIEW_INLINE void detail::ncurses::backend_state::show_cursor(point p) noexcept {
   cursor_ = p;
   cursor_visible_ = true;
 }
 
-MICROVIEW_INLINE void ncurses_backend::refresh_size() noexcept {
+MICROVIEW_INLINE void detail::ncurses::backend_state::refresh_size() noexcept {
   RELOCO_UNSAFE("ioctl TIOCGWINSZ writes the local winsize; fileno reads the process' stdout") {
     struct ::winsize ws{};
     if (screen_ == nullptr || ::ioctl(::fileno(stdout), TIOCGWINSZ, &ws) != 0 || ws.ws_row == 0 || ws.ws_col == 0) {
@@ -107,7 +108,7 @@ MICROVIEW_INLINE void ncurses_backend::refresh_size() noexcept {
   }
 }
 
-MICROVIEW_INLINE result<bool> ncurses_backend::poll_event(event &out, int timeout_ms) noexcept {
+MICROVIEW_INLINE result<bool> detail::ncurses::backend_state::poll_event(event &out, int timeout_ms) noexcept {
   RELOCO_UNSAFE("get_wch writes the local wint_t; the screen is open") {
     if (resize_pending_) {
       resize_pending_ = false;
@@ -139,7 +140,7 @@ MICROVIEW_INLINE result<bool> ncurses_backend::poll_event(event &out, int timeou
   }
 }
 
-MICROVIEW_INLINE attr_t ncurses_backend::curses_attrs(attr a) noexcept {
+MICROVIEW_INLINE attr_t detail::ncurses::backend_state::curses_attrs(attr a) noexcept {
   attr_t r = A_NORMAL;
   r |= has(a, attr::bold) ? A_BOLD : 0;
   r |= has(a, attr::dim) ? A_DIM : 0;
@@ -150,7 +151,7 @@ MICROVIEW_INLINE attr_t ncurses_backend::curses_attrs(attr a) noexcept {
   return r;
 }
 
-MICROVIEW_INLINE event ncurses_backend::from_char(char32_t c) noexcept {
+MICROVIEW_INLINE event detail::ncurses::backend_state::from_char(char32_t c) noexcept {
   switch (c) {
   case 13:
   case 10:
@@ -169,7 +170,7 @@ MICROVIEW_INLINE event ncurses_backend::from_char(char32_t c) noexcept {
   return event::character(c);
 }
 
-MICROVIEW_INLINE bool ncurses_backend::special(int code, event &out) noexcept {
+MICROVIEW_INLINE bool detail::ncurses::backend_state::special(int code, event &out) noexcept {
   if (code >= KEY_F(1) && code <= KEY_F(12)) {
     static constexpr reloco::array<key, 12> f_keys{{key::f1, key::f2, key::f3, key::f4, key::f5, key::f6, key::f7,
                                                     key::f8, key::f9, key::f10, key::f11, key::f12}};
@@ -227,7 +228,7 @@ MICROVIEW_INLINE bool ncurses_backend::special(int code, event &out) noexcept {
   }
 }
 
-MICROVIEW_INLINE bool ncurses_backend::mouse(event &out) noexcept {
+MICROVIEW_INLINE bool detail::ncurses::backend_state::mouse(event &out) noexcept {
   RELOCO_UNSAFE("getmouse writes the local MEVENT") {
     MEVENT me{};
     if (::getmouse(&me) != OK) {

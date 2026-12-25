@@ -25,13 +25,11 @@ using namespace microview;
 namespace {
 
 // Collects what a sink is given.
-struct collected {
+struct RELOCO_OWNER collected {
   std::string text;
-  [[nodiscard]] reloco::sink as_sink() noexcept {
-    return reloco::sink{this, [](void *ctx, reloco::string_view sv) noexcept {
-                          // the sink's context is this struct.
-                          static_cast<collected *>(ctx)->text.append(sv.data(), sv.size());
-                        }};
+  void append(reloco::string_view sv) noexcept { text.append(sv.to_std()); }
+  [[nodiscard]] reloco::sink as_sink() noexcept RELOCO_LIFETIMEBOUND {
+    return reloco::sink::to<&collected::append>(*this);
   }
 };
 
@@ -133,7 +131,8 @@ struct small_tree final : item_model {
     return ids ? i.internal_id() : nth_child(0, i.row());
   }
 
-  model_index index(std::size_t row, std::size_t column, const model_index &parent) const noexcept override {
+  model_index index(std::size_t row, std::size_t column,
+                    const model_index &parent) const noexcept RELOCO_LIFETIMEBOUND override {
     if (parent.valid() && !ids) {
       return {};
     }
@@ -143,7 +142,7 @@ struct small_tree final : item_model {
     }
     return make_index(row, column, ids ? n : 0);
   }
-  model_index parent(const model_index &child) const noexcept override {
+  model_index parent(const model_index &child) const noexcept RELOCO_LIFETIMEBOUND override {
     if (!child.valid() || !ids) {
       return {};
     }
@@ -369,26 +368,31 @@ TEST(Model, KeysFallBackToAHashOfTheRows) {
 }
 
 TEST(Model, TheModelAllocatesFromItsAllocator) {
-  reloco::arena_allocator arena{reloco::arena_allocator_context(4096)};
+  const reloco::arena_allocator arena{reloco::arena_allocator_context(4096)};
   {
-    string_list_model list(arena.ref());
-    EXPECT_TRUE(list.allocator() == arena.ref());
-    EXPECT_EQ(arena.context()->bytes_reserved(), 0U);
-    ASSERT_TRUE(list.assign(fruit));
-    EXPECT_GT(arena.context()->bytes_reserved(), 0U);
+    // An arena is not Sync, so lending it is unsafe: nothing here shares the model across threads.
+    RELOCO_UNSAFE("the model and the arena stay on this thread, and the arena outlives the model") {
+      string_list_model list(arena.ref());
+      EXPECT_TRUE(list.allocator() == arena.ref());
+      EXPECT_EQ(arena.context()->bytes_reserved(), 0U);
+      ASSERT_TRUE(list.assign(fruit));
+      EXPECT_GT(arena.context()->bytes_reserved(), 0U);
+    }
   }
   // A value too big for the any's inline space comes from the model's allocator too.
-  reloco::arena_allocator values{reloco::arena_allocator_context(4096)};
+  const reloco::arena_allocator values{reloco::arena_allocator_context(4096)};
   {
-    const string_list_model list(values.ref());
-    struct big {
-      reloco::array<char, 128> bytes{};
-    };
-    const result<item_value> small = list.make_value(1);
-    EXPECT_EQ(values.context()->bytes_reserved(), 0U);
-    const result<item_value> large = list.make_value(big{});
-    ASSERT_TRUE(small && large);
-    EXPECT_GT(values.context()->bytes_reserved(), 0U);
+    RELOCO_UNSAFE("the model and the arena stay on this thread, and the arena outlives the model") {
+      const string_list_model list(values.ref());
+      struct big {
+        reloco::array<char, 128> bytes{};
+      };
+      const result<item_value> small = list.make_value(1);
+      EXPECT_EQ(values.context()->bytes_reserved(), 0U);
+      const result<item_value> large = list.make_value(big{});
+      ASSERT_TRUE(small && large);
+      EXPECT_GT(values.context()->bytes_reserved(), 0U);
+    }
   }
 }
 

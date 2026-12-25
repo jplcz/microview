@@ -15,6 +15,7 @@
 #include <microview/views/window.hpp>
 
 #include <array>
+#include <functional>
 
 using namespace microview;
 
@@ -29,9 +30,8 @@ TEST(Layout, AnchorsFollowTheOwnersEdges) {
   stretch.set_anchors(anchor::left | anchor::right | anchor::top);
   corner.set_anchors(anchor::right | anchor::bottom);
   centre.set_anchors(anchor::none);
-  for (view *v : {static_cast<view *>(&stays), static_cast<view *>(&right), static_cast<view *>(&stretch),
-                  static_cast<view *>(&corner), static_cast<view *>(&centre)}) {
-    w.insert(*v);
+  for (const view &v : std::array<std::reference_wrapper<const view>, 5>{stays, right, stretch, corner, centre}) {
+    w.insert(v);
   }
   w.set_bounds({0, 0, 50, 16}); // 10 wider, 4 taller
   EXPECT_EQ(stays.bounds(), (rect{2, 2, 10, 2}));

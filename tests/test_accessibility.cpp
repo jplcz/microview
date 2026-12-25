@@ -11,6 +11,8 @@
 #include <microview/views/widgets.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/unique_ptr.hpp>
+
 #include <memory>
 #include <string>
 #include <vector>
@@ -19,13 +21,12 @@ using namespace microview;
 
 namespace {
 
+// Appends what a sink writes to @p out (the sink borrows it).
+void append_std(std::string &out, reloco::string_view sv) noexcept { out.append(sv.to_std()); }
+
 std::string tree(const view &root, bool hidden_too = false) {
   std::string out;
-  reloco::sink s;
-  s.ctx = &out;
-  s.write_fn = [](void *ctx, reloco::string_view sv) noexcept {
-    static_cast<std::string *>(ctx)->append(sv.data(), sv.size());
-  };
+  reloco::sink s = reloco::sink::to<&append_std>(out);
   write_accessible_tree(root, s, hidden_too);
   return out;
 }
@@ -79,24 +80,24 @@ TEST(Accessibility, LeavesHiddenViewsOutUnlessAsked) {
 
 TEST(Accessibility, WalksADeepTreeAndTellsRolesAndDepths) {
   // Deeper than any recursion would comfortably go: the walk keeps no stack of its own.
-  std::vector<std::unique_ptr<group>> chain;
+  std::vector<reloco::unique_ptr<group>> chain;
   for (std::size_t i = 0; i < 200; ++i) {
-    chain.push_back(std::make_unique<group>(rect{0, 0, 10, 10}));
+    chain.push_back(reloco::unique_ptr<group>::try_create(rect{0, 0, 10, 10}).value());
     if (i > 0) {
-      chain[i - 1]->insert(*chain[i]);
+      chain.at(i - 1)->insert(*chain.at(i));
     }
   }
   std::size_t visits = 0;
   std::size_t deepest = 0;
-  walk_accessible(*chain[0], [&visits, &deepest](const accessible_node &n) noexcept {
+  walk_accessible(*chain.at(0), [&visits, &deepest](const accessible_node &n) noexcept {
     ++visits;
     deepest = n.depth > deepest ? n.depth : deepest;
     EXPECT_EQ(n.role, "group");
   });
   EXPECT_EQ(visits, chain.size());
   EXPECT_EQ(deepest, chain.size() - 1);
-  EXPECT_EQ(role_of(*chain[0]), "group");
+  EXPECT_EQ(role_of(*chain.at(0)), "group");
   while (!chain.empty()) {
-    chain.pop_back(); // innermost first, as they were put in
+    chain.resize(chain.size() - 1); // innermost first, as they were put in
   }
 }

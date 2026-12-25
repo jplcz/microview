@@ -23,6 +23,8 @@
 #include <microview/views/window.hpp>
 
 #include <reloco/array.hpp>
+#include <reloco/cell.hpp>
+#include <reloco/unique_ptr.hpp>
 
 #include <array>
 #include <cstdint>
@@ -34,15 +36,14 @@ using namespace microview;
 
 namespace {
 
-void script(application &app, memory_backend &screen, const char *lines) {
-  const std::string text(lines);
-  ASSERT_TRUE(run_input_script(app, screen, string_view(text.data(), text.size())));
+void script(const application &app, const memory_backend &screen, std::string_view lines) {
+  ASSERT_TRUE(run_input_script(app, screen, string_view(lines)));
 }
 
 std::string text_of(const item_model &m, const model_index &i) {
   const result<item_ref> v = m.data(i, item_role::display);
   const reloco::optional<string_view> s = v ? (*v)->text() : reloco::nullopt;
-  return s ? std::string(s->data(), s->size()) : std::string("?");
+  return s ? std::string(s->to_std()) : std::string("?");
 }
 
 // The selected rows of @p m, by their text, in row order.
@@ -74,7 +75,7 @@ void fill_fruit(const string_list_model &m) {
 
 // Rows "0", "1", ... loaded `page` at a time, up to `total`; with `later`, a fetch only asks, and `deliver` brings
 // the page.
-struct paged final : table_model {
+struct RELOCO_OWNER paged final : table_model {
   std::size_t total = 100;
   std::size_t page = 20;
   reloco::cell<std::size_t> loaded{0};
@@ -85,16 +86,16 @@ struct paged final : table_model {
 
   paged() {
     for (std::size_t i = 0; i < names.size(); ++i) {
-      names[i] = std::to_string(i);
+      names.at(i) = std::to_string(i);
     }
   }
   std::size_t rows() const noexcept override { return loaded.get(); }
   std::size_t columns() const noexcept override { return 1; }
-  result<item_ref> data(const model_index &i, item_role role) const noexcept override {
+  result<item_ref> data(const model_index &i, item_role role) const noexcept RELOCO_LIFETIMEBOUND override {
     if (role != item_role::display || !i.valid() || i.row() >= loaded.get()) {
       return lend(item_value{});
     }
-    return lend(make_value(string_view(names[i.row()].data(), names[i.row()].size())));
+    return lend(make_value(string_view(names.at(i.row()))));
   }
   bool can_fetch_more(const model_index &parent) const noexcept override {
     return !parent.valid() && loaded.get() < total && !asked.get();
@@ -121,23 +122,24 @@ struct paged final : table_model {
 };
 
 // One top-level node, "log", whose 50 rows load ten at a time under it.
-struct paged_tree final : item_model {
+struct RELOCO_OWNER paged_tree final : item_model {
   reloco::cell<std::size_t> loaded{0};
   reloco::cell<int> fetches{0};
   std::array<std::string, 50> names{};
 
   paged_tree() {
     for (std::size_t i = 0; i < names.size(); ++i) {
-      names[i] = "line " + std::to_string(i);
+      names.at(i) = "line " + std::to_string(i);
     }
   }
-  model_index index(std::size_t row, std::size_t column, const model_index &parent) const noexcept override {
+  model_index index(std::size_t row, std::size_t column,
+                    const model_index &parent) const noexcept RELOCO_LIFETIMEBOUND override {
     if (column != 0 || row >= row_count(parent)) {
       return {};
     }
     return make_index(row, 0, parent.valid() ? 2 + row : 1);
   }
-  model_index parent(const model_index &child) const noexcept override {
+  model_index parent(const model_index &child) const noexcept RELOCO_LIFETIMEBOUND override {
     return child.valid() && child.internal_id() >= 2 ? make_index(0, 0, 1) : model_index{};
   }
   std::size_t row_count(const model_index &parent) const noexcept override {
@@ -147,15 +149,15 @@ struct paged_tree final : item_model {
     return parent.internal_id() == 1 ? loaded.get() : 0;
   }
   std::size_t column_count(const model_index & /*parent*/) const noexcept override { return 1; }
-  result<item_ref> data(const model_index &i, item_role role) const noexcept override {
+  result<item_ref> data(const model_index &i, item_role role) const noexcept RELOCO_LIFETIMEBOUND override {
     if (role != item_role::display || !i.valid()) {
       return lend(item_value{});
     }
     if (i.internal_id() == 1) {
       return lend(make_value(string_view("log")));
     }
-    const std::string &n = names[i.internal_id() - 2];
-    return lend(make_value(string_view(n.data(), n.size())));
+    const std::string &n = names.at(i.internal_id() - 2);
+    return lend(make_value(string_view(n)));
   }
   bool can_fetch_more(const model_index &parent) const noexcept override {
     return parent.valid() && parent.internal_id() == 1 && loaded.get() < names.size();
@@ -312,7 +314,7 @@ TEST(Concat, PartsModelsAndTheProxyGoInAnyOrder) {
   }
   EXPECT_EQ(all.row_count({}), 5U); // the part went first, then its list
   {
-    auto b = std::make_unique<string_list_model>();
+    auto b = reloco::unique_ptr<string_list_model>::try_create().value();
     ASSERT_TRUE(b->append("rock"));
     concat_proxy::part pb(all, *b);
     b.reset(); // the list goes first: the part stays, empty
@@ -320,7 +322,7 @@ TEST(Concat, PartsModelsAndTheProxyGoInAnyOrder) {
     EXPECT_FALSE(pb.source());
   }
   {
-    auto lonely = std::make_unique<concat_proxy>();
+    auto lonely = reloco::unique_ptr<concat_proxy>::try_create().value();
     concat_proxy::part pc(*lonely, a);
     lonely.reset(); // the proxy goes first: the part stays with its list
     ASSERT_TRUE(a.append("lime"));

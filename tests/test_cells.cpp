@@ -41,16 +41,15 @@ template <typename T> item_value value_of(T &&v) {
 std::string screen_row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 bool shows(const memory_backend &m, int y, const std::string &text) {
   return screen_row(m, y).find(text) != std::string::npos;
 }
 
-void script(application &app, memory_backend &screen, const char *lines) {
-  const std::string text(lines);
-  ASSERT_TRUE(run_input_script(app, screen, string_view(text.data(), text.size())));
+void script(const application &app, const memory_backend &screen, std::string_view lines) {
+  ASSERT_TRUE(run_input_script(app, screen, string_view(lines)));
 }
 
 struct task {
@@ -65,13 +64,8 @@ task make_task(string_view title, int done, bool finished = false) {
   return task{s ? std::move(*s) : reloco::string{}, done, finished};
 }
 
-check_painter check;
-progress_painter progress(100);
-styled_text_painter loud([](const item_model &, const model_index &, const style &base) noexcept {
-  style s = base;
-  s.attrs = attr::bold;
-  return s;
-});
+const check_painter check;
+const progress_painter progress(100);
 
 const reloco::array<vector_column<task>, 3> task_columns{{
     {"",
@@ -120,6 +114,12 @@ const reloco::array<vector_column<task>, 3> task_columns{{
 }};
 
 struct task_table {
+  // Not Sync (its function sits in a cell), so not a global: the table owns it, before the columns that name it.
+  const styled_text_painter loud{[](const item_model &, const model_index &, const style &base) noexcept {
+    style s = base;
+    s.attrs = attr::bold;
+    return s;
+  }};
   vector_table_model<task> tasks{task_columns};
   std::array<table_column, 3> columns{{
       {"", 5, text_align::left, 3, false, check},

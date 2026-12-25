@@ -9,16 +9,17 @@
 namespace microview {
 
 MICROVIEW_INLINE structo_uart_backend::~structo_uart_backend() {
-  notify_ = {};
+  *notify_.borrow_mut() = {};
   close();
 }
 
-MICROVIEW_INLINE bool structo_uart_backend::notify_input(input_notify notify) noexcept {
-  notify_ = options_.rx_interrupt ? std::move(notify) : input_notify{};
-  return static_cast<bool>(notify_);
+MICROVIEW_INLINE bool structo_uart_backend::notify_input(input_notify notify) const noexcept {
+  const auto slot = notify_.borrow_mut();
+  *slot = options_.rx_interrupt ? std::move(notify) : input_notify{};
+  return static_cast<bool>(*slot);
 }
 
-MICROVIEW_INLINE result<void> structo_uart_backend::open() noexcept {
+MICROVIEW_INLINE result<void> structo_uart_backend::open() const noexcept {
   if (!uart_) {
     return reloco::unexpected(error::invalid_argument);
   }
@@ -34,7 +35,8 @@ MICROVIEW_INLINE std::uint64_t structo_uart_backend::now_ms() const noexcept {
   return t ? t->duration_since(reloco::instant()).as_millis() + 1U : 0U; // 0 means "no clock"
 }
 
-MICROVIEW_INLINE result<std::size_t> structo_uart_backend::read_some(reloco::span<char> buf, int timeout_ms) noexcept {
+MICROVIEW_INLINE result<std::size_t> structo_uart_backend::read_some(reloco::span<char> buf,
+                                                                     int timeout_ms) const noexcept {
   const std::uint64_t start = now_ms();
   std::uint64_t polls = 0;
   for (;;) {
@@ -63,8 +65,8 @@ MICROVIEW_INLINE result<std::size_t> structo_uart_backend::read_some(reloco::spa
         return std::size_t{0};
       }
     }
-    if (idle_) {
-      idle_();
+    if (const auto idle = idle_.borrow_mut(); *idle) {
+      (*idle)();
     }
   }
 }

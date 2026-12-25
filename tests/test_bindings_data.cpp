@@ -29,8 +29,7 @@ std::string str(reloco::optional<const reloco::json &> j) {
   if (!j || !j->is_string()) {
     return "<none>";
   }
-  const string_view s = j->get<string_view>().value();
-  return {s.data(), s.size()};
+  return std::string(j->get<string_view>().value().to_std());
 }
 
 // The value at @p pointer, borrowed from @p d for the look alone.
@@ -92,7 +91,7 @@ TEST(DataBindings, ShowsValuesAndTakesWhatIsTyped) {
   EXPECT_EQ(str(f.data.get("/user/name")), "Ada!");
   EXPECT_EQ(f.echo.text(), "Ada!"); // the other view bound there
   ASSERT_EQ(f.changes.size(), 1U);
-  EXPECT_EQ(f.changes[0], "/user/name");
+  EXPECT_EQ(f.changes.at(0), "/user/name");
 
   ASSERT_TRUE(f.data.set("/user", reloco::json::parse(R"({"name": "Grace"})").value())); // around it
   EXPECT_EQ(*f.name.text(), "Grace");
@@ -116,8 +115,8 @@ TEST(DataBindings, TakesTheViewsValueWhenThereIsNone) {
 }
 
 TEST(DataBindings, IndexesAndArrays) {
+  static constexpr std::array<string_view, 3> sizes{"S", "M", "L"};
   fixture f;
-  constexpr std::array<string_view, 3> sizes{"S", "M", "L"};
   radio_buttons size({1, 7, 10, 3}, sizes);
   list_box pick({20, 7, 10, 3});
   pick.set_items(sizes);
@@ -166,11 +165,11 @@ TEST(DataBindings, FromDocuments) {
   ASSERT_TRUE(doc);
   const result<reloco::string> dumped = doc->dump();
   ASSERT_TRUE(dumped);
-  const std::string out(dumped->data(), dumped->size());
+  const std::string out(dumped->view().to_std());
   EXPECT_NE(out.find(R"("bind":"/name")"), std::string::npos) << out;
 
   view_set bad;
   EXPECT_FALSE(bad.load(string_view(R"({"type": "check", "text": "x", "bind": "name"})"), error));
-  EXPECT_EQ(std::string(error.message.data(), error.message.size()), "expected a JSON Pointer, such as /user/name");
+  EXPECT_EQ(std::string(error.message.view().to_std()), "expected a JSON Pointer, such as /user/name");
   app.desktop().remove(*root);
 }

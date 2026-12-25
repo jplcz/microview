@@ -649,7 +649,7 @@ MICROVIEW_INLINE void ansi_input_decoder::finish_csi(char final_byte, input_queu
 
 // ---- ansi_backend -----------------------------------------------------------------------------------------------
 
-MICROVIEW_INLINE result<void> ansi_backend::open() noexcept {
+MICROVIEW_INLINE result<void> detail::ansi::backend_state::open() noexcept {
   if (open_) {
     return {};
   }
@@ -706,7 +706,7 @@ MICROVIEW_INLINE result<void> ansi_backend::open() noexcept {
   return {};
 }
 
-MICROVIEW_INLINE void ansi_backend::request_size() noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::request_size() noexcept {
   // Save the cursor, go as far right and down as the terminal lets us, report where that is, restore.
   writer_.raw("\x1b"
               "7\x1b[999;999H\x1b[6n\x1b"
@@ -715,7 +715,7 @@ MICROVIEW_INLINE void ansi_backend::request_size() noexcept {
   expect_report(false);
 }
 
-MICROVIEW_INLINE void ansi_backend::expect_report(bool origin) noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::expect_report(bool origin) noexcept {
   if (reports_ >= 8) {
     return; // the terminal answers nothing, it seems: no more questions
   }
@@ -726,26 +726,26 @@ MICROVIEW_INLINE void ansi_backend::expect_report(bool origin) noexcept {
   decoder_.expect_cursor_report();
 }
 
-MICROVIEW_INLINE void ansi_backend::request_origin(int row) noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::request_origin(int row) noexcept {
   writer_.raw("\r\x1b[6n"); // the first column: the report cannot be mistaken for Shift+F3
   writer_.flush();
   asked_row_ = row; // frames drawn before the answer move the cursor, not where it was asked from
   expect_report(true);
 }
 
-MICROVIEW_INLINE void ansi_backend::erase_rows(int origin) noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::erase_rows(int origin) noexcept {
   for (int y = 0; y < size_.height; ++y) {
     writer_.move_to({0, origin + y});
     writer_.raw("\x1b[2K");
   }
 }
 
-MICROVIEW_INLINE void ansi_backend::request_clipboard() noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::request_clipboard() noexcept {
   writer_.raw("\x1b]52;c;?\x1b\\");
   writer_.flush();
 }
 
-MICROVIEW_INLINE bool ansi_backend::read_clipboard(const reloco::sink &out) noexcept {
+MICROVIEW_INLINE bool detail::ansi::backend_state::read_clipboard(const reloco::sink &out) noexcept {
   if (!have_clipboard_cache_) {
     return false;
   }
@@ -753,7 +753,7 @@ MICROVIEW_INLINE bool ansi_backend::read_clipboard(const reloco::sink &out) noex
   return true;
 }
 
-MICROVIEW_INLINE void ansi_backend::take_decoder_text() noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::take_decoder_text() noexcept {
   input_queue &out = queue_;
   if (decoder_.take_paste()) {
     decoder_.move_text_to(clipboard_cache_);
@@ -769,7 +769,7 @@ MICROVIEW_INLINE void ansi_backend::take_decoder_text() noexcept {
   }
 }
 
-MICROVIEW_INLINE void ansi_backend::set_clipboard(string_view text) noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::set_clipboard(string_view text) noexcept {
   have_clipboard_cache_ = false; // the program's own copy is newer than the terminal's
   if (!options_.osc52_clipboard || !open_) {
     return;
@@ -792,7 +792,7 @@ MICROVIEW_INLINE void ansi_backend::set_clipboard(string_view text) noexcept {
   writer_.flush();
 }
 
-MICROVIEW_INLINE void ansi_backend::close() noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::close() noexcept {
   if (!open_) {
     return;
   }
@@ -830,8 +830,8 @@ MICROVIEW_INLINE void ansi_backend::close() noexcept {
   writer_.flush();
 }
 
-MICROVIEW_INLINE result<void> ansi_backend::present(const screen_buffer &frame,
-                                                    reloco::optional<const link_table &> links) noexcept {
+MICROVIEW_INLINE result<void>
+detail::ansi::backend_state::present(const screen_buffer &frame, reloco::optional<const link_table &> links) noexcept {
   point at{-1, -1}; // where the terminal's cursor is; unknown at first
   if (options_.synchronized_output) {
     writer_.raw("\x1b[?2026h"); // the terminal holds the frame until 2026l: no tearing
@@ -896,7 +896,7 @@ MICROVIEW_INLINE result<void> ansi_backend::present(const screen_buffer &frame,
   return previous_.assign(frame);
 }
 
-MICROVIEW_INLINE void ansi_backend::write_link(std::uint16_t id, string_view uri) noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::write_link(std::uint16_t id, string_view uri) noexcept {
   if (id == 0 || uri.empty()) {
     writer_.raw("\x1b]8;;\x1b\\");
     return;
@@ -1034,7 +1034,7 @@ inline void write_sixel(ansi_writer &out, const sixel_source &src) noexcept {
 
 } // namespace detail::ansi
 
-MICROVIEW_INLINE std::uint32_t ansi_backend::attach_image(const pixmap &image, extent cells) noexcept {
+MICROVIEW_INLINE std::uint32_t detail::ansi::backend_state::attach_image(const pixmap &image, extent cells) noexcept {
   if ((options_.graphics != graphics_protocol::kitty && options_.graphics != graphics_protocol::sixel) || !open_ ||
       !detail::image_table<16>::fits(image, cells)) {
     return 0;
@@ -1051,14 +1051,14 @@ MICROVIEW_INLINE std::uint32_t ansi_backend::attach_image(const pixmap &image, e
   return id;
 }
 
-MICROVIEW_INLINE void ansi_backend::release_image(std::uint32_t id) noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::release_image(std::uint32_t id) noexcept {
   if (images_.remove(id) && options_.graphics == graphics_protocol::kitty && open_) {
     microfmt::format_to(writer_.as_sink(), "\x1b_Ga=d,d=I,i={},q=2\x1b\\", id); // its placements too
   }
   shown_.retain([id](const detail::ansi::image_area &a) noexcept { return a.id != id; });
 }
 
-MICROVIEW_INLINE void ansi_backend::send_kitty(const detail::ansi::image_entry &e) noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::send_kitty(const detail::ansi::image_entry &e) noexcept {
   // RGBA bytes, in base64, in chunks of at most 4096 characters.
   constexpr std::size_t chunk = 4096;
   constexpr std::size_t group_pixels = 12; // 48 bytes: 64 characters, no padding but at the end
@@ -1096,7 +1096,7 @@ MICROVIEW_INLINE void ansi_backend::send_kitty(const detail::ansi::image_entry &
   writer_.raw("\x1b\\");
 }
 
-MICROVIEW_INLINE void ansi_backend::find_images(const screen_buffer &frame) noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::find_images(const screen_buffer &frame) noexcept {
   found_.clear();
   if (images_.empty()) {
     return;
@@ -1134,7 +1134,7 @@ MICROVIEW_INLINE void ansi_backend::find_images(const screen_buffer &frame) noex
   }
 }
 
-MICROVIEW_INLINE void ansi_backend::show_images() noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::show_images() noexcept {
   const auto same_areas = [this](std::uint32_t id) noexcept {
     std::size_t a = 0;
     std::size_t b = 0;
@@ -1209,7 +1209,7 @@ MICROVIEW_INLINE void ansi_backend::show_images() noexcept {
   std::swap(shown_, found_);
 }
 
-MICROVIEW_INLINE result<bool> ansi_backend::poll_event(event &out, int timeout_ms) noexcept {
+MICROVIEW_INLINE result<bool> detail::ansi::backend_state::poll_event(event &out, int timeout_ms) noexcept {
   // Values, not the result copied: gcc 11 and 12 copy a result<bool> through its converting constructor, which
   // reads the bool from `operator bool` (has a value), so false would come back true.
   for (;;) {
@@ -1231,7 +1231,7 @@ MICROVIEW_INLINE result<bool> ansi_backend::poll_event(event &out, int timeout_m
   }
 }
 
-MICROVIEW_INLINE result<bool> ansi_backend::poll_terminal(event &out, int timeout_ms) noexcept {
+MICROVIEW_INLINE result<bool> detail::ansi::backend_state::poll_terminal(event &out, int timeout_ms) noexcept {
   // May return false before the timeout when input arrived that made no event (a focus report, for instance):
   // callers poll in a loop anyway. A zero timeout never turns half a sequence into keys: only a poll that waited for
   // the rest (or expire_pending_input, from a reactor's timer) does, so a sequence split across reads stays whole.
@@ -1277,13 +1277,13 @@ MICROVIEW_INLINE result<bool> ansi_backend::poll_terminal(event &out, int timeou
   return true;
 }
 
-MICROVIEW_INLINE void ansi_backend::expire_pending_input() noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::expire_pending_input() noexcept {
   if (decoder_.pending()) {
     decoder_.flush(queue_);
   }
 }
 
-MICROVIEW_INLINE void ansi_backend::set_size(extent s) noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::set_size(extent s) noexcept {
   if (s == terminal_) {
     return;
   }
@@ -1300,7 +1300,7 @@ MICROVIEW_INLINE void ansi_backend::set_size(extent s) noexcept {
   (void)queue_.push(event::resized(size_));
 }
 
-MICROVIEW_INLINE void ansi_backend::take_origin(int row) noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::take_origin(int row) noexcept {
   const int last = terminal_.height - size_.height;
   row = row < 0 ? 0 : (row > last ? last : row);
   if (row == origin_) {
@@ -1315,7 +1315,7 @@ MICROVIEW_INLINE void ansi_backend::take_origin(int row) noexcept {
   (void)previous_.resize({});
 }
 
-MICROVIEW_INLINE void ansi_backend::take_probe_answer(const terminal_reply &reply) noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::take_probe_answer(const terminal_reply &reply) noexcept {
   if (!probing_) {
     return; // device attributes nobody asked for here
   }
@@ -1331,22 +1331,22 @@ MICROVIEW_INLINE void ansi_backend::take_probe_answer(const terminal_reply &repl
   }
 }
 
-MICROVIEW_INLINE capabilities ansi_backend::caps() const noexcept {
+MICROVIEW_INLINE capabilities detail::ansi::backend_state::caps() const noexcept {
   return {options_.colors, options_.unicode, options_.mouse, options_.graphics};
 }
 
-MICROVIEW_INLINE extent ansi_backend::cell_pixels() const noexcept { return options_.cell_pixels; }
+MICROVIEW_INLINE extent detail::ansi::backend_state::cell_pixels() const noexcept { return options_.cell_pixels; }
 
-MICROVIEW_INLINE void ansi_backend::show_cursor(point p) noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::show_cursor(point p) noexcept {
   cursor_ = p;
   cursor_visible_ = true;
 }
 
-MICROVIEW_INLINE int ansi_backend::pending_input_timeout_ms() const noexcept {
+MICROVIEW_INLINE int detail::ansi::backend_state::pending_input_timeout_ms() const noexcept {
   return decoder_.pending() ? options_.escape_timeout_ms : -1;
 }
 
-MICROVIEW_INLINE void ansi_backend::refresh_size() noexcept {
+MICROVIEW_INLINE void detail::ansi::backend_state::refresh_size() noexcept {
   if (options_.query_size) {
     request_size();
   }

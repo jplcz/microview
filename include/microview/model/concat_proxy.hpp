@@ -43,8 +43,11 @@ public:
   /** @brief A model's place in a `concat_proxy`: its rows show while the part lives. */
   class RELOCO_POINTER MICROVIEW_API part final : public model_listener {
   public:
-    /** @brief Shows @p source's rows after those of the parts made before (a reset of @p owner). */
-    part(const concat_proxy &owner RELOCO_LIFETIMEBOUND RELOCO_LIFETIME_CAPTURE_BY_THIS, const item_model &source) noexcept;
+    /**
+     * @brief Shows @p source's rows after those of the parts made before (a reset of @p owner). Neither need outlive
+     * the part: each takes it off as it goes (Pin + Drop), and the part then shows nothing.
+     */
+    part(const concat_proxy &owner, const item_model &source) noexcept;
     ~part() override;
     part(const part &) = delete;
     part &operator=(const part &) = delete;
@@ -73,10 +76,18 @@ public:
     void model_reset() const noexcept override;
     void model_gone() const noexcept override;
 
+    // The proxy, while it lives: it clears the link as it goes, and the part leaves it as it does.
+    [[nodiscard]] reloco::optional<const concat_proxy &> owner() const noexcept {
+      RELOCO_UNSAFE("~concat_proxy clears owner_ of every part, and a part leaves its proxy as it goes: owner_ is "
+                    "null or live") {
+        return owner_.get().as_mut();
+      }
+    }
+
     // A change below the top level: not shown, so not passed on.
     [[nodiscard]] static bool hidden(const model_index &parent) noexcept { return parent.valid(); }
 
-    reloco::cell<reloco::optional<const concat_proxy &>> owner_; // none once the proxy went
+    reloco::cell<reloco::value_ptr<const concat_proxy>> owner_{}; // null once the proxy went
     reloco::pin_list_hook hook_;             // on owner_'s parts
     reloco::cell<std::uint64_t> number_{0};
   };

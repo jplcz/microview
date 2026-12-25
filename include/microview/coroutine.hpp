@@ -152,7 +152,7 @@ protected:
 /** @brief Awaitable of `show_popup(view_host&, popup&, point)`. */
 class [[nodiscard]] RELOCO_POINTER own_popup_wait : public popup_wait<command_id> {
 public:
-  own_popup_wait(view_host &host RELOCO_LIFETIMEBOUND, const popup &p RELOCO_LIFETIMEBOUND, point at) noexcept
+  own_popup_wait(const view_host &host RELOCO_LIFETIMEBOUND, const popup &p RELOCO_LIFETIMEBOUND, point at) noexcept
       : popup_wait(host, 0), popup_(p), at_(at) {}
 
   bool await_suspend(std::coroutine_handle<> h RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
@@ -196,8 +196,8 @@ private:
 /** @brief Awaitable of `pick`. */
 class [[nodiscard]] RELOCO_POINTER list_wait : public popup_wait<std::size_t> {
 public:
-  list_wait(view_host &host RELOCO_LIFETIMEBOUND, reloco::span<const string_view> items RELOCO_LIFETIMEBOUND, int width,
-            int rows, std::size_t current, point at) noexcept
+  list_wait(const view_host &host RELOCO_LIFETIMEBOUND, reloco::span<const string_view> items RELOCO_LIFETIMEBOUND,
+            int width, int rows, std::size_t current, point at) noexcept
       : popup_wait(host, no_pick), items_(items), width_(width), rows_(rows), current_(current), at_(at) {}
 
   bool await_suspend(std::coroutine_handle<> h RELOCO_LIFETIME_CAPTURE_BY_THIS) noexcept {
@@ -240,7 +240,7 @@ inline dialog_wait show_message(const application &app RELOCO_LIFETIMEBOUND, con
 }
 
 /** @brief `co_await`: shows @p p at @p screen_pos and gives its result: 0 if it was already open, or on stop. */
-inline own_popup_wait show_popup(view_host &host RELOCO_LIFETIMEBOUND, const popup &p RELOCO_LIFETIMEBOUND,
+inline own_popup_wait show_popup(const view_host &host RELOCO_LIFETIMEBOUND, const popup &p RELOCO_LIFETIMEBOUND,
                                  point screen_pos) noexcept {
   return {host, p, screen_pos};
 }
@@ -257,8 +257,9 @@ inline menu_wait show_menu(const view &from, point local, reloco::span<const men
  * @brief `co_await`: pops up a list of @p items (which must outlive the wait) @p width wide and at most @p rows
  * tall at @p screen_pos and gives the index picked: `no_pick` for none, or when the host's list is already open.
  */
-inline list_wait pick(view_host &host RELOCO_LIFETIMEBOUND, reloco::span<const string_view> items RELOCO_LIFETIMEBOUND,
-                      int width, int rows, std::size_t current, point screen_pos) noexcept {
+inline list_wait pick(const view_host &host RELOCO_LIFETIMEBOUND,
+                      reloco::span<const string_view> items RELOCO_LIFETIMEBOUND, int width, int rows,
+                      std::size_t current, point screen_pos) noexcept {
   return {host, items, width, rows, current, screen_pos};
 }
 

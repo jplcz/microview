@@ -34,7 +34,7 @@ namespace {
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 bool on_screen(const memory_backend &m, const std::string &part) {
@@ -46,12 +46,12 @@ bool on_screen(const memory_backend &m, const std::string &part) {
   return false;
 }
 
-std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(string_view s) { return std::string(s.to_std()); }
 std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
-char32_t char_at(const memory_backend &m, int x, int y) { return m.frame().at({x, y}).ch; }
+char32_t char_at(const memory_backend &m, int x, int y) { return m.frame()->at({x, y}).ch; }
 
-void script(application &app, memory_backend &screen, const char *text) {
+void script(const application &app, const memory_backend &screen, const char *text) {
   ASSERT_TRUE(run_input_script(app, screen, text));
 }
 
@@ -236,8 +236,8 @@ TEST(TreeTable, OpensAndClosesRowsInTheFirstColumn) {
                reloco::span<table_column>(columns.data(), columns.size()),
                reloco::span<tree_node>(nodes.data(), nodes.size())};
   t.on_cell([&sizes](std::size_t node, std::size_t column, const reloco::sink &out) noexcept {
-    if (column == 1 && sizes[node] > 0) {
-      microfmt::format_to(out, "{}", sizes[node]);
+    if (column == 1 && sizes.at(node) > 0) {
+      microfmt::format_to(out, "{}", sizes.at(node));
     } else if (column == 0) {
       out.write(node == 0 ? "src"
                           : (node == 1 ? "main.cpp" : (node == 2 ? "util.cpp" : (node == 3 ? "docs" : "a.md"))));
@@ -263,7 +263,7 @@ TEST(TreeTable, OpensAndClosesRowsInTheFirstColumn) {
   EXPECT_EQ(t.current_column(), 1U); // already open: Right goes on to the next column
   // A click on docs' marker: the table is at (1, 1), its header on y 1, docs on its fourth row; cells are padded.
   script(app, screen, "click 2 5");
-  EXPECT_FALSE(nodes[3].open);
+  EXPECT_FALSE(nodes.at(3).open);
   EXPECT_EQ(t.row_count(), 4U);
   app.stop();
 }
@@ -348,7 +348,7 @@ TEST(MaskedInput, UndoesEditsAndCutsCopiesAndPastes) {
 TEST(HexView, EditsBytesInHexAndText) {
   std::array<std::uint8_t, 40> data{};
   for (std::size_t i = 0; i < data.size(); ++i) {
-    data[i] = static_cast<std::uint8_t>(0x40 + i);
+    data.at(i) = static_cast<std::uint8_t>(0x40 + i);
   }
   memory_backend screen{{80, 10}};
   application app{screen};
@@ -362,20 +362,20 @@ TEST(HexView, EditsBytesInHexAndText) {
   EXPECT_TRUE(on_screen(screen, "00001000  40 41 42"));
   EXPECT_TRUE(on_screen(screen, "@ABCDEFGHIJKLMNO"));
   script(app, screen, "type 7f");
-  EXPECT_EQ(data[0], 0x7f);
+  EXPECT_EQ(data.at(0), 0x7f);
   EXPECT_EQ(hex.offset(), 1U);
   script(app, screen, "key down\nkey ctrl+t\ntype Z");
-  EXPECT_EQ(data[17], 'Z');
+  EXPECT_EQ(data.at(17), 'Z');
   EXPECT_TRUE(hex.in_text());
   script(app, screen, "key ctrl+z");
-  EXPECT_EQ(data[17], 0x51);
+  EXPECT_EQ(data.at(17), 0x51);
   script(app, screen, "key ctrl+z");
-  EXPECT_EQ(data[0], 0x40);
+  EXPECT_EQ(data.at(0), 0x40);
   script(app, screen, "key ctrl+y");
-  EXPECT_EQ(data[0], 0x7f);
+  EXPECT_EQ(data.at(0), 0x7f);
   hex.set_read_only(true);
   script(app, screen, "key ctrl+home\ntype Q");
-  EXPECT_EQ(data[0], 0x7f);
+  EXPECT_EQ(data.at(0), 0x7f);
   app.stop();
 }
 

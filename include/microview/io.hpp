@@ -69,7 +69,7 @@ public:
       timers_.on_expiry([self]() noexcept { self->pump(); });
       escape_.on_expiry([self]() noexcept {
         // No more of the sequence came: a lone ESC is the Escape key.
-        self->on_output([](backend &b) noexcept { b.expire_pending_input(); });
+        self->app_.output().expire_pending_input();
         self->pump();
       });
       ticker_.on_expiry([self]() noexcept { self->pump(); });
@@ -97,12 +97,12 @@ public:
       return r;
     }
     if constexpr (std::is_same_v<source_type, int>) {
-      if (const int fd = on_output([](const backend &b) noexcept { return b.input_descriptor(); }); fd >= 0) {
+      if (const int fd = app_.output().input_descriptor(); fd >= 0) {
         return watch(fd);
       }
     }
     // Interrupt-driven devices wake the reactor themselves: a completion post is safe from an interrupt handler.
-    if (on_output([this](backend &b) noexcept { return b.notify_input([this]() noexcept { (void)redraw_.post(); }); })) {
+    if (app_.output().notify_input([this]() noexcept { (void)redraw_.post(); })) {
       notified_.set(true);
       const auto busy = busy_.borrow_mut();
       busy->emplace(reactor_); // nothing else is armed for the input: keep run() going until the application quits
@@ -173,7 +173,7 @@ private:
     if (*handled >= batch_) {
       (void)redraw_.post(); // more is waiting: let other work run first, then come back
     }
-    const int wait = on_output([](const backend &b) noexcept { return b.pending_input_timeout_ms(); });
+    const int wait = app_.output().pending_input_timeout_ms();
     if (wait >= 0) {
       escape_.start_after(reactor_, reloco::duration::from_millis(static_cast<unsigned>(wait)));
     }
@@ -197,7 +197,7 @@ private:
       if (!signo || !app_.running()) {
         return; // cancelled
       }
-      on_output([](backend &b) noexcept { b.refresh_size(); });
+      app_.output().refresh_size();
       pump();
       wait_for_signal();
     });
@@ -219,7 +219,7 @@ private:
     (void)input_.cancel();
     if (notified_.get()) {
       notified_.set(false);
-      (void)on_output([](backend &b) noexcept { return b.notify_input({}); });
+      (void)app_.output().notify_input({});
     }
     {
       const auto busy = busy_.borrow_mut();
@@ -234,12 +234,6 @@ private:
       (*signals)->cancel();
     }
 #endif
-  }
-
-  // A call into the application's backend, borrowed for that call alone.
-  template <typename F> decltype(auto) on_output(F &&f) const noexcept {
-    const auto out = app_.output();
-    return std::forward<F>(f)(*out);
   }
 
   const application &app_;

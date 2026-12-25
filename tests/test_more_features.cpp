@@ -23,10 +23,12 @@
 #include <microview/views/widgets.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/cell.hpp>
 #include <reloco/default_allocator.hpp>
+#include <reloco/unique_ptr.hpp>
 
 #include <array>
-#include <memory>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -34,10 +36,24 @@ using namespace microview;
 
 namespace {
 
+// What the announcer said, shared with the test that reads it (Rust: a `RefCell<Vec<String>>` the closure borrows).
+struct announcements {
+  reloco::ref_cell<std::vector<std::string>> lines{};
+
+  void add(string_view s) const { lines.borrow_mut()->emplace_back(s.to_std()); }
+  [[nodiscard]] bool empty() const { return lines.borrow()->empty(); }
+  [[nodiscard]] std::size_t size() const { return lines.borrow()->size(); }
+  // The last thing said; empty when nothing was.
+  [[nodiscard]] std::string back() const {
+    const auto l = lines.borrow();
+    return l->empty() ? std::string() : l->at(l->size() - 1);
+  }
+};
+
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 bool on_screen(const memory_backend &m, const std::string &part) {
@@ -49,10 +65,10 @@ bool on_screen(const memory_backend &m, const std::string &part) {
   return false;
 }
 
-std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(string_view s) { return std::string(s.to_std()); }
 std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
-void script(application &app, memory_backend &screen, const char *text) {
+void script(const application &app, const memory_backend &screen, const char *text) {
   ASSERT_TRUE(run_input_script(app, screen, text));
 }
 
@@ -92,12 +108,12 @@ TEST(ThemeOverlays, LogLevelsAndGaugesFollowTheTheme) {
   ASSERT_TRUE(app.start());
   const point o = log.screen_origin();
   const theme dark = theme::dark();
-  EXPECT_EQ(screen.frame().at({o.x, o.y}).st.fg, dark.muted.fg);
-  EXPECT_EQ(screen.frame().at({o.x, o.y + 1}).st.fg, dark.warning.fg);
-  EXPECT_EQ(screen.frame().at({o.x, o.y + 2}).st.fg, dark.error.fg);
-  EXPECT_TRUE(has(screen.frame().at({o.x, o.y + 2}).st.attrs, attr::bold));
+  EXPECT_EQ(screen.frame()->at({o.x, o.y}).st.fg, dark.muted.fg);
+  EXPECT_EQ(screen.frame()->at({o.x, o.y + 1}).st.fg, dark.warning.fg);
+  EXPECT_EQ(screen.frame()->at({o.x, o.y + 2}).st.fg, dark.error.fg);
+  EXPECT_TRUE(has(screen.frame()->at({o.x, o.y + 2}).st.attrs, attr::bold));
   const point go = g.screen_origin();
-  EXPECT_EQ(screen.frame().at({go.x + 37, go.y}).st.fg, dark.error.fg); // the value, past critical
+  EXPECT_EQ(screen.frame()->at({go.x + 37, go.y}).st.fg, dark.error.fg); // the value, past critical
   app.stop();
 }
 
@@ -251,7 +267,7 @@ TEST(Splitter, PanesFollowTheDivider) {
   EXPECT_EQ(left.bounds(), (rect{0, 0, 15, 8}));
   EXPECT_EQ(right.bounds(), (rect{16, 0, 14, 8}));
   const point o = split.screen_origin();
-  EXPECT_EQ(screen.frame().at({o.x + 15, o.y + 2}).ch, U'│');
+  EXPECT_EQ(screen.frame()->at({o.x + 15, o.y + 2}).ch, U'│');
   const std::string drag = "drag " + std::to_string(o.x + 15) + " " + std::to_string(o.y + 3) + " " +
                            std::to_string(o.x + 8) + " " + std::to_string(o.y + 3);
   script(app, screen, drag.c_str());
@@ -293,12 +309,12 @@ constexpr reloco::array<palette_entry, 2> extras{{{"Something extra", extra}, {"
 class palette_app : public application {
 public:
   using application::application;
-  mutable std::vector<command_id> got;
+  reloco::ref_cell<std::vector<command_id>> got{};
 
 protected:
   void handle_unhandled(event &e) const noexcept override {
     if (e.kind == event_kind::command && e.command >= commands::user_commands) {
-      got.push_back(e.command);
+      got.borrow_mut()->push_back(e.command);
       e.clear();
       return;
     }
@@ -313,8 +329,8 @@ TEST(CommandPalette, FiltersAsYouTypeAndRunsThePick) {
   EXPECT_TRUE(detail::palette_matches("Save as...", "SVS"));
   EXPECT_FALSE(detail::palette_matches("Reload", "sa"));
   memory_backend screen{{60, 20}};
+  menu_bar bar{{}, menus.as_span()}; // before the application, which keeps it
   palette_app app{screen};
-  menu_bar bar{{}, menus.as_span()};
   app.set_menu_bar(bar);
   app.set_palette(extras.as_span());
   window w{{0, 0, 40, 10}, "Doc"};
@@ -329,21 +345,21 @@ TEST(CommandPalette, FiltersAsYouTypeAndRunsThePick) {
   EXPECT_FALSE(on_screen(screen, "Something extra"));
   script(app, screen, "key enter");
   EXPECT_FALSE(on_screen(screen, "Commands"));
-  EXPECT_EQ(app.got, (std::vector<command_id>{save_as}));
+  EXPECT_EQ(*app.got.borrow(), (std::vector<command_id>{save_as}));
   script(app, screen, "command 20\nkey down\nkey enter");
-  EXPECT_EQ(app.got, (std::vector<command_id>{save_as, reload}));
+  EXPECT_EQ(*app.got.borrow(), (std::vector<command_id>{save_as, reload}));
   script(app, screen, "command 20\nkey esc");
-  EXPECT_EQ(app.got.size(), 2U);
+  EXPECT_EQ(app.got.borrow()->size(), 2U);
   app.stop();
 }
 
 // ---- 11: announcements -------------------------------------------------------------------------------------------
 
 TEST(Announcer, SaysWhatTheFocusMovesTo) {
+  const announcements said; // before the application, which keeps the announcer
   memory_backend screen{{60, 20}};
   application app{screen};
-  std::vector<std::string> said;
-  app.set_announcer([&said](string_view s) noexcept { said.emplace_back(s.data(), s.size()); });
+  app.set_announcer([&said](string_view s) noexcept { said.add(s); });
   window w{{0, 0, 40, 12}, "Settings"};
   std::array<char, 32> storage{};
   label name_label{{1, 1, 8, 1}, "~N~ame:"};
@@ -381,10 +397,10 @@ TEST(Announcer, SaysWhatTheFocusMovesTo) {
 }
 
 TEST(Announcer, ReadsAMessageBox) {
+  const announcements said; // before the application, which keeps the announcer
   memory_backend screen{{60, 20}};
   application app{screen};
-  std::vector<std::string> said;
-  app.set_announcer([&said](string_view s) noexcept { said.emplace_back(s.data(), s.size()); });
+  app.set_announcer([&said](string_view s) noexcept { said.add(s); });
   ASSERT_TRUE(app.start());
   message_box_dialog box;
   box.show(app, "Delete", "Delete the file?", message_buttons::yes_no, [](command_id) noexcept {});
@@ -418,7 +434,7 @@ TEST(ThemeJson, ColorsAsText) {
 }
 
 TEST(ThemeJson, SavesAndLoadsEveryStyle) {
-  auto work = std::make_unique<theme_json>();
+  reloco::unique_ptr<theme_json> work = reloco::unique_ptr<theme_json>::try_create().value();
   std::vector<char> text(16384);
   const theme hc = theme::high_contrast();
   const result<std::size_t> n = save_theme(hc, *work, reloco::span<char>(text.data(), text.size()));
@@ -437,11 +453,12 @@ TEST(ThemeJson, SavesAndLoadsEveryStyle) {
   const auto na = reloco::write_json(a, reloco::span<char>(ta.data(), ta.size()));
   const auto nb = reloco::write_json(b, reloco::span<char>(tb.data(), tb.size()));
   ASSERT_TRUE(na && nb);
-  EXPECT_EQ(std::string(ta.data(), *na), std::string(tb.data(), *nb));
+  EXPECT_EQ(reloco::string_view(reloco::span<const char>(ta).subspan(0, *na)),
+            reloco::string_view(reloco::span<const char>(tb).subspan(0, *nb)));
 }
 
 TEST(ThemeJson, ReadsOverATheme) {
-  auto work = std::make_unique<theme_json>();
+  reloco::unique_ptr<theme_json> work = reloco::unique_ptr<theme_json>::try_create().value();
   theme t = theme::classic();
   ASSERT_TRUE(load_theme(R"({"desktop":{"bg":"#102030"},"error":{"attrs":["blink"]}})", *work, t));
   EXPECT_EQ(t.desktop.bg, color::rgb(0x10, 0x20, 0x30));
@@ -462,12 +479,12 @@ TEST(Form, AlignsLabelsAndShowsMessagesUnderFields) {
   application app{screen};
   window w{{0, 0, 50, 12}, "Form"};
   form f{{1, 1, 46, 9}};
-  form_field host_row{"~H~ost:"};
-  form_field port_row{"Port number:"};
   std::array<char, 32> host_bytes{};
   std::array<char, 8> port_bytes{};
-  input_line host{{}, reloco::span<char>(host_bytes.data(), host_bytes.size())};
-  input_line port{{}, reloco::span<char>(port_bytes.data(), port_bytes.size())};
+  input_line host{{}, reloco::span<char>(host_bytes)}; // before its row, whose check borrows it
+  input_line port{{}, reloco::span<char>(port_bytes)};
+  form_field host_row{"~H~ost:"};
+  form_field port_row{"Port number:"};
   host_row.check([&host](string_view &message) noexcept {
     message = host.text()->empty() ? string_view("Needed.") : string_view{};
   });
@@ -484,7 +501,7 @@ TEST(Form, AlignsLabelsAndShowsMessagesUnderFields) {
   EXPECT_EQ(port.bounds(), (rect{13, 2, 33, 1})); // under the message
   ASSERT_TRUE(app.pump());
   EXPECT_TRUE(on_screen(screen, "Host:        Needed.") || on_screen(screen, "Needed."));
-  EXPECT_EQ(screen.frame().at(f.screen_origin() + point{13, 1}).st.fg, default_theme.error.fg);
+  EXPECT_EQ(screen.frame()->at(f.screen_origin() + point{13, 1}).st.fg, default_theme.error.fg);
   script(app, screen, "type example.org\nkey alt+h");
   EXPECT_TRUE(host.focused());
   EXPECT_TRUE(f.validate());
@@ -536,12 +553,12 @@ namespace {
 class key_log_app : public application {
 public:
   using application::application;
-  mutable std::vector<event> keys;
+  reloco::ref_cell<std::vector<event>> keys{};
 
 protected:
   void handle_unhandled(event &e) const noexcept override {
     if (e.kind == event_kind::key) {
-      keys.push_back(e);
+      keys.borrow_mut()->push_back(e);
       e.clear();
       return;
     }
@@ -558,7 +575,7 @@ TEST(StatusLine, ClickingAHintPressesItsKey) {
   ASSERT_TRUE(app.start());
   const int y = 9;
   const std::string row_text = row(screen, y);
-  const auto col = [&row_text](const char *s) { return static_cast<int>(row_text.find(s)); };
+  const auto col = [&row_text](std::string_view s) { return static_cast<int>(row_text.find(s)); };
   const auto click_at = [&](int x) {
     const std::string c = "click " + std::to_string(x) + " " + std::to_string(y);
     script(app, screen, c.c_str());
@@ -569,20 +586,20 @@ TEST(StatusLine, ClickingAHintPressesItsKey) {
   click_at(col("PgDn") + 1);
   click_at(col("Pages") + 2); // the words: the first alternative
   click_at(col("Open") + 6);  // past the end: nothing
-  ASSERT_EQ(app.keys.size(), 5U);
-  EXPECT_EQ(key_text(app.keys[0]), key_text(event::key_press(key::f2)));
-  EXPECT_EQ(key_text(app.keys[1]), key_text(event::key_press(key::f2)));
-  EXPECT_EQ(key_text(app.keys[2]), key_text(event::key_press(key::page_up, modifiers::ctrl)));
-  EXPECT_EQ(key_text(app.keys[3]), key_text(event::key_press(key::page_down, modifiers::ctrl)));
-  EXPECT_EQ(key_text(app.keys[4]), key_text(event::key_press(key::page_up, modifiers::ctrl)));
+  ASSERT_EQ(app.keys.borrow()->size(), 5U);
+  EXPECT_EQ(key_text(app.keys.borrow()->at(0)), key_text(event::key_press(key::f2)));
+  EXPECT_EQ(key_text(app.keys.borrow()->at(1)), key_text(event::key_press(key::f2)));
+  EXPECT_EQ(key_text(app.keys.borrow()->at(2)), key_text(event::key_press(key::page_up, modifiers::ctrl)));
+  EXPECT_EQ(key_text(app.keys.borrow()->at(3)), key_text(event::key_press(key::page_down, modifiers::ctrl)));
+  EXPECT_EQ(key_text(app.keys.borrow()->at(4)), key_text(event::key_press(key::page_up, modifiers::ctrl)));
   app.stop();
 }
 
 TEST(TabOrder, GoesThroughNestedGroupsAndRoundAgain) {
+  const announcements said; // before the application, which keeps the announcer
   memory_backend screen{{60, 20}};
   application app{screen};
-  std::vector<std::string> said;
-  app.set_announcer([&said](string_view s) noexcept { said.emplace_back(s.data(), s.size()); });
+  app.set_announcer([&said](string_view s) noexcept { said.add(s); });
   window w{{0, 0, 60, 18}, "Nested"};
   button first{{1, 1, 10, 2}, "~F~irst", commands::ok};
   form f{{1, 4, 40, 3}};
@@ -606,15 +623,15 @@ TEST(TabOrder, GoesThroughNestedGroupsAndRoundAgain) {
   app.desktop().insert(w);
   ASSERT_TRUE(app.start());
   EXPECT_TRUE(first.focused()); // the first control, not the last inserted
-  const std::vector<view *> order{&a, &b, &left, &right, &last, &first, &a};
-  for (view *v : order) {
+  const std::array<std::reference_wrapper<const view>, 7> order{a, b, left, right, last, first, a};
+  for (const view &v : order) {
     script(app, screen, "key tab");
-    EXPECT_TRUE(v->focused()) << said.back();
+    EXPECT_TRUE(v.focused()) << said.back();
   }
-  const std::vector<view *> back{&first, &last, &right};
-  for (view *v : back) {
+  const std::array<std::reference_wrapper<const view>, 3> back{first, last, right};
+  for (const view &v : back) {
     script(app, screen, "key shift+tab");
-    EXPECT_TRUE(v->focused()) << said.back();
+    EXPECT_TRUE(v.focused()) << said.back();
   }
   app.stop();
 }

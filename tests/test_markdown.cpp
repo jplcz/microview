@@ -11,6 +11,8 @@
 #include <microview/view_json.hpp>
 #include <microview/views/markdown.hpp>
 
+#include <reloco/cell.hpp>
+
 #include <array>
 #include <string>
 
@@ -21,10 +23,8 @@ namespace {
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  std::string s(buf.data(), n);
-  while (!s.empty() && s.back() == ' ') {
-    s.pop_back();
-  }
+  std::string s(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
+  s.erase(s.find_last_not_of(' ') + 1); // none left: npos + 1 is 0
   return s;
 }
 
@@ -89,7 +89,8 @@ TEST(Markdown, LaysBlocksOut) {
   EXPECT_EQ(f.md.line_count(), 20);
   EXPECT_EQ(f.md.link_count(), 2);
 
-  const screen_buffer &b = f.screen.frame();
+  const auto frame = f.screen.frame();
+  const screen_buffer &b = *frame;
   EXPECT_TRUE(has(b.at({0, 0}).st.attrs, attr::bold | attr::underline)); // the title
   EXPECT_TRUE(has(b.at({5, 2}).st.attrs, attr::bold));                   // "bold"
   EXPECT_FALSE(has(b.at({10, 2}).st.attrs, attr::bold));
@@ -100,22 +101,22 @@ TEST(Markdown, LaysBlocksOut) {
 }
 
 TEST(Markdown, WalksAndFollowsLinks) {
+  reloco::ref_cell<std::string> followed{}; // before the view, whose handler sets it
   fixture f;
-  std::string followed;
-  f.md.on_link([&followed](string_view url) noexcept { followed.assign(url.data(), url.size()); });
+  f.md.on_link([&followed](string_view url) noexcept { followed.borrow_mut()->assign(url.to_std()); });
   f.app.desktop().focus(f.md);
   f.send(event::key_press(key::tab));
   EXPECT_EQ(f.md.current_link(), 0);
-  EXPECT_EQ(f.screen.frame().at({8, 7}).st, default_theme.selection);
+  EXPECT_EQ(f.screen.frame()->at({8, 7}).st, default_theme.selection);
   f.send(event::key_press(key::enter));
-  EXPECT_EQ(followed, "one.md");
+  EXPECT_EQ(*followed.borrow(), "one.md");
   f.send(event::key_press(key::tab));
   EXPECT_EQ(f.md.current_link(), 1);
   f.send(event::key_press(key::back_tab, modifiers::shift));
   EXPECT_EQ(f.md.current_link(), 0);
   EXPECT_EQ(f.md.link_url(1), "two.md");
   f.send(event::mouse(mouse_action::press, mouse_button::left, {5, 18})); // "two"
-  EXPECT_EQ(followed, "two.md");
+  EXPECT_EQ(*followed.borrow(), "two.md");
   EXPECT_EQ(f.md.current_link(), 1);
 }
 
@@ -128,12 +129,12 @@ TEST(Markdown, LinksWebAddressesForTheTerminal) {
   ASSERT_TRUE(app.pump());
   const point o = app.desktop().bounds().origin();
   const auto links = app.links();
-  const std::uint16_t web = screen.frame().at(o).link;
+  const std::uint16_t web = screen.frame()->at(o).link;
   EXPECT_EQ(links->at(web), "https://example.org");
-  EXPECT_EQ(screen.frame().at({o.x + 2, o.y}).link, web);
-  EXPECT_EQ(screen.frame().at({o.x + 3, o.y}).link, 0); // the space between
-  EXPECT_EQ(screen.frame().at({o.x + 4, o.y}).link, 0); // a page of the program's: on_link only
-  EXPECT_EQ(screen.frame().at({o.x + 9, o.y}).link, 0); // a drive, not a scheme
+  EXPECT_EQ(screen.frame()->at({o.x + 2, o.y}).link, web);
+  EXPECT_EQ(screen.frame()->at({o.x + 3, o.y}).link, 0); // the space between
+  EXPECT_EQ(screen.frame()->at({o.x + 4, o.y}).link, 0); // a page of the program's: on_link only
+  EXPECT_EQ(screen.frame()->at({o.x + 9, o.y}).link, 0); // a drive, not a scheme
   app.stop();
 }
 
@@ -179,6 +180,6 @@ TEST(Markdown, FromDocuments) {
   ASSERT_TRUE(doc);
   const result<reloco::string> text = doc->dump();
   ASSERT_TRUE(text);
-  const std::string out(text->data(), text->size());
+  const std::string out(text->view().to_std());
   EXPECT_NE(out.find(R"j("text":"# Hi\n\n[x](y)","scroll_bar":"bar")j"), std::string::npos) << out;
 }

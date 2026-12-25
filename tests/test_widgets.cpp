@@ -15,6 +15,9 @@
 #include <microview/views/menu.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/cell.hpp>
+#include <reloco/rc.hpp>
+
 #include <array>
 #include <string>
 #include <vector>
@@ -26,7 +29,7 @@ namespace {
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 bool contains(const std::string &s, const std::string &part) { return s.find(part) != std::string::npos; }
@@ -41,12 +44,12 @@ std::vector<std::string> wrap(string_view text, int width) {
 class recording_app : public application {
 public:
   using application::application;
-  mutable std::vector<command_id> commands_seen;
+  reloco::ref_cell<std::vector<command_id>> commands_seen{};
 
 protected:
   void handle_unhandled(event &e) const noexcept override {
     if (e.kind == event_kind::command && e.command >= commands::user_commands) {
-      commands_seen.push_back(e.command);
+      commands_seen.borrow_mut()->push_back(e.command);
       e.clear();
       return;
     }
@@ -54,12 +57,12 @@ protected:
   }
 };
 
-void send(application &app, memory_backend &screen, const event &e) {
+void send(const application &app, const memory_backend &screen, const event &e) {
   ASSERT_TRUE(screen.push(e));
   ASSERT_TRUE(app.pump());
 }
 
-void click(application &app, memory_backend &screen, point p) {
+void click(const application &app, const memory_backend &screen, point p) {
   send(app, screen, event::mouse(mouse_action::press, mouse_button::left, p));
   send(app, screen, event::mouse(mouse_action::release, mouse_button::left, p));
 }
@@ -237,7 +240,7 @@ TEST(ListBox, MovesScrollsAndFollowsItsBar) {
   click(app, screen, {3, 3}); // the third row
   EXPECT_EQ(list.current(), 2U);
   send(app, screen, event::key_press(key::enter));
-  EXPECT_EQ(app.commands_seen, (std::vector<command_id>{commands::user_commands + 5}));
+  EXPECT_EQ(*app.commands_seen.borrow(), (std::vector<command_id>{commands::user_commands + 5}));
 }
 
 TEST(ListBox, ScrollBarLinkSurvivesEitherDestructionOrder) {
@@ -313,8 +316,8 @@ constexpr reloco::array<menu_item, 2> menus{{
 
 TEST(MenuBar, KeyboardOpensPicksAndCloses) {
   memory_backend screen({40, 12});
+  menu_bar bar({}, menus.as_span()); // before the application, which keeps it
   recording_app app(screen);
-  menu_bar bar({}, menus.as_span());
   window w({2, 2, 20, 6}, "Doc");
   app.desktop().insert(w);
   app.set_menu_bar(bar);
@@ -331,13 +334,13 @@ TEST(MenuBar, KeyboardOpensPicksAndCloses) {
   send(app, screen, event::key_press(key::down));
   send(app, screen, event::key_press(key::enter));
   EXPECT_FALSE(bar.active());
-  EXPECT_EQ(app.commands_seen, (std::vector<command_id>{cmd_save}));
+  EXPECT_EQ(*app.commands_seen.borrow(), (std::vector<command_id>{cmd_save}));
   EXPECT_FALSE(contains(row(screen, 2), "Open")); // the pull-down is gone
 
   send(app, screen, event::character(U'f', modifiers::alt));
   EXPECT_EQ(bar.open_menu(), 0U);
   send(app, screen, event::character(U'o')); // an item's hotkey
-  EXPECT_EQ(app.commands_seen.back(), cmd_open);
+  EXPECT_EQ(app.commands_seen.borrow()->at(app.commands_seen.borrow()->size() - 1), cmd_open);
 
   send(app, screen, event::character(U'f', modifiers::alt));
   send(app, screen, event::key_press(key::right)); // a menu with no items
@@ -345,7 +348,7 @@ TEST(MenuBar, KeyboardOpensPicksAndCloses) {
   send(app, screen, event::key_press(key::escape));
   EXPECT_FALSE(bar.active());
   send(app, screen, event::character(U'a', modifiers::alt)); // picks it at once
-  EXPECT_EQ(app.commands_seen.back(), cmd_about);
+  EXPECT_EQ(app.commands_seen.borrow()->at(app.commands_seen.borrow()->size() - 1), cmd_about);
   EXPECT_FALSE(bar.active());
 
   send(app, screen, event::character(U'f', modifiers::alt));
@@ -355,8 +358,8 @@ TEST(MenuBar, KeyboardOpensPicksAndCloses) {
 
 TEST(MenuBar, Mouse) {
   memory_backend screen({40, 12});
+  menu_bar bar({}, menus.as_span()); // before the application, which keeps it
   recording_app app(screen);
-  menu_bar bar({}, menus.as_span());
   app.set_menu_bar(bar);
   ASSERT_TRUE(app.start());
   // Press on the menu, drag down, release on an item.
@@ -365,7 +368,7 @@ TEST(MenuBar, Mouse) {
   send(app, screen, event::mouse(mouse_action::move, mouse_button::left, {4, 3}));
   EXPECT_EQ(bar.pull_down().current(), 1U);
   send(app, screen, event::mouse(mouse_action::release, mouse_button::left, {4, 3}));
-  EXPECT_EQ(app.commands_seen, (std::vector<command_id>{cmd_save}));
+  EXPECT_EQ(*app.commands_seen.borrow(), (std::vector<command_id>{cmd_save}));
   EXPECT_FALSE(bar.active());
   // Click to open, click elsewhere to close; that click goes no further.
   click(app, screen, {3, 0});
@@ -373,13 +376,13 @@ TEST(MenuBar, Mouse) {
   click(app, screen, {30, 8});
   EXPECT_FALSE(bar.active());
   click(app, screen, {9, 0}); // About: no items
-  EXPECT_EQ(app.commands_seen.back(), cmd_about);
+  EXPECT_EQ(app.commands_seen.borrow()->at(app.commands_seen.borrow()->size() - 1), cmd_about);
 }
 
 TEST(MenuBar, ClicksBelowItReachTheViewDrawnThere) {
   memory_backend screen({40, 12});
+  menu_bar bar({}, menus.as_span()); // before the application, which keeps it
   recording_app app(screen);
-  menu_bar bar({}, menus.as_span());
   window w({0, 0, 30, 8}, "Doc"); // on screen one row lower: the desktop starts below the menu bar
   check_box first({2, 2, 20, 1}, "First");
   check_box second({2, 3, 20, 1}, "Second");
@@ -397,15 +400,17 @@ TEST(MenuBar, ClicksBelowItReachTheViewDrawnThere) {
 namespace {
 
 // Shows a question in @p box, feeds @p keys and returns the answer (0 while it is still open).
-command_id ask(application &app, memory_backend &screen, const message_box_dialog &box, string_view title, string_view text,
+command_id ask(const application &app, const memory_backend &screen, const message_box_dialog &box,
+               string_view title RELOCO_LIFETIME_CAPTURE_BY(box), string_view text RELOCO_LIFETIME_CAPTURE_BY(box),
                message_buttons buttons, std::initializer_list<event> keys) {
-  command_id answer = 0;
-  box.show(app, title, text, buttons, [&answer](command_id c) noexcept { answer = c; });
+  // The handler co-owns where it puts the answer, as it may outlive this call (Rust: `Rc<Cell<_>>`).
+  const reloco::rc<reloco::cell<command_id>> answer = reloco::try_create_rc<reloco::cell<command_id>>(0U).value();
+  box.show(app, title, text, buttons, [answer](command_id c) noexcept { answer->set(c); });
   for (const event &e : keys) {
     EXPECT_TRUE(screen.push(e));
   }
   EXPECT_TRUE(app.pump());
-  return answer;
+  return answer->get();
 }
 
 } // namespace
@@ -446,19 +451,19 @@ TEST(MessageBox, ReturnsTheButtonPressed) {
 }
 
 TEST(MessageBox, AKeptBoxAnswersByCallbackAndShowsOnlyItsButtons) {
+  reloco::cell<int> answers{0};
+  reloco::cell<command_id> answer{0};
   memory_backend screen({50, 16});
   application app(screen);
   ASSERT_TRUE(app.start());
   message_box_dialog box;
-  command_id answer = 0;
-  int answers = 0;
   const auto record = [&answer, &answers](command_id c) noexcept {
-    answer = c;
-    ++answers;
+    answer.set(c);
+    answers.set(answers.get() + 1);
   };
   box.show(app, "Quit", "Save changes first?", message_buttons::yes_no, record);
   EXPECT_TRUE(box.is_open());
-  ASSERT_TRUE(app.pump()); // returns at once: the answer comes later
+  ASSERT_TRUE(app.pump()); // returns at once: the answer.get() comes later
   bool yes = false;
   bool cancel = false;
   for (int y = 0; y < 16; ++y) {
@@ -468,26 +473,26 @@ TEST(MessageBox, AKeptBoxAnswersByCallbackAndShowsOnlyItsButtons) {
   EXPECT_TRUE(yes);
   EXPECT_FALSE(cancel); // only the buttons asked for
   box.show(app, "Again", "While open", message_buttons::ok, record);
-  EXPECT_EQ(answers, 1); // a box already open answers cancel at once and stays as it was
-  EXPECT_EQ(answer, commands::cancel);
+  EXPECT_EQ(answers.get(), 1); // a box already open answers.get() cancel at once and stays as it was
+  EXPECT_EQ(answer.get(), commands::cancel);
   ASSERT_TRUE(screen.push(event::key_press(key::tab)));
   ASSERT_TRUE(screen.push(event::key_press(key::tab))); // past No: back to Yes, the hidden buttons skipped
   ASSERT_TRUE(screen.push(event::key_press(key::tab)));
   ASSERT_TRUE(screen.push(event::key_press(key::enter)));
   ASSERT_TRUE(app.pump());
-  EXPECT_EQ(answers, 2);
-  EXPECT_EQ(answer, commands::no);
+  EXPECT_EQ(answers.get(), 2);
+  EXPECT_EQ(answer.get(), commands::no);
   EXPECT_FALSE(box.is_open());
 
   box.show(app, "Note", "Done.", message_buttons::ok_cancel, record); // the same box, laid out again
   ASSERT_TRUE(screen.push(event::key_press(key::enter)));
   ASSERT_TRUE(app.pump());
-  EXPECT_EQ(answer, commands::ok);
+  EXPECT_EQ(answer.get(), commands::ok);
 }
 
 TEST(Themes, BuiltInThemesSwitchAtRuntime) {
   ASSERT_EQ(builtin_themes.size(), 4U);
-  EXPECT_EQ(std::string(builtin_themes[0].name.data(), builtin_themes[0].name.size()), "classic");
+  EXPECT_EQ(std::string(builtin_themes[0].name.to_std()), "classic");
   EXPECT_EQ(builtin_themes[1].colors.desktop, theme::dark().desktop);
   for (std::size_t i = 0; i < builtin_themes.size(); ++i) {
     for (std::size_t j = i + 1; j < builtin_themes.size(); ++j) {
@@ -504,5 +509,5 @@ TEST(Themes, BuiltInThemesSwitchAtRuntime) {
   app.set_theme(builtin_themes[2].colors); // high contrast
   ASSERT_TRUE(app.pump());
   EXPECT_GT(screen.presents(), before); // redrawn
-  EXPECT_EQ(screen.frame().at({5, 3}).st, theme::high_contrast().window_body);
+  EXPECT_EQ(screen.frame()->at({5, 3}).st, theme::high_contrast().window_body);
 }

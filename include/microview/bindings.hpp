@@ -96,7 +96,7 @@ public:
   /** @brief Binds @p v to @p pointer (instead of anything else it was bound to); see the file comment. */
   [[nodiscard]] result<void> bind(const view &v RELOCO_LIFETIME_CAPTURE_BY_THIS, string_view pointer) const noexcept;
   /** @brief Binds every view of @p set whose document gave it a `bind`. */
-  [[nodiscard]] result<void> bind_all(view_set &set) const noexcept;
+  [[nodiscard]] result<void> bind_all(const view_set &set) const noexcept;
   void unbind(const view &v) const noexcept;
   /** @brief The pointer @p v is bound to; empty when it is not bound. */
   [[nodiscard]] reloco::cell_ref<string_view> pointer_of(const view &v) const noexcept RELOCO_LIFETIMEBOUND;

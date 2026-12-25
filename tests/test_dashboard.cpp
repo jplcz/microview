@@ -12,6 +12,8 @@
 #include <microview/views/dashboard.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/optional.hpp>
+
 #include <array>
 #include <cstdint>
 #include <string>
@@ -20,10 +22,13 @@ using namespace microview;
 
 namespace {
 
+// Appends what a sink writes to @p out (the sink borrows it).
+void append_std(std::string &out, reloco::string_view sv) noexcept { out.append(sv.to_std()); }
+
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 struct fixture {
@@ -33,15 +38,11 @@ struct fixture {
   fixture() { app.desktop().insert(w); }
 };
 
-std::string log_line(const log_view &log, std::size_t i, log_level *level = nullptr) {
+std::string log_line(const log_view &log, std::size_t i, reloco::optional<log_level &> level = reloco::nullopt) {
   std::string out;
-  reloco::sink s;
-  s.ctx = &out;
-  s.write_fn = [](void *ctx, string_view sv) noexcept {
-    static_cast<std::string *>(ctx)->append(sv.data(), sv.size());
-  };
+  reloco::sink s = reloco::sink::to<&append_std>(out);
   const log_level l = log.write_line(i, s);
-  if (level != nullptr) {
+  if (level) {
     *level = l;
   }
   return out;
@@ -106,7 +107,7 @@ TEST(Dashboard, GaugeShowsLabelBarAndValueColouredByThreshold) {
   ASSERT_TRUE(f.app.pump());
   EXPECT_EQ(disk.level(), 2);
   const point o = disk.screen_origin();
-  EXPECT_EQ(f.screen.frame().at({o.x + 5, o.y}).st.fg, default_theme.error.fg); // the theme's error colour
+  EXPECT_EQ(f.screen.frame()->at({o.x + 5, o.y}).st.fg, default_theme.error.fg); // the theme's error colour
 }
 
 TEST(Dashboard, BarChartScalesToTheLargestValue) {
@@ -134,12 +135,12 @@ TEST(Dashboard, LogViewKeepsTheNewestLinesAndScrolls) {
   EXPECT_EQ(log.line_count(), 5U);
   log_level level{};
   EXPECT_EQ(log_line(log, 0), "line 5");
-  EXPECT_EQ(log_line(log, 4, &level), "line 9");
+  EXPECT_EQ(log_line(log, 4, level), "line 9");
   EXPECT_EQ(level, log_level::error);
   ASSERT_TRUE(f.app.pump());
   EXPECT_EQ(row(f.screen, 1).substr(3, 6), "line 7");
   EXPECT_EQ(row(f.screen, 3).substr(3, 6), "line 9");
-  EXPECT_EQ(f.screen.frame().at({log.screen_origin().x, log.screen_origin().y + 2}).st.fg, default_theme.error.fg);
+  EXPECT_EQ(f.screen.frame()->at({log.screen_origin().x, log.screen_origin().y + 2}).st.fg, default_theme.error.fg);
   f.w.focus(log);
   ASSERT_TRUE(run_input_script(f.app, f.screen, "key home"));
   EXPECT_EQ(log.scrolled_back(), 2U);

@@ -12,6 +12,7 @@
 #include <microview/views/editor.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/cell.hpp>
 #include <reloco/default_allocator.hpp>
 
 #include <array>
@@ -24,10 +25,10 @@ namespace {
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
-std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(string_view s) { return std::string(s.to_std()); }
 
 } // namespace
 
@@ -100,6 +101,7 @@ TEST(EditorGutter, NumbersLinesAndShiftsTheText) {
 }
 
 TEST(EditorHighlighting, ColoursMarkedRangesUnderTheSelection) {
+  reloco::cell<int> calls{0};
   memory_backend screen{{40, 10}};
   application app{screen};
   window w{{0, 0, 30, 9}, "Code"};
@@ -109,21 +111,20 @@ TEST(EditorHighlighting, ColoursMarkedRangesUnderTheSelection) {
   app.desktop().insert(w);
   ASSERT_TRUE(app.start());
   ASSERT_TRUE(ed.set_text("int a;\nint b;"));
-  int calls = 0;
   ed.set_highlighter([&calls](std::size_t line, string_view text, highlight_sink &out) noexcept {
-    ++calls;
+    calls.set(calls.get() + 1);
     if (text.substr(0, 3) == "int") {
       out.mark(0, 3, line == 0 ? color::light_green() : color::light_cyan(), attr::bold);
     }
   });
   ASSERT_TRUE(app.pump());
-  EXPECT_EQ(calls, 2);
+  EXPECT_EQ(calls.get(), 2);
   const point o = ed.screen_origin();
-  EXPECT_EQ(screen.frame().at(o).st.fg, color::light_green());
-  EXPECT_TRUE(has(screen.frame().at(o).st.attrs, attr::bold));
-  EXPECT_EQ(screen.frame().at({o.x, o.y + 1}).st.fg, color::light_cyan());
-  EXPECT_NE(screen.frame().at({o.x + 4, o.y}).st.fg, color::light_green()); // past the mark
+  EXPECT_EQ(screen.frame()->at(o).st.fg, color::light_green());
+  EXPECT_TRUE(has(screen.frame()->at(o).st.attrs, attr::bold));
+  EXPECT_EQ(screen.frame()->at({o.x, o.y + 1}).st.fg, color::light_cyan());
+  EXPECT_NE(screen.frame()->at({o.x + 4, o.y}).st.fg, color::light_green()); // past the mark
   ed.select(0, 2);
   ASSERT_TRUE(app.pump());
-  EXPECT_EQ(screen.frame().at(o).st, default_theme.selection);
+  EXPECT_EQ(screen.frame()->at(o).st, default_theme.selection);
 }

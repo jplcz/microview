@@ -13,6 +13,9 @@
 #include <microview/views/widgets.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/cell.hpp>
+#include <reloco/unique_ptr.hpp>
+
 #include <array>
 #include <memory>
 #include <string>
@@ -24,7 +27,7 @@ namespace {
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 bool on_screen(const memory_backend &m, const std::string &part) {
@@ -36,7 +39,7 @@ bool on_screen(const memory_backend &m, const std::string &part) {
   return false;
 }
 
-void send(application &app, memory_backend &screen, const event &e) {
+void send(const application &app, const memory_backend &screen, const event &e) {
   ASSERT_TRUE(screen.push(e));
   ASSERT_TRUE(app.pump());
 }
@@ -116,10 +119,10 @@ TEST(Inspector, WalksTheTreeBothWaysAndRoundTheEnds) {
   inspector debug(f.app);
   const group &top = f.app.screen_group();
   // Forwards from the top, then backwards, visits the same views in reverse.
-  std::array<reloco::value_ptr<const view>, 64> seen{};
+  std::array<reloco::optional<const view &>, 64> seen{};
   std::size_t n = 0;
   for (reloco::optional<const view &> v = top; n < seen.size();) {
-    seen[n++] = v.as_ptr();
+    seen.at(n++) = v;
     v = debug.next_of(*v);
     if (v.as_ptr() == &top) {
       break;
@@ -128,13 +131,13 @@ TEST(Inspector, WalksTheTreeBothWaysAndRoundTheEnds) {
   ASSERT_LT(n, seen.size());
   // Exactly: previous_of undoes next_of everywhere.
   for (std::size_t i = 0; i < n; ++i) {
-    EXPECT_EQ(debug.previous_of(*debug.next_of(*seen[i])).as_ptr(), seen[i].get());
+    EXPECT_EQ(debug.previous_of(*debug.next_of(*seen.at(i))).as_ptr(), seen.at(i).as_ptr());
   }
 }
 
 TEST(Inspector, ForgetsAViewThatLeavesAndShowsWhereFramesDrew) {
   fixture f;
-  auto debug = std::make_unique<inspector>(f.app);
+  auto debug = reloco::unique_ptr<inspector>::try_create(f.app).value();
   ASSERT_TRUE(f.app.start());
   send(f.app, f.screen, event::key_press(key::f12));
   debug->select(f.cancel);
@@ -146,18 +149,18 @@ TEST(Inspector, ForgetsAViewThatLeavesAndShowsWhereFramesDrew) {
   ASSERT_TRUE(f.app.pump());
   const point at = f.l.screen_origin();
   // The area drawn, shaded (and reversed: it is inside the window picked).
-  EXPECT_EQ(f.screen.frame().at(at).st.fg, default_theme.warning.fg);
-  EXPECT_EQ(f.screen.frame().at(at).st.bg, default_theme.warning.bg);
+  EXPECT_EQ(f.screen.frame()->at(at).st.fg, default_theme.warning.fg);
+  EXPECT_EQ(f.screen.frame()->at(at).st.bg, default_theme.warning.bg);
   debug.reset(); // goes before the application: it takes itself off
   ASSERT_TRUE(f.app.pump());
   f.app.stop();
 }
 
 TEST(Inspector, OutlivesItsApplication) {
-  std::unique_ptr<inspector> debug;
+  reloco::unique_ptr<inspector> debug;
   {
     fixture f;
-    debug = std::make_unique<inspector>(f.app);
+    debug = reloco::unique_ptr<inspector>::try_create(f.app).value();
   }
   EXPECT_FALSE(debug->overlay_host());
 }

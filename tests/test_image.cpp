@@ -14,6 +14,8 @@
 #include <microview/views/window.hpp>
 
 #include <reloco/array.hpp>
+#include <reloco/cell.hpp>
+#include <reloco/unique_ptr.hpp>
 
 #include <memory>
 #include <string>
@@ -27,25 +29,35 @@ constexpr reloco::array<std::uint32_t, 8> pixels{
     {0xFFFF0000U, 0xFF00FF00U, 0xFF0000FFU, 0x00000000U, 0xFFFFFFFFU, 0xFF000000U, 0xFFFFFF00U, 0xFF00FFFFU}};
 constexpr pixmap picture{4, 2, pixels.as_span()};
 
+// A terminal stand-in: collects output, and serves scripted input. Shared (`&self`): the backend writes and reads
+// through it while the test feeds and inspects it, as a Rust test would through a `RefCell`.
 struct fake_terminal {
-  std::string output;
-  std::string input;
-  void write(reloco::string_view sv) noexcept { output.append(sv.data(), sv.size()); }
-  reloco::sink sink() { return reloco::sink::to<&fake_terminal::write>(*this); }
-  result<std::size_t> read(reloco::span<char> buf, int) noexcept {
-    const std::size_t n = input.size() < buf.size() ? input.size() : buf.size();
+  reloco::ref_cell<std::string> out_{};
+  reloco::ref_cell<std::string> in_{};
+
+  void write(reloco::string_view sv) const noexcept { out_.borrow_mut()->append(sv.to_std()); }
+  reloco::sink sink() const RELOCO_LIFETIMEBOUND { return reloco::sink::to<&fake_terminal::write>(*this); }
+  result<std::size_t> read(reloco::span<char> buf, int) const noexcept {
+    const auto input = in_.borrow_mut();
+    const std::size_t n = input->size() < buf.size() ? input->size() : buf.size();
     for (std::size_t i = 0; i < n; ++i) {
-      buf[i] = input[i];
+      buf[i] = input->at(i);
     }
-    input.erase(0, n);
+    input->erase(0, n);
     return n;
   }
-  byte_source source() { return byte_source::from<&fake_terminal::read>(*this); }
-  std::string take() {
+  byte_source source() const RELOCO_LIFETIMEBOUND { return byte_source::from<&fake_terminal::read>(*this); }
+  // What was written so far, copied.
+  [[nodiscard]] std::string output() const { return *out_.borrow(); }
+  void clear_output() const { out_.borrow_mut()->clear(); }
+  // What was written so far, which is cleared.
+  std::string take() const {
     std::string out;
-    out.swap(output);
+    out.swap(*out_.borrow_mut());
     return out;
   }
+  // Input the backend reads next.
+  void feed(std::string bytes) const { *in_.borrow_mut() = std::move(bytes); }
 };
 
 } // namespace
@@ -73,11 +85,11 @@ TEST(ImageView, DrawsHalfBlocksWithoutGraphics) {
   ASSERT_TRUE(app.start());
   ASSERT_TRUE(app.pump());
   EXPECT_EQ(v.image_id(), 0U);
-  const cell &first = screen.frame().at(v.screen_origin());
+  const cell first = screen.frame()->at(v.screen_origin());
   EXPECT_EQ(first.ch, U'▀');
   EXPECT_EQ(first.st.fg, color::rgb(255, 0, 0));
   EXPECT_EQ(first.st.bg, color::rgb(255, 255, 255));
-  const cell &last = screen.frame().at(v.screen_origin() + point{3, 0});
+  const cell last = screen.frame()->at(v.screen_origin() + point{3, 0});
   EXPECT_EQ(last.st.fg, v.body_style(default_theme).bg); // transparent: the background
   EXPECT_EQ(last.st.bg, color::rgb(0, 255, 255));
   app.stop();
@@ -100,7 +112,7 @@ TEST(ImageView, KittyPlacesWhatIsInSight) {
   o.synchronized_output = false;
   ansi_backend b(t.sink(), t.source(), {20, 6}, o);
   application app(b);
-  auto v = std::make_unique<image_view>(rect{2, 1, 2, 1}, picture);
+  auto v = reloco::unique_ptr<image_view>::try_create(rect{2, 1, 2, 1}, picture).value();
   v->set_stretch(true);
   app.desktop().insert(*v);
   ASSERT_TRUE(app.start());
@@ -177,7 +189,7 @@ probed probe(const std::string &replies, graphics_protocol configured = graphics
   EXPECT_TRUE(app.start());
   EXPECT_TRUE(app.pump());
   const std::uint32_t before = v.image_id();
-  t.input = replies;
+  t.feed(replies);
   EXPECT_TRUE(app.pump()); // the answers, and the picture drawn again
   probed out{b.caps().graphics, b.cell_pixels(), v.image_id(), t.take()};
   EXPECT_TRUE(configured != graphics_protocol::none || before == 0);
@@ -200,7 +212,7 @@ TEST(GraphicsProbe, AskedOnOpen) {
   o.probe_graphics = true;
   ansi_backend b(t.sink(), t.source(), {20, 6}, o);
   ASSERT_TRUE(b.open());
-  EXPECT_NE(t.output.find("\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[16t\x1b[c"), std::string::npos);
+  EXPECT_NE(t.output().find("\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[16t\x1b[c"), std::string::npos);
   b.close();
 }
 
@@ -234,21 +246,21 @@ TEST(Image, MemoryBackendKeepsPicturesWhenItShowsThem) {
   memory_backend screen({20, 5});
   screen.set_caps({color_depth::true_color, true, true, graphics_protocol::pixels});
   application app(screen);
-  auto v = std::make_unique<image_view>(rect{1, 1, 4, 2}, picture);
+  auto v = reloco::unique_ptr<image_view>::try_create(rect{1, 1, 4, 2}, picture).value();
   app.desktop().insert(*v);
   ASSERT_TRUE(app.start());
   ASSERT_TRUE(app.pump());
   ASSERT_NE(v->image_id(), 0U);
-  ASSERT_TRUE(screen.image(v->image_id()));
-  EXPECT_EQ(screen.image(v->image_id())->width, picture.width);
+  ASSERT_TRUE(screen.image(v->image_id())->has_value());
+  EXPECT_EQ((*screen.image(v->image_id()))->width, picture.width);
   image_spot spot;
-  ASSERT_TRUE(is_image_cell(screen.frame().at({4, 1}), spot)); // 4 x 1 cells: cells are twice as tall as wide
+  ASSERT_TRUE(is_image_cell(screen.frame()->at({4, 1}), spot)); // 4 x 1 cells: cells are twice as tall as wide
   EXPECT_EQ(spot.id, v->image_id());
   EXPECT_EQ(spot.column, 3);
   EXPECT_EQ(spot.row, 0);
   const std::uint32_t id = v->image_id();
   v.reset(); // released as it goes
-  EXPECT_FALSE(screen.image(id));
+  EXPECT_FALSE(screen.image(id)->has_value());
   app.stop();
 }
 
@@ -264,20 +276,20 @@ TEST(Image, ReleasesThePictureWhenTakenOutOfTheTree) {
   ASSERT_TRUE(app.pump());
   const std::uint32_t first = v.image_id();
   ASSERT_NE(first, 0U);
-  ASSERT_TRUE(screen.image(first));
+  ASSERT_TRUE(screen.image(first)->has_value());
 
   app.desktop().remove(w); // the window goes, and the picture inside it
   EXPECT_EQ(v.image_id(), 0U);
-  EXPECT_FALSE(screen.image(first));
+  EXPECT_FALSE(screen.image(first)->has_value());
 
   app.desktop().insert(w); // back: sent again
   ASSERT_TRUE(app.pump());
   ASSERT_NE(v.image_id(), 0U);
-  EXPECT_TRUE(screen.image(v.image_id()));
+  EXPECT_TRUE(screen.image(v.image_id())->has_value());
 
   const std::uint32_t second = v.image_id();
   w.remove(v); // on its own
   EXPECT_EQ(v.image_id(), 0U);
-  EXPECT_FALSE(screen.image(second));
+  EXPECT_FALSE(screen.image(second)->has_value());
   app.stop();
 }

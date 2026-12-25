@@ -9,18 +9,21 @@
 #include <microview/views/controls.hpp>
 #include <microview/views/dialog.hpp>
 
+#include <reloco/cell.hpp>
+
 #include <array>
 #include <string>
+#include <string_view>
 
 using namespace microview;
 
 namespace {
 
-std::string text_of(const input_line &in) { return std::string(in.text()->data(), in.text()->size()); }
+std::string text_of(const input_line &in) { return std::string(in.text()->to_std()); }
 
-void type(const view &v, const char32_t *chars) {
-  for (; *chars != 0; ++chars) {
-    event e = event::character(*chars);
+void type(const view &v, std::u32string_view chars) {
+  for (const char32_t c : chars) {
+    event e = event::character(c);
     v.handle_event(e);
   }
 }
@@ -43,13 +46,13 @@ TEST(Focus, F6VisitsEveryWindow) {
   std::string order;
   for (int i = 0; i < 6; ++i) {
     d.focus_next(true);
-    order += std::string(d.current()->bounds().x == 0 ? "A" : d.current()->bounds().x == 2 ? "B" : "C");
+    order.push_back(d.current()->bounds().x == 0 ? 'A' : d.current()->bounds().x == 2 ? 'B' : 'C');
   }
   EXPECT_EQ(order, "ABCABC");
   std::string back;
   for (int i = 0; i < 6; ++i) {
     d.focus_next(false);
-    back += std::string(d.current()->bounds().x == 0 ? "A" : d.current()->bounds().x == 2 ? "B" : "C");
+    back.push_back(d.current()->bounds().x == 0 ? 'A' : d.current()->bounds().x == 2 ? 'B' : 'C');
   }
   EXPECT_EQ(back, "BACBAC");
   EXPECT_TRUE(d.current()->focused());
@@ -201,16 +204,16 @@ namespace {
 class asking_app : public application {
 public:
   using application::application;
-  dialog *ask{nullptr};
-  mutable command_id answer{0};
-  mutable bool asked{false};
+  reloco::optional<const dialog &> ask{};
+  reloco::cell<command_id> answer{0};
+  reloco::cell<bool> asked{false};
 
 protected:
   void handle_unhandled(event &e) const noexcept override {
-    if (e.is_char(U'?') && ask != nullptr) {
+    if (e.is_char(U'?') && ask) {
       e.clear();
-      asked = true;
-      open(*ask, [this](command_id c) noexcept { answer = c; });
+      asked.set(true);
+      open(*ask, [this](command_id c) noexcept { answer.set(c); });
       return;
     }
     application::handle_unhandled(e);
@@ -221,16 +224,16 @@ protected:
 
 TEST(Dialog, RunsModallyAndGivesTheCommand) {
   memory_backend screen({60, 20});
+  dialog d({0, 0, 30, 8}, "Sure?"); // before the application, which keeps it
   asking_app app(screen);
   window behind({0, 0, 20, 6}, "Behind");
   app.desktop().insert(behind);
-  dialog d({0, 0, 30, 8}, "Sure?");
   button yes({3, 4, 10, 2}, "~Y~es", commands::yes);
   button no({15, 4, 10, 2}, "~N~o", commands::no);
   d.insert(yes);
   d.insert(no);
   d.focus(yes);
-  app.ask = &d;
+  app.ask = d;
   ASSERT_TRUE(app.start());
   ASSERT_TRUE(screen.push(event::character(U'?')));
   ASSERT_TRUE(screen.push(event::mouse(mouse_action::press, mouse_button::left, {1, 1}))); // on "Behind": ignored
@@ -238,8 +241,8 @@ TEST(Dialog, RunsModallyAndGivesTheCommand) {
   ASSERT_TRUE(screen.push(event::key_press(key::tab)));
   ASSERT_TRUE(screen.push(event::key_press(key::enter)));
   ASSERT_TRUE(app.pump());
-  EXPECT_TRUE(app.asked);
-  EXPECT_EQ(app.answer, commands::no);
+  EXPECT_TRUE(app.asked.get());
+  EXPECT_EQ(app.answer.get(), commands::no);
   EXPECT_EQ(d.bounds(), (rect{15, 5, 30, 8})); // centred on the 60x19 desktop
   EXPECT_FALSE(d.owner());                     // taken off again
   EXPECT_TRUE(behind.focused());

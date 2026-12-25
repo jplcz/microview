@@ -12,6 +12,7 @@
 #include <microview/views/dialog.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/cell.hpp>
 #include <reloco/io/manual_platform.hpp>
 
 #include <array>
@@ -23,7 +24,7 @@ namespace {
 
 using test_reactor = reloco::io::basic_reactor<reloco::io::manual_platform>;
 
-std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(string_view s) { return std::string(s.to_std()); }
 std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 // Input that arrives like a driver's receive queue: events in the backend, then a wake-up of the wait object.
@@ -43,19 +44,35 @@ struct ui_fixture {
   }
 };
 
+// A terminal stand-in: collects output, and serves scripted input. Shared (`&self`): the backend writes and reads
+// through it while the test feeds and inspects it, as a Rust test would through a `RefCell`.
 struct fake_terminal {
-  std::string input;
-  void write(reloco::string_view) noexcept {}
-  reloco::sink sink() { return reloco::sink::to<&fake_terminal::write>(*this); }
-  result<std::size_t> read(reloco::span<char> buf, int) noexcept {
-    const std::size_t n = input.size() < buf.size() ? input.size() : buf.size();
+  reloco::ref_cell<std::string> out_{};
+  reloco::ref_cell<std::string> in_{};
+
+  void write(reloco::string_view sv) const noexcept { out_.borrow_mut()->append(sv.to_std()); }
+  reloco::sink sink() const RELOCO_LIFETIMEBOUND { return reloco::sink::to<&fake_terminal::write>(*this); }
+  result<std::size_t> read(reloco::span<char> buf, int) const noexcept {
+    const auto input = in_.borrow_mut();
+    const std::size_t n = input->size() < buf.size() ? input->size() : buf.size();
     for (std::size_t i = 0; i < n; ++i) {
-      buf[i] = input[i];
+      buf[i] = input->at(i);
     }
-    input.erase(0, n);
+    input->erase(0, n);
     return n;
   }
-  byte_source source() { return byte_source::from<&fake_terminal::read>(*this); }
+  byte_source source() const RELOCO_LIFETIMEBOUND { return byte_source::from<&fake_terminal::read>(*this); }
+  // What was written so far, copied.
+  [[nodiscard]] std::string output() const { return *out_.borrow(); }
+  void clear_output() const { out_.borrow_mut()->clear(); }
+  // What was written so far, which is cleared.
+  std::string take() const {
+    std::string out;
+    out.swap(*out_.borrow_mut());
+    return out;
+  }
+  // Input the backend reads next.
+  void feed(std::string bytes) const { *in_.borrow_mut() = std::move(bytes); }
 };
 
 } // namespace
@@ -79,6 +96,7 @@ TEST(IoDriver, HandlesInputWhenItsSourceWakes) {
 }
 
 TEST(IoDriver, RunsDialogsAndPopupsWithoutNestedLoops) {
+  reloco::cell<command_id> answer{0};
   ui_fixture f;
   window w({0, 0, 40, 12}, "Form");
   std::array<char, 16> buf{};
@@ -98,22 +116,21 @@ TEST(IoDriver, RunsDialogsAndPopupsWithoutNestedLoops) {
   dialog d({0, 0, 30, 8}, "Sure?");
   button yes({3, 4, 10, 2}, "~Y~es", commands::yes);
   d.insert(yes);
-  command_id answer = 0;
-  f.app.open(d, [&answer](command_id c) noexcept { answer = c; });
+  f.app.open(d, [&answer](command_id c) noexcept { answer.set(c); });
   EXPECT_TRUE(d.is_open());
   f.deliver(event::key_press(key::enter));
-  EXPECT_EQ(answer, commands::yes);
+  EXPECT_EQ(answer.get(), commands::yes);
   EXPECT_FALSE(d.is_open());
   EXPECT_FALSE(d.owner());
 }
 
 TEST(IoDriver, QuitClosesTheBackendAndLetsTheReactorFinish) {
+  reloco::cell<bool> quit{false};
   ui_fixture f;
-  bool quit = false;
-  f.driver.on_quit([&quit]() noexcept { quit = true; });
+  f.driver.on_quit([&quit]() noexcept { quit.set(true); });
   ASSERT_TRUE(f.driver.start(&f.rx));
   f.deliver(event::character(U'x', modifiers::alt));
-  EXPECT_TRUE(quit);
+  EXPECT_TRUE(quit.get());
   EXPECT_FALSE(f.app.running());
   EXPECT_FALSE(f.screen.is_open());
   ASSERT_TRUE(f.reactor.run()); // nothing is armed any more: returns at once
@@ -140,9 +157,9 @@ namespace {
 // A device that interrupts: the backend calls back when input arrives (structo's input devices, for instance).
 struct interrupting_screen : ansi_backend {
   using ansi_backend::ansi_backend;
-  input_notify notify{};
-  bool notify_input(input_notify n) noexcept override {
-    notify = std::move(n);
+  reloco::ref_cell<input_notify> notify{};
+  bool notify_input(input_notify n RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept override {
+    *notify.borrow_mut() = std::move(n);
     return true;
   }
 };
@@ -163,18 +180,19 @@ TEST(IoDriver, SleepsUntilTheBackendInterrupts) {
   app.desktop().insert(w);
   driver.set_pump_interval(reloco::duration::from_millis(10));
   ASSERT_TRUE(driver.start());
-  ASSERT_TRUE(screen.notify);
-  t.input = "k";
+  ASSERT_TRUE(*screen.notify.borrow());
+  t.feed("k");
   ASSERT_TRUE(reactor.run_for(reloco::duration::from_millis(25)));
   EXPECT_EQ(str(line.text()), ""); // no pump timer: nothing reads it until the interrupt
-  screen.notify();
+  (*screen.notify.borrow_mut())();
   ASSERT_TRUE(reactor.poll());
   EXPECT_EQ(str(line.text()), "k");
   driver.stop();
-  EXPECT_FALSE(screen.notify); // unregistered
+  EXPECT_FALSE(*screen.notify.borrow()); // unregistered
 }
 
 TEST(IoDriver, FlushesALoneEscapeAfterTheTimeout) {
+  reloco::cell<command_id> answer{0};
   test_reactor reactor;
   ASSERT_TRUE(reactor.open());
   reloco::io::manual_source rx;
@@ -185,22 +203,21 @@ TEST(IoDriver, FlushesALoneEscapeAfterTheTimeout) {
   application app(screen);
   io_driver<test_reactor> driver(app, reactor);
   dialog d({0, 0, 30, 8}, "Esc");
-  command_id answer = 0;
   ASSERT_TRUE(driver.start(&rx));
-  app.open(d, [&answer](command_id c) noexcept { answer = c; });
-  term.input = "\x1b";
+  app.open(d, [&answer](command_id c) noexcept { answer.set(c); });
+  term.feed("\x1b");
   rx.pulse(reloco::io::io_events::readable());
   ASSERT_TRUE(reactor.poll());
-  EXPECT_EQ(answer, 0U); // maybe the start of a sequence: wait
-  term.input = "[A";     // the rest arrives in time: an arrow key, not Escape
+  EXPECT_EQ(answer.get(), 0U); // maybe the start of a sequence: wait
+  term.feed("[A");             // the rest arrives in time: an arrow key, not Escape
   rx.pulse(reloco::io::io_events::readable());
   ASSERT_TRUE(reactor.poll());
-  EXPECT_EQ(answer, 0U);
-  term.input = "\x1b";
+  EXPECT_EQ(answer.get(), 0U);
+  term.feed("\x1b");
   rx.pulse(reloco::io::io_events::readable());
   ASSERT_TRUE(reactor.poll());
   ASSERT_TRUE(reactor.run_for(reloco::duration::from_millis(30))); // nothing more: the timer turns it into Escape
-  EXPECT_EQ(answer, commands::cancel);
+  EXPECT_EQ(answer.get(), commands::cancel);
   driver.stop();
 }
 
@@ -214,18 +231,18 @@ namespace {
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 struct timed_screen {
   memory_backend screen{{30, 12}};
   application app{screen};
   timed_screen() { screen.set_now_ms(1000); }
-  void at(std::uint64_t ms) {
+  void at(std::uint64_t ms) const {
     screen.set_now_ms(ms);
     ASSERT_TRUE(app.pump());
   }
-  void send(const event &e) {
+  void send(const event &e) const {
     ASSERT_TRUE(screen.push(e));
     ASSERT_TRUE(app.pump());
   }
@@ -234,73 +251,81 @@ struct timed_screen {
 } // namespace
 
 TEST(ViewTimer, FiresFromTheLoopOnceOrRepeatedly) {
+  reloco::cell<int> fired{0};
   timed_screen f;
   label l({0, 0, 10, 1}, "");
   f.app.desktop().insert(l);
   ASSERT_TRUE(f.app.start());
-  int fired = 0;
   view_timer t(l);
-  t.on_expiry([&fired]() noexcept { ++fired; });
+  t.on_expiry([&fired]() noexcept { fired.set(fired.get() + 1); });
   ASSERT_TRUE(t.start(100));
   EXPECT_EQ(f.app.next_timer_ms(), 100);
   f.at(1050);
-  EXPECT_EQ(fired, 0);
+  EXPECT_EQ(fired.get(), 0);
   f.at(1100);
-  EXPECT_EQ(fired, 1);
+  EXPECT_EQ(fired.get(), 1);
   EXPECT_FALSE(t.pending());
   EXPECT_EQ(f.app.next_timer_ms(), -1);
 
   ASSERT_TRUE(t.start(30, true));
   f.at(1130);
   f.at(1160);
-  EXPECT_EQ(fired, 3);
+  EXPECT_EQ(fired.get(), 3);
   f.at(1400); // a long gap: one call, not eight, and the next is a period from now
-  EXPECT_EQ(fired, 4);
+  EXPECT_EQ(fired.get(), 4);
   EXPECT_EQ(f.app.next_timer_ms(), 30);
   t.stop();
   f.at(2000);
-  EXPECT_EQ(fired, 4);
+  EXPECT_EQ(fired.get(), 4);
 
   {
     view_timer gone(l);
-    gone.on_expiry([&fired]() noexcept { fired += 100; });
+    gone.on_expiry([&fired]() noexcept { fired.set(fired.get() + (100)); });
     ASSERT_TRUE(gone.start(10));
   } // destroyed while armed: unlinked
   f.at(3000);
-  EXPECT_EQ(fired, 4);
+  EXPECT_EQ(fired.get(), 4);
 }
 
 TEST(ViewTimer, AHandlerMayDestroyItsTimerOrReplaceItself) {
+  reloco::cell<int> fired{0};
   timed_screen f;
   label l({0, 0, 10, 1}, "");
   f.app.desktop().insert(l);
   ASSERT_TRUE(f.app.start());
-  int fired = 0;
   {
     reloco::optional<view_timer> t;
     t.emplace(l);
-    t->on_expiry([&t, &fired]() noexcept {
-      ++fired;
-      t.reset(); // the timer goes while its handler runs
-    });
-    ASSERT_TRUE(t->start(10, true));
+    // The handler reaches the slot holding its timer through a raw pointer (Rust: Pin + Drop), as a closure cannot
+    // borrow what owns it.
+    RELOCO_UNSAFE("the slot outlives the timer in it, and the timer disarms its handler as it goes") {
+      reloco::optional<view_timer> *const slot = &t;
+      t.value().on_expiry([slot, &fired]() noexcept {
+        fired.set(fired.get() + 1);
+        slot->reset(); // the timer goes while its handler runs
+      });
+    }
+    ASSERT_TRUE(t.value().start(10, true));
     f.at(1010);
-    EXPECT_EQ(fired, 1);
+    EXPECT_EQ(fired.get(), 1);
     EXPECT_FALSE(t.has_value());
     EXPECT_EQ(f.app.next_timer_ms(), -1);
   }
   view_timer r(l);
-  r.on_expiry([&r, &fired]() noexcept {
-    fired += 10;
-    r.on_expiry([&fired]() noexcept { fired += 100; }); // the next expiry runs this one
-  });
+  RELOCO_UNSAFE("the timer disarms its handler as it goes, so the handler never runs on a dead timer") {
+    const view_timer *const self = &r;
+    r.on_expiry([self, &fired]() noexcept {
+      fired.set(fired.get() + 10);
+      self->on_expiry([&fired]() noexcept { fired.set(fired.get() + 100); }); // the next expiry runs this one
+    });
+  }
   ASSERT_TRUE(r.start(10, true));
   f.at(1020);
-  EXPECT_EQ(fired, 11);
+  EXPECT_EQ(fired.get(), 11);
   f.at(1030);
-  EXPECT_EQ(fired, 111);
+  EXPECT_EQ(fired.get(), 111);
   f.at(1040); // the replacement stays
-  EXPECT_EQ(fired, 211);
+  EXPECT_EQ(fired.get(), 211);
 }
 
 TEST(ViewTimer, NeedsAScreenAndAClock) {
@@ -367,57 +392,57 @@ TEST(ViewTimer, ScrollBarArrowsRepeatWhileHeld) {
 }
 
 TEST(IoDriver, RunsViewTimersFromTheReactor) {
+  reloco::cell<int> fired{0};
   ui_fixture f;
   f.screen.set_now_ms(1000);
   label l({0, 0, 10, 1}, "");
   f.app.desktop().insert(l);
-  int fired = 0;
   view_timer t(l);
-  t.on_expiry([&fired]() noexcept { ++fired; });
+  t.on_expiry([&fired]() noexcept { fired.set(fired.get() + 1); });
   ASSERT_TRUE(f.driver.start(&f.rx));
   ASSERT_TRUE(t.start(100));
   f.driver.request_redraw(); // started outside an event: tell the driver
   ASSERT_TRUE(f.reactor.poll());
   f.screen.set_now_ms(1100);
   ASSERT_TRUE(f.reactor.run_for(reloco::duration::from_millis(150)));
-  EXPECT_EQ(fired, 1);
+  EXPECT_EQ(fired.get(), 1);
   f.driver.stop();
 }
 
 TEST(ModalCallbacks, AHandlerMayOpenTheNextDialog) {
+  reloco::cell<command_id> inner{0};
   memory_backend screen({40, 14});
   application app(screen);
+  dialog second({0, 0, 30, 8}, "Second"); // before the first, whose handler opens it
   dialog first({0, 0, 30, 8}, "First");
-  dialog second({0, 0, 30, 8}, "Second");
   ASSERT_TRUE(app.start());
-  command_id inner = 0;
   app.open(first, [&app, &second, &inner](command_id c) noexcept {
     if (c == commands::cancel) {
-      app.open(second, [&inner](command_id d) noexcept { inner = d; });
+      app.open(second, [&inner](command_id d) noexcept { inner.set(d); });
     }
   });
   ASSERT_TRUE(screen.push(event::key_press(key::escape))); // ends first
   ASSERT_TRUE(screen.push(event::key_press(key::escape))); // ends second
   ASSERT_TRUE(app.pump());
-  EXPECT_EQ(inner, commands::cancel);
+  EXPECT_EQ(inner.get(), commands::cancel);
   EXPECT_FALSE(first.is_open());
   EXPECT_FALSE(second.is_open());
 }
 
 TEST(ModalCallbacks, CloseTakesADialogOffWithoutItsHandler) {
+  reloco::cell<int> calls{0};
   memory_backend screen({40, 14});
   application app(screen);
   dialog lower({0, 0, 30, 8}, "Lower");
   dialog upper({0, 0, 20, 6}, "Upper");
   ASSERT_TRUE(app.start());
-  int calls = 0;
-  app.open(lower, [&calls](command_id) noexcept { ++calls; });
-  app.open(upper, [&calls](command_id) noexcept { calls += 10; });
+  app.open(lower, [&calls](command_id) noexcept { calls.set(calls.get() + 1); });
+  app.open(upper, [&calls](command_id) noexcept { calls.set(calls.get() + 10); });
   app.close(lower); // not the top one
   EXPECT_FALSE(lower.is_open());
   EXPECT_TRUE(upper.is_open());
   ASSERT_TRUE(screen.push(event::key_press(key::escape)));
   ASSERT_TRUE(app.pump());
-  EXPECT_EQ(calls, 10);
+  EXPECT_EQ(calls.get(), 10);
   EXPECT_FALSE(upper.is_open());
 }

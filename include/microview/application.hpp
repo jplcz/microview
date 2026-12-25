@@ -150,9 +150,9 @@ private:
 
 class RELOCO_OWNER MICROVIEW_API application : public view_host {
 public:
-  explicit application(backend &out RELOCO_LIFETIMEBOUND,
+  explicit application(const backend &out RELOCO_LIFETIMEBOUND,
                        reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
-      : backend_(std::in_place, out), alloc_(alloc), links_(std::in_place, alloc), frame_(std::in_place, alloc),
+      : backend_(out), alloc_(alloc), links_(std::in_place, alloc), frame_(std::in_place, alloc),
         overlay_frame_(std::in_place, alloc), clipboard_(std::in_place, alloc) {
     desktop_.set_focusable(true); // the screen's focused child, so windows on it can be focused
     root_.insert(desktop_);
@@ -204,8 +204,8 @@ public:
   [[nodiscard]] reloco::cell_ref<string_view> clipboard() const noexcept RELOCO_LIFETIMEBOUND override;
 
   [[nodiscard]] std::uint64_t now_ms() const noexcept override {
-    const auto b = backend_.borrow();
-    return (*b)->now_ms();
+    const backend &b = *backend_;
+    return b.now_ms();
   }
   [[nodiscard]] std::uint32_t attach_image(const pixmap &image, extent cells) const noexcept override;
   void release_image(std::uint32_t id) const noexcept override;
@@ -268,12 +268,9 @@ public:
     return links_.borrow().map([](const link_table &l) noexcept -> const link_table & { return l; });
   }
   reloco::cell_ref<const link_table &> links() const && = delete;
-  /** @brief The caller's backend, which the application drives: borrowed until the result goes (Rust's
-   * `RefCell::borrow_mut`), so do not hold it across a call into the application. */
-  [[nodiscard]] reloco::cell_ref_mut<backend &> output() const & noexcept RELOCO_LIFETIMEBOUND {
-    return backend_.borrow_mut().map([](reloco::optional<backend &> &b) noexcept -> backend & { return *b; });
-  }
-  reloco::cell_ref_mut<backend &> output() const && = delete;
+  /** @brief The caller's backend, which the application drives; shared, as the application shares it. */
+  [[nodiscard]] const backend &output() const & noexcept RELOCO_LIFETIMEBOUND { return *backend_; }
+  const backend &output() const && = delete;
 
   /** @brief Draws with @p t from the next frame on; @p t must outlive the application. */
   void set_theme(const theme &t RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept {
@@ -313,11 +310,11 @@ public:
   [[nodiscard]] result<void> start() const noexcept {
     extent size{};
     {
-      const auto b = backend_.borrow_mut();
-      if (const auto r = (*b)->open(); !r) {
+      const backend &b = *backend_;
+      if (const auto r = b.open(); !r) {
         return r;
       }
-      size = (*b)->size();
+      size = b.size();
     }
     running_.set(true);
     layout(size);
@@ -549,7 +546,7 @@ private:
   [[nodiscard]] reloco::optional<const theme &> theme_ref() const noexcept { return theme_.get(); }
   [[nodiscard]] reloco::optional<const menu_bar &> menu_ref() const noexcept { return menu_.get(); }
 
-  reloco::ref_cell<reloco::optional<backend &>> backend_;
+  reloco::optional<const backend &> backend_;
   reloco::allocator_ref alloc_;
   reloco::cell<reloco::optional<const theme &>> theme_{};
   reloco::pin_list<dialog, &dialog::stack_hook_> modals_; // open dialogs, the modal one last

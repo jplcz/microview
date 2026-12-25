@@ -1712,7 +1712,7 @@ MICROVIEW_INLINE void view_set::truncate(std::size_t views, std::size_t kept) no
   }
 }
 
-MICROVIEW_INLINE reloco::optional<const view &> view_set::root() & noexcept {
+MICROVIEW_INLINE reloco::optional<const view &> view_set::root() const & noexcept {
   if (!root_) {
     return reloco::nullopt;
   }
@@ -2189,7 +2189,7 @@ MICROVIEW_INLINE result<void> view_writer::run(const view &root, reloco::json &d
 }
 
 MICROVIEW_INLINE result<reloco::json> view_set::save(const view &root, view_load_error &error,
-                                                     const view_load_options &options) noexcept {
+                                                     const view_load_options &options) const noexcept {
   error.where.clear();
   error.message.clear();
   reloco::json doc = reloco::json::object(alloc_); // first: the writer keeps its address until it is gone

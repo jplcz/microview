@@ -159,12 +159,12 @@ TEST(Framebuffer, Rgb565InBothByteOrders) {
 }
 
 TEST(Framebuffer, DrawsPicturesAsPixels) {
+  // Two pixels over two cells: opaque red, then white at half alpha (over the black background).
+  static constexpr std::array<std::uint32_t, 2> px{0xFFFF0000U, 0x80FFFFFFU};
   const bitmap_font font = tiny_font();
   framebuffer_surface s(font);
   ASSERT_TRUE(s.resize(12, 4));
-  // Two pixels over two cells: opaque red, then white at half alpha (over the black background).
-  constexpr std::array<std::uint32_t, 2> px{0xFFFF0000U, 0x80FFFFFFU};
-  const std::uint32_t id = s.attach_image({2, 1, reloco::span<const std::uint32_t>(px.data(), px.size())}, {2, 1});
+  const std::uint32_t id = s.attach_image({2, 1, reloco::span<const std::uint32_t>(px)}, {2, 1});
   ASSERT_NE(id, 0U);
   screen_buffer frame;
   ASSERT_TRUE(frame.resize(s.cells()));

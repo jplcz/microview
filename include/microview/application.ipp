@@ -54,8 +54,8 @@ MICROVIEW_INLINE application::~application() {
   }
   running_.set(false);
   timers_.clear();
-  const auto b = backend_.borrow_mut();
-  (*b)->close();
+  const backend &b = *backend_;
+  b.close();
 }
 
 MICROVIEW_INLINE void application::open_popup(const popup &p, point screen_pos, end_handler done) const noexcept {
@@ -178,16 +178,16 @@ MICROVIEW_INLINE void application::copy_to_clipboard(string_view text) const noe
     clip->clear();
     (void)clip->try_append(reloco::span<const char>(text));
   }
-  const auto b = backend_.borrow_mut();
-  (*b)->set_clipboard(text);
+  const backend &b = *backend_;
+  b.set_clipboard(text);
 }
 
 MICROVIEW_INLINE reloco::cell_ref<string_view> application::clipboard() const noexcept {
   reloco::vector<char> fresh(alloc_);
   bool read = false;
   {
-    const auto b = backend_.borrow_mut();
-    read = (*b)->read_clipboard(reloco::sink::to<&application::append_to>(fresh));
+    const backend &b = *backend_;
+    read = b.read_clipboard(reloco::sink::to<&application::append_to>(fresh));
   }
   if (read) {
     const auto clip = clipboard_.borrow_mut();
@@ -206,10 +206,7 @@ MICROVIEW_INLINE result<std::size_t> application::pump(std::size_t limit) const 
   std::size_t handled = 0;
   event e;
   while (handled < limit && running_.get()) {
-    const auto got = [this, &e]() noexcept {
-      const auto b = output();
-      return b->poll_event(e, 0);
-    }();
+    const auto got = [this, &e]() noexcept { return output().poll_event(e, 0); }();
     if (!got) {
       return reloco::unexpected(got.error());
     }
@@ -223,9 +220,9 @@ MICROVIEW_INLINE result<std::size_t> application::pump(std::size_t limit) const 
   graphics_protocol g{};
   bool redraw = false;
   {
-    const auto b = backend_.borrow_mut();
-    g = (*b)->caps().graphics;
-    redraw = (*b)->take_redraw();
+    const backend &b = *backend_;
+    g = b.caps().graphics;
+    redraw = b.take_redraw();
   }
   if (g != graphics_.get()) {
     graphics_.set(g); // pictures drawn with half blocks may be shown otherwise now (the terminal said, late)
@@ -260,8 +257,8 @@ MICROVIEW_INLINE void application::stop() const noexcept {
     }
   });
   close_finished();
-  const auto b = backend_.borrow_mut();
-  (*b)->close();
+  const backend &b = *backend_;
+  b.close();
 }
 
 MICROVIEW_INLINE result<void> application::render() const noexcept {
@@ -275,8 +272,8 @@ MICROVIEW_INLINE result<void> application::render() const noexcept {
   }
   extent size{};
   {
-    const auto b = backend_.borrow();
-    size = (*b)->size();
+    const backend &b = *backend_;
+    size = b.size();
   }
   if (frame_size() != size) {
     {
@@ -339,16 +336,16 @@ MICROVIEW_INLINE result<void> application::render() const noexcept {
       popup_ref() ? reloco::optional<const group &>(popup_ref()) : reloco::optional<const group &>(desktop_);
   const reloco::optional<const view &> leaf = menu_open() ? reloco::nullopt : focus_root->focused_leaf(origin);
   const reloco::optional<point> at = leaf ? leaf->cursor() : reloco::optional<point>();
-  const auto b = backend_.borrow_mut();
+  const backend &b = *backend_;
   if (at.has_value()) {
-    (*b)->show_cursor(focus_root->bounds().origin() + origin + *at);
+    b.show_cursor(focus_root->bounds().origin() + origin + *at);
   } else {
-    (*b)->hide_cursor();
+    b.hide_cursor();
   }
   const auto frame = frame_.borrow();
   const auto overlay_frame = overlay_frame_.borrow();
   const auto links = links_.borrow_mut();
-  const result<void> shown = (*b)->present(overlaid ? *overlay_frame : *frame, *links);
+  const result<void> shown = b.present(overlaid ? *overlay_frame : *frame, *links);
   if (!links->empty()) { // the backend has the frame: links no cell shows any more go, and their numbers come free
     links->keep(link_table::used_in(*frame) | (overlaid ? link_table::used_in(*overlay_frame) : std::uint64_t{0}));
   }
@@ -356,13 +353,13 @@ MICROVIEW_INLINE result<void> application::render() const noexcept {
 }
 
 MICROVIEW_INLINE std::uint32_t application::attach_image(const pixmap &image, extent cells) const noexcept {
-  const auto b = backend_.borrow_mut();
-  return (*b)->attach_image(image, cells);
+  const backend &b = *backend_;
+  return b.attach_image(image, cells);
 }
 
 MICROVIEW_INLINE void application::release_image(std::uint32_t id) const noexcept {
-  const auto b = backend_.borrow_mut();
-  (*b)->release_image(id);
+  const backend &b = *backend_;
+  b.release_image(id);
 }
 
 MICROVIEW_INLINE view_watcher::~view_watcher() {

@@ -16,6 +16,7 @@
 #include <microview/views/window.hpp>
 
 #include <reloco/array.hpp>
+#include <reloco/cell.hpp>
 
 #include <array>
 #include <memory>
@@ -28,7 +29,7 @@ namespace {
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 const reloco::array<string_view, 4> planets{{"Mercury", "Venus", "Earth", "Mars"}};

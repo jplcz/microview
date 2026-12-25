@@ -14,6 +14,7 @@
  */
 
 #include "../backend.hpp"
+#include <reloco/cell.hpp>
 
 #ifndef NCURSES_WIDECHAR
 #define NCURSES_WIDECHAR 1
@@ -25,42 +26,37 @@
 
 namespace microview {
 
-class RELOCO_OWNER MICROVIEW_API ncurses_backend final : public backend {
+namespace detail::ncurses {
+
+// What a ncurses_backend changes as it draws and reads (Rust: its RefCell's contents), lent per call.
+class RELOCO_OWNER MICROVIEW_API backend_state {
 public:
-  explicit ncurses_backend(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
+  explicit backend_state(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : previous_(alloc) {}
-  ~ncurses_backend() override;
-  ncurses_backend(const ncurses_backend &) = delete;
-  ncurses_backend &operator=(const ncurses_backend &) = delete;
-  ncurses_backend(ncurses_backend &&) = delete;
-  ncurses_backend &operator=(ncurses_backend &&) = delete;
+  ~backend_state();
+  backend_state(const backend_state &) = delete;
+  backend_state &operator=(const backend_state &) = delete;
 
-  [[nodiscard]] result<void> open() noexcept override;
+  [[nodiscard]] result<void> open() noexcept;
 
-  void close() noexcept override;
+  void close() noexcept;
 
-  [[nodiscard]] extent size() const noexcept override;
+  [[nodiscard]] extent size() const noexcept;
 
-  [[nodiscard]] capabilities caps() const noexcept override;
+  [[nodiscard]] capabilities caps() const noexcept;
 
-  [[nodiscard]] result<void> present(const screen_buffer &frame,
-                                     reloco::optional<const link_table &> links) noexcept override;
+  [[nodiscard]] result<void> present(const screen_buffer &frame, reloco::optional<const link_table &> links) noexcept;
 
-  void show_cursor(point p) noexcept override;
-  void hide_cursor() noexcept override { cursor_visible_ = false; }
+  void show_cursor(point p) noexcept;
+  void hide_cursor() noexcept { cursor_visible_ = false; }
 
-  /** @brief Standard input, which ncurses reads (it may hold read-ahead keys too: drain with `poll_event(.., 0)`). */
-  [[nodiscard]] int input_descriptor() const noexcept override {
+  [[nodiscard]] int input_descriptor() const noexcept {
     RELOCO_UNSAFE("stdin is the C library's live stream for the whole program") { return ::fileno(stdin); }
   }
 
-  /**
-   * @brief Re-reads the terminal size and resizes ncurses to it: for a program whose own SIGWINCH handler (a
-   * `reloco::io::signal_set`) replaced the one ncurses installs. The resize event comes from the next poll.
-   */
-  void refresh_size() noexcept override;
+  void refresh_size() noexcept;
 
-  [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) noexcept override;
+  [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) noexcept;
 
 private:
   [[nodiscard]] static short curses_color(color c, color_depth depth) noexcept {
@@ -92,6 +88,39 @@ private:
   point cursor_{};
   bool cursor_visible_{false};
   bool resize_pending_{false};
+};
+
+} // namespace detail::ncurses
+
+/** @brief Shared, as every `backend`: its state is in a `ref_cell` lent to each call. */
+class RELOCO_OWNER MICROVIEW_API ncurses_backend final : public backend {
+public:
+  explicit ncurses_backend(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
+      : s_(std::in_place, alloc) {}
+  ~ncurses_backend() override = default;
+  ncurses_backend(const ncurses_backend &) = delete;
+  ncurses_backend &operator=(const ncurses_backend &) = delete;
+  ncurses_backend(ncurses_backend &&) = delete;
+  ncurses_backend &operator=(ncurses_backend &&) = delete;
+
+  [[nodiscard]] result<void> open() const noexcept override { return s_.borrow_mut()->open(); }
+  void close() const noexcept override { s_.borrow_mut()->close(); }
+  [[nodiscard]] extent size() const noexcept override { return s_.borrow()->size(); }
+  [[nodiscard]] capabilities caps() const noexcept override { return s_.borrow()->caps(); }
+  [[nodiscard]] result<void> present(const screen_buffer &frame,
+                                     reloco::optional<const link_table &> links) const noexcept override {
+    return s_.borrow_mut()->present(frame, links);
+  }
+  void show_cursor(point p) const noexcept override { s_.borrow_mut()->show_cursor(p); }
+  void hide_cursor() const noexcept override { s_.borrow_mut()->hide_cursor(); }
+  [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) const noexcept override {
+    return s_.borrow_mut()->poll_event(out, timeout_ms);
+  }
+  [[nodiscard]] int input_descriptor() const noexcept override { return s_.borrow()->input_descriptor(); }
+  void refresh_size() const noexcept override { s_.borrow_mut()->refresh_size(); }
+
+private:
+  reloco::ref_cell<detail::ncurses::backend_state> s_;
 };
 
 } // namespace microview

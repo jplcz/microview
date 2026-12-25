@@ -32,7 +32,7 @@ constexpr std::array<help_topic, 3> topics{{
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 bool screen_has(const memory_backend &m, const std::string &text) {
@@ -68,7 +68,7 @@ TEST(Help, LaysOutWordsAndLinks) {
   int links = 0;
   const int rows = detail::help::lay_out(
       "one two {three four:7} five\nsix", 12, [&out, &links](const detail::help::run &r) noexcept {
-        out += std::to_string(r.y) + ":" + std::to_string(r.x) + "=" + std::string(r.text.data(), r.text.size()) +
+        out += std::to_string(r.y) + ":" + std::to_string(r.x) + "=" + std::string(r.text.to_std()) +
                (r.link ? "@" + std::to_string(r.target) : "") + " ";
         links += r.link ? 1 : 0;
       });

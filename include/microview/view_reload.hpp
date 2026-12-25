@@ -75,8 +75,8 @@ public:
   [[nodiscard]] result<void> apply(string_view text) noexcept;
 
   /** @brief The views shown; empty before the first load that worked. */
-  [[nodiscard]] view_set &views() & noexcept RELOCO_LIFETIMEBOUND { return sets_[current_]; }
-  view_set &views() && = delete;
+  [[nodiscard]] const view_set &views() const & noexcept RELOCO_LIFETIMEBOUND { return sets_[current_]; }
+  const view_set &views() const && = delete;
   /** @brief The root shown; null before the first load that worked. */
   [[nodiscard]] reloco::optional<const view &> root() const noexcept {
     RELOCO_UNSAFE("root_ is null or the root of the current set, which this document owns") { return root_.as_mut(); }
@@ -141,6 +141,9 @@ public:
 
   [[nodiscard]] string_view path() const & noexcept RELOCO_LIFETIMEBOUND { return {path_.data(), length_}; }
   string_view path() const && = delete;
+  /** @brief The document shown, read-only: this file holds it to change it, so reach it through here meanwhile. */
+  [[nodiscard]] const live_document &document() const & noexcept RELOCO_LIFETIMEBOUND { return doc_; }
+  const live_document &document() const && = delete;
 
 private:
   struct stamp {

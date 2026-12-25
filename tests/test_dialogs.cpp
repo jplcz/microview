@@ -15,6 +15,8 @@
 #include <microview/views/popup.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/cell.hpp>
+
 #include <array>
 #include <string>
 
@@ -25,7 +27,7 @@ namespace {
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 bool screen_has(const memory_backend &m, const std::string &text) {
@@ -37,7 +39,7 @@ bool screen_has(const memory_backend &m, const std::string &text) {
   return false;
 }
 
-std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(string_view s) { return std::string(s.to_std()); }
 std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 struct fixture {
@@ -107,12 +109,12 @@ TEST(EditorFind, ReplacesOneAtATimeOrAll) {
 }
 
 TEST(FindReplaceDialog, DrivesTheEditor) {
+  reloco::cell<command_id> ended{0};
   fixture f;
   ASSERT_TRUE(f.ed.set_text("one two one two"));
   f.ed.select(0, 0);
   find_replace_dialog dlg(f.ed, true);
-  command_id ended = 0;
-  f.app.open(dlg, [&ended](command_id c) noexcept { ended = c; });
+  f.app.open(dlg, [&ended](command_id c) noexcept { ended.set(c); });
   ASSERT_TRUE(f.app.pump());
   ASSERT_TRUE(run_input_script(f.app, f.screen, "type two\nkey enter"));
   EXPECT_EQ(f.ed.selection_start(), 4U);
@@ -125,15 +127,15 @@ TEST(FindReplaceDialog, DrivesTheEditor) {
   EXPECT_EQ(str(dlg.message()), "Not found");
   ASSERT_TRUE(run_input_script(f.app, f.screen, "key esc"));
   EXPECT_FALSE(dlg.is_open());
-  EXPECT_EQ(ended, commands::cancel);
+  EXPECT_EQ(ended.get(), commands::cancel);
 }
 
 TEST(DatePicker, MovesByDayWeekMonthAndYear) {
+  reloco::cell<command_id> ended{0};
   fixture f;
   date_dialog dlg("When");
   dlg.picker().set_date({2026, 12, 14});
-  command_id ended = 0;
-  f.app.open(dlg, [&ended](command_id c) noexcept { ended = c; });
+  f.app.open(dlg, [&ended](command_id c) noexcept { ended.set(c); });
   ASSERT_TRUE(f.app.pump());
   EXPECT_TRUE(screen_has(f.screen, "December 2026"));
   EXPECT_TRUE(screen_has(f.screen, "Mo Tu We Th Fr Sa Su"));
@@ -149,16 +151,16 @@ TEST(DatePicker, MovesByDayWeekMonthAndYear) {
   ASSERT_TRUE(run_input_script(f.app, f.screen, click));
   EXPECT_EQ(dlg.picker().date(), (date{2026, 2, 1}));
   ASSERT_TRUE(run_input_script(f.app, f.screen, "key enter"));
-  EXPECT_EQ(ended, commands::ok);
+  EXPECT_EQ(ended.get(), commands::ok);
 }
 
 TEST(ColorPicker, PicksOneOfSixteen) {
+  reloco::cell<command_id> ended{0};
   fixture f;
   color_dialog dlg("Colour");
   ASSERT_TRUE(dlg.picker().set_value(color::blue()));
   EXPECT_FALSE(dlg.picker().set_value(color::rgb(1, 2, 3)));
-  command_id ended = 0;
-  f.app.open(dlg, [&ended](command_id c) noexcept { ended = c; });
+  f.app.open(dlg, [&ended](command_id c) noexcept { ended.set(c); });
   ASSERT_TRUE(f.app.pump());
   EXPECT_TRUE(screen_has(f.screen, "blue"));
   ASSERT_TRUE(run_input_script(f.app, f.screen, "key down right"));
@@ -169,7 +171,7 @@ TEST(ColorPicker, PicksOneOfSixteen) {
   ASSERT_TRUE(run_input_script(f.app, f.screen, click));
   EXPECT_EQ(dlg.picker().value(), color::red());
   ASSERT_TRUE(run_input_script(f.app, f.screen, "key enter"));
-  EXPECT_EQ(ended, commands::ok);
+  EXPECT_EQ(ended.get(), commands::ok);
 }
 
 TEST(Toast, ShowsForAWhileAndGoes) {

@@ -47,25 +47,25 @@ public:
   posix_terminal_backend &operator=(posix_terminal_backend &&) = delete;
 
   /** @brief Fails with `invalid_argument` when the input is not a terminal. */
-  [[nodiscard]] result<void> open() noexcept override;
-  void close() noexcept override;
-  [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) noexcept override;
+  [[nodiscard]] result<void> open() const noexcept override;
+  void close() const noexcept override;
+  [[nodiscard]] result<bool> poll_event(event &out, int timeout_ms) const noexcept override;
   [[nodiscard]] int input_descriptor() const noexcept override { return options_.input_fd; }
 
   /** @brief Re-reads the terminal size now; queues a resize event if it changed. */
-  void refresh_size() noexcept override;
+  void refresh_size() const noexcept override;
 
   /** @brief What `detect` would choose for this environment. */
   [[nodiscard]] static ansi_options detect_options(const ansi_options &base) noexcept;
 
 private:
   // What the ansi_backend writes and reads through (reloco::sink::to, byte_source::from).
-  void write_all(string_view bytes) noexcept;
-  [[nodiscard]] result<std::size_t> read_some(reloco::span<char> buf, int timeout_ms) noexcept;
+  void write_all(string_view bytes) const noexcept;
+  [[nodiscard]] result<std::size_t> read_some(reloco::span<char> buf, int timeout_ms) const noexcept;
 
   posix_terminal_options options_;
-  ::termios saved_{};
-  bool raw_{false};
+  reloco::cell<::termios> saved_{};
+  reloco::cell<bool> raw_{false};
 };
 
 } // namespace microview

@@ -562,13 +562,14 @@ public:
    */
   RELOCO_LT_RETURN(alloc)
   [[nodiscard]] result<reloco::json> save(const view &root, view_load_error &error,
-                                          const view_load_options &options = {}) noexcept;
+                                          const view_load_options &options = {}) const noexcept;
 
   /** @brief The view named @p id; null when none is, or when it is not a @p T (`object_cast`: a dialog is a window). */
-  template <typename T> [[nodiscard]] reloco::optional<const T &> find(string_view id) noexcept RELOCO_LIFETIMEBOUND;
+  template <typename T>
+  [[nodiscard]] reloco::optional<const T &> find(string_view id) const noexcept RELOCO_LIFETIMEBOUND;
   /** @brief The root of the last `load` that worked; none before one, or once its views are gone (`clear`). */
-  [[nodiscard]] reloco::optional<const view &> root() & noexcept RELOCO_LIFETIMEBOUND;
-  reloco::optional<const view &> root() && = delete;
+  [[nodiscard]] reloco::optional<const view &> root() const & noexcept RELOCO_LIFETIMEBOUND;
+  reloco::optional<const view &> root() const && = delete;
   /** @brief How many views the set owns. */
   [[nodiscard]] std::size_t size() const noexcept { return views_.size(); }
   /** @brief Destroys every view, then the rest. */
@@ -577,8 +578,9 @@ public:
   [[nodiscard]] string_view id_of(const view &v) const noexcept RELOCO_LIFETIMEBOUND;
   /** @brief The `bind` @p v was given in its document (a JSON Pointer); empty when none. */
   [[nodiscard]] string_view binding_of(const view &v) const noexcept RELOCO_LIFETIMEBOUND;
-  /** @brief Calls `f(view &v, string_view pointer)` for each view its document bound (`data_bindings::bind_all`). */
-  template <typename F> void for_each_binding(F &&f) noexcept {
+  /** @brief Calls `f(const view &v, string_view pointer)` for each view its document bound (`data_bindings::bind_all`).
+   */
+  template <typename F> void for_each_binding(F &&f) const noexcept {
     for (std::size_t i = 0; i < entries_.size(); ++i) {
       if (!entries_[i].bind.empty()) {
         f(views_.at(i), entries_[i].bind);
@@ -615,9 +617,9 @@ private:
   reloco::optional<std::size_t> root_{};                // the last load's root, by its place
 };
 
-template <typename T> reloco::optional<const T &> view_set::find(string_view id) noexcept {
+template <typename T> reloco::optional<const T &> view_set::find(string_view id) const noexcept {
   static_assert(std::is_base_of_v<view, T>, "view_set::find: T must be a view");
-  const result<std::size_t &> at = ids_.try_at(id);
+  const result<const std::size_t &> at = ids_.try_at(id);
   if (!at) {
     return reloco::nullopt;
   }

@@ -18,13 +18,14 @@
 #include <microview/views/validator.hpp>
 #include <microview/views/window.hpp>
 
+#include <reloco/cell.hpp>
+#include <reloco/posix/filesystem.hpp>
+#include <reloco/rc.hpp>
+
 #include <array>
-#include <cstdio>
-#include <cstdlib>
 #include <string>
 #include <vector>
 
-#include <sys/stat.h>
 #include <unistd.h>
 
 using namespace microview;
@@ -34,24 +35,24 @@ namespace {
 std::string row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 bool contains(const std::string &s, const std::string &part) { return s.find(part) != std::string::npos; }
 
-std::string str(string_view s) { return std::string(s.data(), s.size()); }
+std::string str(string_view s) { return std::string(s.to_std()); }
 std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 string_view at(reloco::span<const string_view> s, std::size_t i) { return s[i]; }
 
-void send(application &app, memory_backend &screen, const event &e) {
+void send(const application &app, const memory_backend &screen, const event &e) {
   ASSERT_TRUE(screen.push(e));
   ASSERT_TRUE(app.pump());
 }
 
-void type(application &app, memory_backend &screen, const char *text) {
-  for (const char *p = text; *p != '\0'; ++p) {
-    send(app, screen, *p == '\n' ? event::key_press(key::enter) : event::character(static_cast<char32_t>(*p)));
+void type(const application &app, const memory_backend &screen, std::string_view text) {
+  for (const char c : text) {
+    send(app, screen, c == '\n' ? event::key_press(key::enter) : event::character(static_cast<char32_t>(c)));
   }
 }
 
@@ -60,19 +61,19 @@ event press(point p, mouse_button b = mouse_button::left, modifiers m = modifier
 }
 event release(point p, mouse_button b = mouse_button::left) { return event::mouse(mouse_action::release, b, p); }
 
-template <std::size_t N> reloco::span<char> span_of(std::array<char, N> &a) {
-  return reloco::span<char>(a.data(), a.size());
+template <std::size_t N> reloco::span<char> span_of(std::array<char, N> &a RELOCO_LIFETIMEBOUND) {
+  return reloco::span<char>(a);
 }
 
 class recording_app : public application {
 public:
   using application::application;
-  mutable std::vector<command_id> commands_seen;
+  reloco::ref_cell<std::vector<command_id>> commands_seen{};
 
 protected:
   void handle_unhandled(event &e) const noexcept override {
     if (e.kind == event_kind::command && e.command >= commands::user_commands) {
-      commands_seen.push_back(e.command);
+      commands_seen.borrow_mut()->push_back(e.command);
       e.clear();
       return;
     }
@@ -81,11 +82,12 @@ protected:
 };
 
 // Opens @p d, handles the queued input and gives the command that ended it (0 while it is still open).
-command_id run_dialog(application &app, const dialog &d) {
-  command_id ended = 0;
-  app.open(d, [&ended](command_id c) noexcept { ended = c; });
+command_id run_dialog(const application &app, const dialog &d) {
+  // The handler co-owns where it puts the command, as it may outlive this call (Rust: `Rc<Cell<_>>`).
+  const reloco::rc<reloco::cell<command_id>> ended = reloco::try_create_rc<reloco::cell<command_id>>(0U).value();
+  app.open(d, [ended](command_id c) noexcept { ended->set(c); });
   EXPECT_TRUE(app.pump());
-  return ended;
+  return ended->get();
 }
 
 } // namespace
@@ -149,8 +151,8 @@ TEST(Editor, ScrollsWithTheWheelAndALinkedBar) {
   application app(screen);
   window w({0, 0, 40, 10}, "Edit");
   std::array<char, 256> buf{};
+  scroll_bar vbar({31, 1, 1, 3}); // before the editor, which it is linked to
   editor ed({1, 1, 30, 3}, span_of(buf));
-  scroll_bar vbar({31, 1, 1, 3});
   ed.set_scroll_bars(reloco::nullopt, vbar);
   w.insert(ed);
   w.insert(vbar);
@@ -269,21 +271,24 @@ TEST(ContextMenu, PopupMenuGivesThePickAndZeroOnAClickOutside) {
   memory_backend screen({40, 14});
   application app(screen);
   static constexpr reloco::array<menu_item, 2> items{{{"~O~ne", 2001}, {"~T~wo", 2002}}};
-  command_id picked = 99;
+  const reloco::rc<reloco::cell<command_id>> picked = reloco::try_create_rc<reloco::cell<command_id>>(99U).value();
   class opener : public view {
   public:
-    opener(command_id &out) noexcept : view({0, 0, 40, 12}), out_(&out) { set_focusable(true); }
+    explicit opener(reloco::rc<reloco::cell<command_id>> out) noexcept : view({0, 0, 40, 12}), out_(std::move(out)) {
+      set_focusable(true);
+    }
     void draw(canvas &) const noexcept override {}
     void handle_event(event &e) const noexcept override {
       if (e.is_char(U'm')) {
         e.clear();
-        const reloco::value_ptr<command_id> out = out_; // near the corner: moved to fit
-        EXPECT_TRUE(open_popup_menu(*this, {30, 10}, items.as_span(), [out](command_id c) noexcept { *out = c; }));
+        // near the corner: moved to fit
+        EXPECT_TRUE(
+            open_popup_menu(*this, {30, 10}, items.as_span(), [out = out_](command_id c) noexcept { out->set(c); }));
       }
     }
 
   private:
-    command_id *out_;
+    reloco::rc<reloco::cell<command_id>> out_;
   } o(picked);
   app.desktop().insert(o);
   app.desktop().focus(o);
@@ -291,11 +296,11 @@ TEST(ContextMenu, PopupMenuGivesThePickAndZeroOnAClickOutside) {
   ASSERT_TRUE(screen.push(event::character(U'm')));
   ASSERT_TRUE(screen.push(event::character(U't')));
   ASSERT_TRUE(app.pump());
-  EXPECT_EQ(picked, 2002U);
+  EXPECT_EQ(picked->get(), 2002U);
   ASSERT_TRUE(screen.push(event::character(U'm')));
   ASSERT_TRUE(screen.push(press({0, 0})));
   ASSERT_TRUE(app.pump());
-  EXPECT_EQ(picked, 0U);
+  EXPECT_EQ(picked->get(), 0U);
 }
 
 // ---- 4. scroller ----
@@ -304,8 +309,8 @@ TEST(Scroller, MovesItsContentAndFollowsTheFocus) {
   memory_backend screen({40, 14});
   application app(screen);
   window w({0, 0, 40, 12}, "Scroll");
+  scroll_bar vbar({21, 1, 1, 5}); // before the scroller, which it is linked to
   scroller sc({1, 1, 20, 5});
-  scroll_bar vbar({21, 1, 1, 5});
   group content({0, 0, 20, 30});
   label top({0, 0, 10, 1}, "top");
   std::array<char, 8> buf{};
@@ -366,10 +371,10 @@ TEST(SpinBox, StepsTypesAndClamps) {
   EXPECT_EQ(port.value(), 1);
   send(app, screen, event::key_press(key::down)); // at the minimum already
   EXPECT_EQ(port.value(), 1);
-  EXPECT_TRUE(app.commands_seen.empty());
+  EXPECT_TRUE(app.commands_seen.borrow()->empty());
   send(app, screen, event::key_press(key::page_up));
   EXPECT_EQ(port.value(), 11);
-  EXPECT_EQ(app.commands_seen.size(), 1U);
+  EXPECT_EQ(app.commands_seen.borrow()->size(), 1U);
   type(app, screen, "8080");
   EXPECT_EQ(port.value(), 8080);
   EXPECT_TRUE(contains(row(screen, 2), "8080▲▼"));
@@ -476,21 +481,21 @@ TEST(ListBox, MarksSeveralItems) {
   application app(screen);
   window w({0, 0, 40, 12}, "Pick");
   static constexpr reloco::array<string_view, 5> items{{"a", "b", "c", "d", "e"}};
+  std::array<bool, 5> marks{}; // before the list, which keeps them
   list_box list({1, 1, 20, 5}, items.as_span());
-  std::array<bool, 5> marks{};
-  list.set_marks(reloco::span<bool>(marks.data(), marks.size()));
+  list.set_marks(reloco::span<bool>(marks));
   w.insert(list);
   app.desktop().insert(w);
   ASSERT_TRUE(app.start());
   send(app, screen, event::character(U' '));
-  EXPECT_TRUE(marks[0]);
+  EXPECT_TRUE(marks.at(0));
   EXPECT_TRUE(contains(row(screen, 1), "■a"));
   send(app, screen, event::key_press(key::down, modifiers::shift));
   send(app, screen, event::key_press(key::down, modifiers::shift));
   EXPECT_EQ(marks, (std::array<bool, 5>{true, true, true, false, false}));
   send(app, screen, press({3, 5}, mouse_button::left, modifiers::ctrl)); // toggles e
-  EXPECT_TRUE(marks[4]);
-  EXPECT_TRUE(marks[0]);
+  EXPECT_TRUE(marks.at(4));
+  EXPECT_TRUE(marks.at(0));
   send(app, screen, release({3, 5}));
   send(app, screen, press({3, 2})); // a plain click: only b
   send(app, screen, release({3, 2}));
@@ -606,14 +611,14 @@ TEST(Mouse, DoubleClickSendsTheListsSelectCommand) {
   screen.set_now_ms(1000);
   send(app, screen, press({3, 2}));
   send(app, screen, release({3, 2}));
-  EXPECT_TRUE(app.commands_seen.empty());
+  EXPECT_TRUE(app.commands_seen.borrow()->empty());
   screen.set_now_ms(1200);
   send(app, screen, press({3, 2}));
-  EXPECT_EQ(app.commands_seen, (std::vector<command_id>{2200}));
+  EXPECT_EQ(*app.commands_seen.borrow(), (std::vector<command_id>{2200}));
   send(app, screen, release({3, 2}));
   screen.set_now_ms(3000); // too late for a double click
   send(app, screen, press({3, 2}));
-  EXPECT_EQ(app.commands_seen.size(), 1U);
+  EXPECT_EQ(app.commands_seen.borrow()->size(), 1U);
 }
 
 TEST(Mouse, DoubleClickOnATitleBarZooms) {
@@ -658,8 +663,8 @@ TEST(Validator, InputLineRefusesEditsAndFillsInLiterals) {
   application app(screen);
   window w({0, 0, 40, 12}, "Form");
   std::array<char, 32> buf{};
+  const picture_validator date("####-##-##"); // before the line, which keeps it
   input_line line({2, 2, 20, 1}, span_of(buf));
-  const picture_validator date("####-##-##");
   line.set_validator(date);
   w.insert(line);
   app.desktop().insert(w);
@@ -675,9 +680,9 @@ TEST(Validator, DialogStaysOpenUntilTheFieldIsValid) {
   application app(screen);
   dialog d({0, 0, 40, 10}, "Age");
   std::array<char, 8> buf{};
+  const range_validator range(18, 99); // before the field, which keeps it
   input_line age({2, 2, 10, 1}, span_of(buf));
   check_box other({2, 4, 10, 1}, "Other");
-  const range_validator range(18, 99);
   age.set_validator(range);
   d.insert(age);
   d.insert(other);
@@ -699,32 +704,33 @@ TEST(Validator, DialogStaysOpenUntilTheFieldIsValid) {
 
 namespace {
 
+// A directory of its own with a few files, made and removed through reloco's checked POSIX calls.
 struct temp_tree {
-  std::string root;
+  std::string root = ::testing::TempDir() + "microview_files_" + std::to_string(::getpid());
   temp_tree() {
-    std::array<char, 64> name{};
-    std::snprintf(name.data(), name.size(), "/tmp/microview-test-XXXXXX");
-    root = mkdtemp(name.data());
-    mkdir((root + "/sub").c_str(), 0700);
-    touch(root + "/b.txt");
-    touch(root + "/a.log");
-    touch(root + "/.hidden");
-    touch(root + "/sub/inner.txt");
+    EXPECT_TRUE(reloco::posix::create_directory(path("")));
+    EXPECT_TRUE(reloco::posix::create_directory(path("/sub"), 0700));
+    touch("/b.txt");
+    touch("/a.log");
+    touch("/.hidden");
+    touch("/sub/inner.txt");
   }
   ~temp_tree() {
-    std::remove((root + "/sub/inner.txt").c_str());
-    rmdir((root + "/sub").c_str());
-    std::remove((root + "/b.txt").c_str());
-    std::remove((root + "/a.log").c_str());
-    std::remove((root + "/.hidden").c_str());
-    rmdir(root.c_str());
+    EXPECT_TRUE(reloco::posix::remove_file(path("/sub/inner.txt")));
+    EXPECT_TRUE(reloco::posix::remove_directory(path("/sub")));
+    EXPECT_TRUE(reloco::posix::remove_file(path("/b.txt")));
+    EXPECT_TRUE(reloco::posix::remove_file(path("/a.log")));
+    EXPECT_TRUE(reloco::posix::remove_file(path("/.hidden")));
+    EXPECT_TRUE(reloco::posix::remove_directory(path("")));
   }
   temp_tree(const temp_tree &) = delete;
   temp_tree &operator=(const temp_tree &) = delete;
-  static void touch(const std::string &path) {
-    if (FILE *f = std::fopen(path.c_str(), "w")) {
-      std::fclose(f);
-    }
+  [[nodiscard]] reloco::string path(std::string_view name) const {
+    const std::string full = root + std::string(name);
+    return reloco::string::try_create(string_view(full)).value();
+  }
+  void touch(std::string_view name) const {
+    EXPECT_TRUE(reloco::owned_c_fd::open(path(name), reloco::fd_open_options::create_truncate()));
   }
 };
 
@@ -741,9 +747,9 @@ std::vector<std::string> names(const directory_listing &l) {
 TEST(FileDialog, ListsDirectoriesFirstAndFilters) {
   temp_tree t;
   directory_listing l;
-  ASSERT_TRUE(l.read(string_view(t.root.data(), t.root.size())));
+  ASSERT_TRUE(l.read(string_view(t.root)));
   EXPECT_EQ(names(l), (std::vector<std::string>{"../", "sub/", "a.log", "b.txt"}));
-  ASSERT_TRUE(l.read(string_view(t.root.data(), t.root.size()), ".txt"));
+  ASSERT_TRUE(l.read(string_view(t.root), ".txt"));
   EXPECT_EQ(names(l), (std::vector<std::string>{"../", "sub/", "b.txt"}));
   EXPECT_FALSE(l.read("/no/such/directory"));
   EXPECT_TRUE(l.entries().empty());
@@ -754,7 +760,7 @@ TEST(FileDialog, OpensDirectoriesAndPicksAFile) {
   memory_backend screen({60, 22});
   application app(screen);
   file_dialog fd("Open");
-  ASSERT_TRUE(fd.set_directory(string_view(t.root.data(), t.root.size())));
+  ASSERT_TRUE(fd.set_directory(string_view(t.root)));
   ASSERT_TRUE(app.start());
   // Into the list, down to "sub/", open it, then pick "inner.txt" by typing its name.
   ASSERT_TRUE(screen.push(event::key_press(key::tab)));
@@ -781,15 +787,15 @@ TEST(Shadow, WindowsShadeWhatIsBelowAndRightOfThem) {
   app.desktop().insert(w);
   ASSERT_TRUE(app.start());
   const style &shade = default_theme.shadow;
-  EXPECT_EQ(screen.frame().at({12, 3}).st, shade); // right, from the second row
-  EXPECT_EQ(screen.frame().at({13, 5}).st, shade);
-  EXPECT_NE(screen.frame().at({12, 2}).st, shade); // not beside the title row
-  EXPECT_EQ(screen.frame().at({4, 6}).st, shade);  // below, from the third column
-  EXPECT_NE(screen.frame().at({3, 6}).st, shade);
-  EXPECT_EQ(screen.frame().at({12, 3}).ch, U'░'); // the desktop still shows through
+  EXPECT_EQ(screen.frame()->at({12, 3}).st, shade); // right, from the second row
+  EXPECT_EQ(screen.frame()->at({13, 5}).st, shade);
+  EXPECT_NE(screen.frame()->at({12, 2}).st, shade); // not beside the title row
+  EXPECT_EQ(screen.frame()->at({4, 6}).st, shade);  // below, from the third column
+  EXPECT_NE(screen.frame()->at({3, 6}).st, shade);
+  EXPECT_EQ(screen.frame()->at({12, 3}).ch, U'░'); // the desktop still shows through
   // Moving the window redraws where the shadow was.
   w.set_bounds({20, 2, 10, 4});
   ASSERT_TRUE(app.render());
-  EXPECT_NE(screen.frame().at({13, 5}).st, shade);
-  EXPECT_NE(screen.frame().at({4, 6}).st, shade);
+  EXPECT_NE(screen.frame()->at({13, 5}).st, shade);
+  EXPECT_NE(screen.frame()->at({4, 6}).st, shade);
 }

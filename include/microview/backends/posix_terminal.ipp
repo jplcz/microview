@@ -88,7 +88,7 @@ MICROVIEW_INLINE posix_terminal_backend::posix_terminal_backend(const posix_term
                    options.detect ? detect_options(options.ansi) : options.ansi, alloc),
       options_(options) {}
 
-MICROVIEW_INLINE void posix_terminal_backend::write_all(string_view bytes) noexcept {
+MICROVIEW_INLINE void posix_terminal_backend::write_all(string_view bytes) const noexcept {
   RELOCO_UNSAFE("write reads at most rest.size() bytes of rest") {
     const int fd = options_.output_fd;
     std::size_t done = 0;
@@ -108,7 +108,7 @@ MICROVIEW_INLINE void posix_terminal_backend::write_all(string_view bytes) noexc
 }
 
 MICROVIEW_INLINE result<std::size_t> posix_terminal_backend::read_some(reloco::span<char> buf,
-                                                                       int timeout_ms) noexcept {
+                                                                       int timeout_ms) const noexcept {
   RELOCO_UNSAFE("read writes at most buf.size() bytes into buf") {
     const int fd = options_.input_fd;
     ::pollfd p{fd, POLLIN, 0};
@@ -139,15 +139,17 @@ MICROVIEW_INLINE result<std::size_t> posix_terminal_backend::read_some(reloco::s
   }
 }
 
-MICROVIEW_INLINE result<void> posix_terminal_backend::open() noexcept {
+MICROVIEW_INLINE result<void> posix_terminal_backend::open() const noexcept {
   RELOCO_UNSAFE("tcgetattr/tcsetattr read and write termios structs this backend owns") {
     if (is_open()) {
       return {};
     }
-    if (::isatty(options_.input_fd) == 0 || ::tcgetattr(options_.input_fd, &saved_) != 0) {
+    ::termios saved{};
+    if (::isatty(options_.input_fd) == 0 || ::tcgetattr(options_.input_fd, &saved) != 0) {
       return reloco::unexpected(error::invalid_argument);
     }
-    ::termios raw = saved_;
+    saved_.set(saved);
+    ::termios raw = saved;
     raw.c_iflag &= ~static_cast<tcflag_t>(IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL | IXON);
     raw.c_oflag &= ~static_cast<tcflag_t>(OPOST);
     raw.c_lflag &= ~static_cast<tcflag_t>(ECHO | ECHONL | ICANON | IEXTEN);
@@ -160,7 +162,7 @@ MICROVIEW_INLINE result<void> posix_terminal_backend::open() noexcept {
     if (::tcsetattr(options_.input_fd, TCSAFLUSH, &raw) != 0) {
       return reloco::unexpected(reloco::io::detail::posix::last_error());
     }
-    raw_ = true;
+    raw_.set(true);
     ::winsize ws{};
     const bool known = ::ioctl(options_.output_fd, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0 && ws.ws_row > 0;
     if (known) {
@@ -174,24 +176,25 @@ MICROVIEW_INLINE result<void> posix_terminal_backend::open() noexcept {
   }
 }
 
-MICROVIEW_INLINE void posix_terminal_backend::close() noexcept {
+MICROVIEW_INLINE void posix_terminal_backend::close() const noexcept {
   RELOCO_UNSAFE("restores the termios open() saved") {
     ansi_backend::close();
-    if (raw_) {
-      (void)::tcsetattr(options_.input_fd, TCSAFLUSH, &saved_);
-      raw_ = false;
+    if (raw_.get()) {
+      const ::termios saved = saved_.get();
+      (void)::tcsetattr(options_.input_fd, TCSAFLUSH, &saved);
+      raw_.set(false);
     }
   }
 }
 
-MICROVIEW_INLINE void posix_terminal_backend::refresh_size() noexcept {
+MICROVIEW_INLINE void posix_terminal_backend::refresh_size() const noexcept {
   ::winsize ws{};
   if (::ioctl(options_.output_fd, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0 && ws.ws_row > 0) {
     set_size({ws.ws_col, ws.ws_row});
   }
 }
 
-MICROVIEW_INLINE result<bool> posix_terminal_backend::poll_event(event &out, int timeout_ms) noexcept {
+MICROVIEW_INLINE result<bool> posix_terminal_backend::poll_event(event &out, int timeout_ms) const noexcept {
   refresh_size();
   return ansi_backend::poll_event(out, timeout_ms);
 }

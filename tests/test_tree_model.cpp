@@ -17,6 +17,7 @@
 #include <microview/views/window.hpp>
 
 #include <reloco/array.hpp>
+#include <reloco/cell.hpp>
 
 #include <array>
 #include <cstdint>
@@ -27,6 +28,9 @@
 using namespace microview;
 
 namespace {
+
+// Appends what a sink writes to @p out (the sink borrows it).
+void append_std(std::string &out, reloco::string_view sv) noexcept { out.append(sv.to_std()); }
 
 struct file {
   string_view name;
@@ -48,7 +52,7 @@ const reloco::array<vector_column<file>, 2> file_columns{{
 std::string text_of(const item_model &m, const model_index &i) {
   const result<item_ref> v = m.data(i, item_role::display);
   const reloco::optional<string_view> s = v ? (*v)->text() : reloco::nullopt;
-  return s ? std::string(s->data(), s->size()) : std::string("?");
+  return s ? std::string(s->to_std()) : std::string("?");
 }
 
 // The rows of a flat model, each as its depth in dots and its text.
@@ -69,9 +73,9 @@ std::string tree_of(const item_model &m) {
   };
   std::vector<frame> stack{{model_index{}, 0}};
   while (!stack.empty()) {
-    frame &f = stack.back();
+    frame &f = stack.at(stack.size() - 1);
     if (f.row >= m.row_count(f.parent)) {
-      stack.pop_back();
+      stack.resize(stack.size() - 1);
       continue;
     }
     const model_index at = m.index(f.row++, 0, f.parent);
@@ -108,13 +112,14 @@ struct lazy final : item_model {
   reloco::cell<bool> loaded{false};
   reloco::cell<int> fetches{0};
 
-  model_index index(std::size_t row, std::size_t column, const model_index &parent) const noexcept override {
+  model_index index(std::size_t row, std::size_t column,
+                    const model_index &parent) const noexcept RELOCO_LIFETIMEBOUND override {
     if (column != 0 || row >= row_count(parent)) {
       return {};
     }
     return make_index(row, 0, parent.valid() ? 2 + row : 1);
   }
-  model_index parent(const model_index &child) const noexcept override {
+  model_index parent(const model_index &child) const noexcept RELOCO_LIFETIMEBOUND override {
     return child.valid() && child.internal_id() >= 2 ? make_index(0, 0, 1) : model_index{};
   }
   std::size_t row_count(const model_index &parent) const noexcept override {
@@ -148,16 +153,15 @@ struct lazy final : item_model {
 std::string screen_row(const memory_backend &m, int y) {
   std::array<char, 512> buf{};
   const std::size_t n = m.row_text(y, buf);
-  return std::string(buf.data(), n);
+  return std::string(reloco::string_view(reloco::span<const char>(buf).subspan(0, n)).to_std());
 }
 
 bool shows(const memory_backend &m, int y, const std::string &text) {
   return screen_row(m, y).find(text) != std::string::npos;
 }
 
-void script(application &app, memory_backend &screen, const char *lines) {
-  const std::string text(lines);
-  ASSERT_TRUE(run_input_script(app, screen, string_view(text.data(), text.size())));
+void script(const application &app, const memory_backend &screen, std::string_view lines) {
+  ASSERT_TRUE(run_input_script(app, screen, string_view(lines)));
 }
 
 } // namespace
@@ -210,20 +214,20 @@ TEST(TreeModel, KeysAndFind) {
 TEST(TreeModel, ChangesAreAnnouncedUnderTheRightParent) {
   tree_fixture t;
   struct log final : model_listener {
+    explicit log(const item_model &model RELOCO_LIFETIMEBOUND) noexcept : m(model) {}
     microview_test::text_log text;
-    const item_model *m = nullptr;
+    const item_model &m;
     void rows_inserted(const model_index &p, std::size_t first, std::size_t last) const noexcept override {
-      text += "inserted " + (p.valid() ? text_of(*m, p) : std::string("-")) + " " + std::to_string(first) + ".." +
+      text += "inserted " + (p.valid() ? text_of(m, p) : std::string("-")) + " " + std::to_string(first) + ".." +
               std::to_string(last) + ";";
     }
     void rows_removed(const model_index &p, std::size_t first, std::size_t /*last*/) const noexcept override {
-      text += "removed " + (p.valid() ? text_of(*m, p) : std::string("-")) + " " + std::to_string(first) + ";";
+      text += "removed " + (p.valid() ? text_of(m, p) : std::string("-")) + " " + std::to_string(first) + ";";
     }
     void data_changed(const model_index &first, const model_index &last) const noexcept override {
-      text += "changed " + text_of(*m, first) + " " + std::to_string(last.column()) + ";";
+      text += "changed " + text_of(m, first) + " " + std::to_string(last.column()) + ";";
     }
-  } l;
-  l.m = &t.files;
+  } l(t.files);
   t.files.listen(l);
   ASSERT_TRUE(t.files.insert(t.lib, 1, {"c.cpp", 1, 0}));
   t.files.remove(t.files.index(0, 0, t.lib));
@@ -431,11 +435,7 @@ namespace {
 
 std::string cell_text(const item_model &m, const model_index &i) {
   std::string out;
-  reloco::sink sink;
-  sink.ctx = &out;
-  sink.write_fn = [](void *ctx, string_view part) noexcept {
-    static_cast<std::string *>(ctx)->append(part.data(), part.size());
-  };
+  reloco::sink sink = reloco::sink::to<&append_std>(out);
   EXPECT_TRUE(m.write_text(i, sink, item_role::display));
   return out;
 }
@@ -465,6 +465,7 @@ reloco::json parsed(const char *text) {
 TEST(JsonTree, ShowsADocumentAsNamesValuesAndTypes) {
   const reloco::json doc = parsed(R"({"name":"eth0","mtu":1500,"up":true,"gw":null,
                                       "addrs":["10.0.0.1","10.0.0.2"],"opts":{"vlan":-7,"tags":[]}})");
+  const reloco::json number = parsed("42"); // before the model, which shows it at the end
   json_tree_model model;
   ASSERT_TRUE(model.set_document(doc));
   EXPECT_EQ(json_rows(model), "name=eth0:string mtu=1500:number up=true:boolean gw=null:null "
@@ -483,7 +484,6 @@ TEST(JsonTree, ShowsADocumentAsNamesValuesAndTypes) {
   EXPECT_FALSE(model.has_children(model.index(1, 0, model.index(5, 0, {})))); // an empty array
   EXPECT_FALSE(model.flags(second).contains(item_flag::editable));
   // Not a container: no rows.
-  const reloco::json number = parsed("42");
   ASSERT_TRUE(model.set_document(number));
   EXPECT_EQ(model.row_count({}), 0U);
 }

@@ -330,7 +330,7 @@ MICROVIEW_INLINE result<void> parse_script_line(string_view line,
   return detail::testing::parse(line, f, true);
 }
 
-MICROVIEW_INLINE result<void> run_input_script(const application &app, memory_backend &screen, string_view script,
+MICROVIEW_INLINE result<void> run_input_script(const application &app, const memory_backend &screen, string_view script,
                                                std::size_t &failed_line) noexcept {
   failed_line = 0;
   std::size_t number = 0;
@@ -459,33 +459,33 @@ MICROVIEW_INLINE bool record_event(const event &e, const reloco::sink &out) noex
   return false;
 }
 
-MICROVIEW_INLINE void recording_backend::append(string_view text) noexcept {
-  if (!complete_) {
+MICROVIEW_INLINE void recording_backend::append(string_view text) const noexcept {
+  if (!complete_.get()) {
     return;
   }
-  if (!script_.try_append(reloco::span<const char>(text))) {
-    complete_ = false;
+  if (!script_.borrow_mut()->try_append(reloco::span<const char>(text))) {
+    complete_.set(false);
   }
 }
 
-MICROVIEW_INLINE void recording_backend::record(const event &e) noexcept {
+MICROVIEW_INLINE void recording_backend::record(const event &e) const noexcept {
   if (e.kind == event_kind::key && e.code == key::character && e.mods == modifiers::none) {
-    if (!typing_) {
+    if (!typing_.get()) {
       append("type ");
-      typing_ = true;
+      typing_.set(true);
     }
     const reloco::utf8_encoded enc = reloco::encode_utf8(e.ch);
     append(enc.view());
     return;
   }
-  if (typing_) {
+  if (typing_.get()) {
     append("\n");
-    typing_ = false;
+    typing_.set(false);
   }
   (void)record_event(e, reloco::sink::to<&recording_backend::append>(*this));
 }
 
-MICROVIEW_INLINE result<bool> recording_backend::poll_event(event &out, int timeout_ms) noexcept {
+MICROVIEW_INLINE result<bool> recording_backend::poll_event(event &out, int timeout_ms) const noexcept {
   const result<bool> got = inner_.poll_event(out, timeout_ms);
   if (!got) { // values, not got copied: gcc 11 and 12 may copy a result<bool> through its converting constructor
     return reloco::unexpected(got.error());
@@ -496,7 +496,7 @@ MICROVIEW_INLINE result<bool> recording_backend::poll_event(event &out, int time
   return *got;
 }
 
-MICROVIEW_INLINE bool recording_backend::notify_input(input_notify notify) noexcept {
+MICROVIEW_INLINE bool recording_backend::notify_input(input_notify notify) const noexcept {
   return inner_.notify_input(std::move(notify));
 }
 
