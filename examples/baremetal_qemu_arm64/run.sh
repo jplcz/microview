@@ -15,4 +15,4 @@ build="$here/build"
 cmake -S "$here" -B "$build" -DCMAKE_TOOLCHAIN_FILE="$here/toolchain-aarch64.cmake" >/dev/null
 cmake --build "$build" >/dev/null
 [ "$#" -gt 0 ] || set -- -M virt,gic-version=3 -cpu cortex-a53
-exec qemu-system-aarch64 "$@" -m 128 -nographic -no-reboot -kernel "$build/microview_demo.elf"
+exec qemu-system-aarch64 "$@" -m 128 -nic none -nographic -no-reboot -kernel "$build/microview_demo.elf"

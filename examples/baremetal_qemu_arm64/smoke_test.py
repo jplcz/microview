@@ -25,7 +25,8 @@ import time
 
 elf = sys.argv[1]
 extra = sys.argv[2:] or ["-M", "virt,gic-version=3", "-cpu", "cortex-a53"]
-cmd = ["qemu-system-aarch64", *extra, "-m", "128", "-nographic", "-no-reboot", "-kernel", elf]
+# No network card: the demo has no use for one, and the default one needs a boot ROM from a separate package.
+cmd = ["qemu-system-aarch64", *extra, "-m", "128", "-nic", "none", "-nographic", "-no-reboot", "-kernel", elf]
 
 master, slave = pty.openpty()
 qemu = subprocess.Popen(cmd, stdin=slave, stdout=slave, stderr=slave, close_fds=True)
@@ -105,4 +106,6 @@ except subprocess.TimeoutExpired:
     code = None
 check(code == 0, f"the kernel powers QEMU off (exit status {code})")
 
+if failures:
+    print(f"the first output: {bytes(out[:400])!r}")
 sys.exit(1 if failures else 0)
