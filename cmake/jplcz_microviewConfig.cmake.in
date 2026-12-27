@@ -5,9 +5,9 @@
 @PACKAGE_INIT@
 
 include(CMakeFindDependencyMacro)
-find_dependency(jplcz_reloco CONFIG)
-find_dependency(jplcz_microfmt CONFIG)
-find_dependency(jplcz_structo CONFIG)
+find_dependency(jplcz_reloco @JPLCZ_MICROVIEW_RELOCO_VERSION@ CONFIG)
+find_dependency(jplcz_microfmt @JPLCZ_MICROVIEW_MICROFMT_VERSION@ CONFIG)
+find_dependency(jplcz_structo @JPLCZ_MICROVIEW_STRUCTO_VERSION@ CONFIG)
 
 include("${CMAKE_CURRENT_LIST_DIR}/jplcz_microviewTargets.cmake")
 

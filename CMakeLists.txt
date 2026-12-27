@@ -5,6 +5,11 @@
 cmake_minimum_required(VERSION 3.20)
 project(jplcz_microview VERSION 0.1.0 LANGUAGES CXX)
 
+# The oldest releases of the dependencies that work.
+set(JPLCZ_MICROVIEW_RELOCO_VERSION 0.11.0)
+set(JPLCZ_MICROVIEW_MICROFMT_VERSION 0.9.0)
+set(JPLCZ_MICROVIEW_STRUCTO_VERSION 0.8.0)
+
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     set(JPLCZ_MICROVIEW_IS_TOP_LEVEL ON)
 else()
@@ -39,7 +44,7 @@ endforeach()
 # ---- dependencies: jplcz_reloco, jplcz_microfmt and jplcz_structo ----------------------------------------------
 #
 # Each comes from a local checkout when JPLCZ_MICROVIEW_<NAME>_SOURCE_DIR is set (as a cache variable or in the
-# environment), otherwise from its Git repository. A parent project that already provides the target keeps its own.
+# environment), otherwise from its Git repository, at the release named above or JPLCZ_MICROVIEW_<NAME>_GIT_TAG. A parent project that already provides the target keeps its own.
 include(FetchContent)
 
 function(jplcz_microview_dependency name upper repository)
@@ -48,7 +53,11 @@ function(jplcz_microview_dependency name upper repository)
         set(JPLCZ_MICROVIEW_${upper}_SOURCE_DIR "$ENV{JPLCZ_MICROVIEW_${upper}_SOURCE_DIR}" CACHE PATH
             "Local ${name} checkout to use instead of fetching it" FORCE)
     endif()
-    set(JPLCZ_MICROVIEW_${upper}_GIT_TAG "master" CACHE STRING "Git tag or commit of ${name} to fetch")
+    set(tag "v${JPLCZ_MICROVIEW_${upper}_VERSION}")
+    if(DEFINED ENV{JPLCZ_MICROVIEW_${upper}_GIT_TAG}) # CI follows the dependencies' master
+        set(tag "$ENV{JPLCZ_MICROVIEW_${upper}_GIT_TAG}")
+    endif()
+    set(JPLCZ_MICROVIEW_${upper}_GIT_TAG "${tag}" CACHE STRING "Git tag or commit of ${name} to fetch")
     if(JPLCZ_MICROVIEW_${upper}_SOURCE_DIR)
         FetchContent_Declare(${name} SOURCE_DIR "${JPLCZ_MICROVIEW_${upper}_SOURCE_DIR}")
     else()

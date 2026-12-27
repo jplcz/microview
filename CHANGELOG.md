@@ -2,8 +2,10 @@
 
 ## Unreleased
 
+## v0.1.0
+
 First release: a text-mode UI library on reloco, microfmt and structo, from terminals and framebuffers to
-bare-metal boards.
+bare-metal boards. Needs reloco 0.11.0, microfmt 0.9.0 and structo 0.8.0 or newer.
 
 ### Application
 

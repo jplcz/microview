@@ -138,7 +138,7 @@ inline constexpr std::size_t no_pixel = ~std::size_t{0};
   }
   const std::size_t bpp = to_size(bytes_per_pixel(format));
   const std::size_t i = to_size(y) * to_size(pitch) + to_size(x) * bpp;
-  return i + bpp <= size ? i : no_pixel;
+  return size >= bpp && i <= size - bpp ? i : no_pixel;
 }
 
 /** @brief Writes pixel value @p v at (@p x, @p y); outside the buffer it is dropped. */
