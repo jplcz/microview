@@ -346,7 +346,7 @@ public:
   [[nodiscard]] point screen_origin() const noexcept;
 
   /** @brief The application's services, or null outside an application. */
-  [[nodiscard]] reloco::optional<const view_host &> host() const noexcept;
+  RELOCO_LT_RETURN(host) [[nodiscard]] reloco::optional<const view_host &> host() const noexcept;
 
   /** @brief Marks the whole view for drawing again. */
   void invalidate() const noexcept { invalidate({0, 0, size().width, size().height}); }
@@ -484,7 +484,7 @@ private:
   // The view's state is in cells (gtk-rs' model: a view is changed through shared access, so a view can be linked
   // into the group that holds it as a member, and its handlers can reach the view around them).
   reloco::cell<rect> bounds_;
-  reloco::cell<const group *> owner_{nullptr};
+  reloco::cell<const group *> owner_ RELOCO_LT(host){nullptr};
   reloco::pin_list_hook sibling_hook_;                           // on owner_'s children
   reloco::pin_list<view_link, &view_link::hook_> linked_from_{}; // links to this view, cleared as it goes
   reloco::cell<string_view> tooltip_{};

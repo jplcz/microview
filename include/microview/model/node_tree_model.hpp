@@ -261,7 +261,7 @@ public:
   }
 
   [[nodiscard]] result<item_value> header_data(std::size_t section, orientation o,
-                                               item_role role) const noexcept override {
+                                               item_role role) const noexcept RELOCO_LIFETIMEBOUND override {
     if (o == orientation::horizontal && role == item_role::display) {
       return section < columns_.size() ? make_value(columns_[section].title) : result<item_value>(item_value{});
     }

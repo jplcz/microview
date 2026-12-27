@@ -537,7 +537,7 @@ public:
 
   /** @brief Makes the views @p doc describes, adding them to the set; their root, or nothing made and @p error. */
   [[nodiscard]] result<const view &> load(const reloco::json &doc, view_load_error &error,
-                                    const view_load_options &options = {}) noexcept;
+                                          const view_load_options &options = {}) noexcept RELOCO_LIFETIMEBOUND;
   /**
    * @brief Tells @p each mistake in @p doc, not only the first: the number of them (0: it loads). Views are made as
    * `load` makes them, in this set, and go again before it returns, so the set is left as it was. After a mistake in
@@ -553,7 +553,7 @@ public:
                                           const view_load_options &options = {}) noexcept;
   /** @brief `load` of the JSON text @p text, parsed with the set's allocator. */
   [[nodiscard]] result<const view &> load(string_view text, view_load_error &error,
-                                    const view_load_options &options = {}) noexcept;
+                                          const view_load_options &options = {}) noexcept RELOCO_LIFETIMEBOUND;
 
   /**
    * @brief The document of @p root and the views in it, as they are now (their text, values and positions), with

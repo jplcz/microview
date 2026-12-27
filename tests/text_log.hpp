@@ -29,7 +29,9 @@ public:
     return *text;
   }
   friend bool operator==(const text_log &log, std::string_view s) { return log.str() == s; }
-  friend void PrintTo(const text_log &log, std::ostream *out) { *out << '"' << log.str() << '"'; }
+  friend void PrintTo(const text_log &log, std::ostream *out) {
+    RELOCO_UNSAFE("GoogleTest passes the stream it prints to") { *out << '"' << log.str() << '"'; }
+  }
 
 private:
   reloco::ref_cell<std::string> text_{};

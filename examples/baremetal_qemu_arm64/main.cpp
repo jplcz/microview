@@ -18,6 +18,8 @@
 
 #include "examples/gallery.hpp"
 
+#include "board_static.hpp"
+
 #include <microview/backends/structo_uart.hpp>
 #include <microview/io.hpp>
 
@@ -36,10 +38,11 @@
 
 #include <reloco/io/reactor.hpp>
 
+#include <atomic>
 #include <cstdint>
 
 namespace rt {
-extern bool psci_smc;
+extern std::atomic<bool> psci_smc;
 }
 
 namespace {
@@ -70,38 +73,55 @@ constexpr std::uint32_t uart_rxim = 1u << 4; // receive (FIFO at its trigger lev
 constexpr std::uint32_t uart_rtim = 1u << 6; // receive timeout (data below the trigger level)
 
 volatile std::uint32_t &uart_reg(std::uint32_t offset) noexcept {
-  return *reinterpret_cast<volatile std::uint32_t *>(uart_base + offset);
+  RELOCO_UNSAFE("a register of the board's PL011, which is always mapped (the MMU is off)") {
+    return *reinterpret_cast<volatile std::uint32_t *>(uart_base + offset);
+  }
 }
 
-structo::mmio_space_backend uart_window(reinterpret_cast<void *>(uart_base), 0x1000);
-arm::pl011_uart pl011{structo::io_space_ref<structo::device_io_space>(uart_window)};
+using device_space = structo::io_space_ref<structo::device_io_space>;
 
-structo::mmio_space_backend gic_window(reinterpret_cast<void *>(gic_base), 0x100'0000);
-structo::io_space_ref<structo::device_io_space> gic_regs(gic_window);
-arm::gicv2<> gic_v2(gic_regs, 0, gicc_offset);
-arm::gicv3<arm64::gicv3_cpu_interface> gic_v3(gic_regs, 0, gicr_offset, arm64::gicv3_cpu_interface());
-reloco::array<gic::line, 1024> gic_lines;
-reloco::array<arm::gicv3_cpu, 1> gic_cpus{};
-int gic_version = 0;
+RELOCO_UNSAFE("the PL011's registers: always mapped, and only volatile accesses reach them")
+const rt::board_static<structo::mmio_space_backend> uart_window{std::in_place, reinterpret_cast<void *>(uart_base),
+                                                                std::size_t{0x1000}};
+RELOCO_UNSAFE("the window is made just above, and is not changed again")
+const rt::board_static<arm::pl011_uart> pl011{std::in_place, device_space(uart_window.get())};
 
-arm::generic_counter<arm64::virtual_counter> counter;
-arm::generic_timer<arm64::el1_virtual_timer> wakeup_timer;
+RELOCO_UNSAFE("the GIC's registers: always mapped, and only volatile accesses reach them")
+const rt::board_static<structo::mmio_space_backend> gic_window{std::in_place, reinterpret_cast<void *>(gic_base),
+                                                               std::size_t{0x100'0000}};
+RELOCO_UNSAFE("the window is made just above, and is not changed again")
+const rt::board_static<arm::gicv2<>> gic_v2{std::in_place, device_space(gic_window.get()), 0u, gicc_offset};
+RELOCO_UNSAFE("the window is made just above, and is not changed again")
+const rt::board_static<arm::gicv3<arm64::gicv3_cpu_interface>> gic_v3{std::in_place, device_space(gic_window.get()), 0u,
+                                                                      gicr_offset, arm64::gicv3_cpu_interface()};
+const rt::board_static<reloco::array<gic::line, 1024>> gic_lines{std::in_place};
+const rt::board_static<reloco::array<arm::gicv3_cpu, 1>> gic_cpus{std::in_place};
+std::atomic<int> gic_version{0};
+
+const rt::board_static<arm::generic_counter<arm64::virtual_counter>> counter{std::in_place};
+const rt::board_static<arm::generic_timer<arm64::el1_virtual_timer>> wakeup_timer{std::in_place};
 
 // ---- interrupts --------------------------------------------------------------------------------------------------
 
-microview::structo_uart_backend *console = nullptr;
+std::atomic<const microview::structo_uart_backend *> console{nullptr};
 
-void on_wakeup(irq_source &) noexcept { (void)wakeup_timer.handle_interrupt(); }
-
-/** The receive interrupt: masked until the loop has read the FIFO and goes idle again (it is level-triggered). */
-void on_uart(irq_source &) noexcept {
-  uart_reg(uart_imsc) = 0;
-  uart_reg(uart_icr) = uart_rxim | uart_rtim;
-  if (console != nullptr)
-    console->rx_interrupt();
+void on_wakeup(const irq_source &) noexcept {
+  RELOCO_UNSAFE("an interrupt handler: the loop changes the timer only with interrupts masked") {
+    (void)wakeup_timer.get().handle_interrupt();
+  }
 }
 
-void halt(const char *why) noexcept {
+/** The receive interrupt: masked until the loop has read the FIFO and goes idle again (it is level-triggered). */
+void on_uart(const irq_source &) noexcept {
+  uart_reg(uart_imsc) = 0;
+  uart_reg(uart_icr) = uart_rxim | uart_rtim;
+  RELOCO_UNSAFE("kmain's static backend, which is never destroyed") {
+    if (const auto *const to = console.load(std::memory_order_acquire); to != nullptr)
+      to->rx_interrupt();
+  }
+}
+
+[[noreturn]] void halt(const char *why) noexcept {
   rt::print(why);
   rt::print("\n");
   rt::power_off();
@@ -109,7 +129,9 @@ void halt(const char *why) noexcept {
 
 int detect_gic_version() noexcept {
   const auto pidr2 = [](std::uint32_t offset) {
-    return *reinterpret_cast<volatile std::uint32_t *>(gic_base + offset);
+    RELOCO_UNSAFE("a register of the board's GIC, which is always mapped (the MMU is off)") {
+      return *reinterpret_cast<volatile std::uint32_t *>(gic_base + offset);
+    }
   };
   const std::uint32_t v2rev = gic::gicd::arch_rev(pidr2(gic::gicd::pidr2_v2));
   if (v2rev == 1 || v2rev == 2)
@@ -120,36 +142,45 @@ int detect_gic_version() noexcept {
 
 /** The GIC this board has, in the Non-secure world, as an `irqc_ref`. */
 irqc_ref init_gic() noexcept {
-  gic_version = detect_gic_version();
+  const int version = detect_gic_version();
+  gic_version.store(version, std::memory_order_relaxed);
   gic::config cfg;
   cfg.security = gic::world::non_secure;
-  const reloco::span<gic::line> lines(gic_lines.data(), gic_lines.size());
-  if (gic_version == 2) {
-    const auto info = gic_v2.probe();
-    if (!info || info->lines > lines.size() || !gic_v2.try_init(cfg, lines.subspan(0, info->lines)))
-      halt("GICv2 init failed");
-    return irqc_ref(gic_v2);
-  }
-  if (gic_version == 3) {
-    const auto info = gic_v3.probe();
+  RELOCO_UNSAFE("called once, by kmain, before interrupts are enabled: nothing else reaches the drivers yet") {
+    const reloco::span<gic::line> lines(gic_lines.get());
+    if (version == 2) {
+      auto &v2 = gic_v2.get();
+      const auto info = v2.probe();
+      if (!info || info->lines > lines.size() || !v2.try_init(cfg, lines.subspan(0, info->lines)))
+        halt("GICv2 init failed");
+      return irqc_ref(v2);
+    }
+    auto &v3 = gic_v3.get();
+    if (version != 3)
+      halt("no GIC found");
+    const auto info = v3.probe();
     if (!info || info->line_slots() > lines.size() ||
-        !gic_v3.try_init(cfg, {lines.subspan(0, info->line_slots()),
-                               reloco::span<arm::gicv3_cpu>(gic_cpus.data(), gic_cpus.size())}))
+        !v3.try_init(cfg, {lines.subspan(0, info->line_slots()), reloco::span<arm::gicv3_cpu>(gic_cpus.get())}))
       halt("GICv3 init failed");
-    return irqc_ref(gic_v3);
+    return irqc_ref(v3);
   }
-  halt("no GIC found");
-  return irqc_ref(gic_v3);
 }
 
 constexpr std::uint64_t nanos_per_sec = 1'000'000'000;
+
+/** The generic counter, to read. */
+const arm::generic_counter<arm64::virtual_counter> &ticks() noexcept {
+  RELOCO_UNSAFE("only kmain changes it, before interrupts and the loop start; reading it is a system register read") {
+    return counter.get();
+  }
+}
 
 } // namespace
 
 /** @brief `reloco::instant::now()`: the generic counter (runtime.hpp makes it reloco's clock). */
 reloco::duration reloco::instant_clock_traits<board_clock_tag>::now() noexcept {
-  const std::uint64_t c = counter.now();
-  const std::uint64_t hz = counter.frequency_hz();
+  const std::uint64_t c = ticks().now();
+  const std::uint64_t hz = ticks().frequency_hz();
   return reloco::duration::from_secs(c / hz) + reloco::duration::from_nanos((c % hz) * nanos_per_sec / hz);
 }
 
@@ -159,73 +190,91 @@ struct board_os {
 
   static reloco::instant now() noexcept { return reloco::instant::now(); }
   static irq_flags save_irqs() noexcept {
-    irq_flags f;
-    asm volatile("mrs %0, daif; msr daifset, #2" : "=r"(f)::"memory");
+    irq_flags f = 0;
+    RELOCO_UNSAFE("reads DAIF and masks IRQs, which EL1 may do") {
+      asm volatile("mrs %0, daif; msr daifset, #2" : "=r"(f)::"memory");
+    }
     return f;
   }
-  static void restore_irqs(irq_flags f) noexcept { asm volatile("msr daif, %0; isb" ::"r"(f) : "memory"); }
+  static void restore_irqs(irq_flags f) noexcept {
+    RELOCO_UNSAFE("f is what save_irqs read") { asm volatile("msr daif, %0; isb" ::"r"(f) : "memory"); }
+  }
   /** Masked. The receive interrupt is unmasked again first (its handler masked it): input that came meanwhile, or
    * comes now, keeps the interrupt pending, and a pending interrupt ends WFI. */
   static void wait_for_interrupt() noexcept {
     uart_reg(uart_imsc) = uart_rxim | uart_rtim;
-    asm volatile("dsb sy; wfi" ::: "memory");
+    RELOCO_UNSAFE("WFI only sleeps") { asm volatile("dsb sy; wfi" ::: "memory"); }
   }
   static void arm_wakeup(reloco::instant at) noexcept {
     const reloco::duration d = at.duration_since(reloco::instant());
-    const std::uint64_t hz = counter.frequency_hz();
-    (void)wakeup_timer.start_at(d.as_secs() * hz + std::uint64_t{d.subsec_nanos()} * hz / nanos_per_sec);
+    const std::uint64_t hz = ticks().frequency_hz();
+    RELOCO_UNSAFE("bare_metal_platform calls this with interrupts masked, so no handler is using the timer") {
+      (void)wakeup_timer.get().start_at(d.as_secs() * hz + std::uint64_t{d.subsec_nanos()} * hz / nanos_per_sec);
+    }
   }
-  static void disarm_wakeup() noexcept { (void)wakeup_timer.cancel(); }
+  static void disarm_wakeup() noexcept {
+    RELOCO_UNSAFE("bare_metal_platform calls this with interrupts masked, so no handler is using the timer") {
+      (void)wakeup_timer.get().cancel();
+    }
+  }
 };
 
 namespace {
 using reactor = reloco::io::basic_reactor<structo::io::bare_metal_platform<board_os>>;
 } // namespace
 
-extern "C" void irq_entry() {
-  if (gic_version == 2)
-    (void)gic_v2.dispatch();
-  else
-    (void)gic_v3.dispatch();
+extern "C" RELOCO_UNSAFE_ATTR("start.S's IRQ vector calls it by this name") void irq_entry() {
+  RELOCO_UNSAFE("interrupts are enabled only after init_gic; the loop does not call the driver once they are, and "
+                "they do not nest") {
+    if (gic_version.load(std::memory_order_relaxed) == 2)
+      (void)gic_v2.get().dispatch();
+    else
+      (void)gic_v3.get().dispatch();
+  }
 }
 
-extern "C" void kmain(unsigned long boot_el) {
-  rt::psci_smc = boot_el == 2;
-  pl011.set_clock_hz(uart_clock_hz);
-  structo::hw::uart_config line;
-  line.baud_rate = 115200;
-  if (!pl011.configure(line))
-    halt("PL011 configure failed");
+extern "C" RELOCO_UNSAFE_ATTR("start.S calls it by this name, once") void kmain(unsigned long boot_el) {
+  rt::psci_smc.store(boot_el == 2, std::memory_order_relaxed);
+  RELOCO_UNSAFE("runs once, on the only CPU: until interrupts are enabled nothing else reaches the board's statics, "
+                "and after that only through the handlers above, which leave alone what the loop uses") {
+    auto &uart = pl011.get();
+    uart.set_clock_hz(uart_clock_hz);
+    structo::hw::uart_config line;
+    line.baud_rate = 115200;
+    if (!uart.configure(line))
+      halt("PL011 configure failed");
 
-  if (!counter.try_init())
-    halt("no generic counter frequency");
-  structo::hw::clock_ref clock(counter);
-  static structo::hw::clock_reader clock_reader(clock);
+    if (!counter.get().try_init())
+      halt("no generic counter frequency");
+    static const rt::board_static<structo::hw::clock_reader> clock_reader{std::in_place,
+                                                                          structo::hw::clock_ref(counter.get())};
 
-  irqc_ref pic = init_gic();
-  const irq_config level{irq_trigger::level, irq_polarity::active_high};
-  auto timer_src = pic.map_intr(irq_map_data::from_gsi(arm::default_ppi(arm::generic_timer_kind::el1_virtual)));
-  auto uart_src = pic.map_intr(irq_map_data::from_gsi(uart_intid));
-  if (!timer_src || !uart_src || !wakeup_timer.try_init() ||
-      !pic.setup_intr(*timer_src, wakeup_timer.interrupt_config(), on_wakeup) ||
-      !pic.setup_intr(*uart_src, level, on_uart))
-    halt("interrupt setup failed");
-  asm volatile("msr daifclr, #2; isb" ::: "memory");
+    const irqc_ref pic = init_gic();
+    const irq_config level{irq_trigger::level, irq_polarity::active_high};
+    auto timer_src = pic.map_intr(irq_map_data::from_gsi(arm::default_ppi(arm::generic_timer_kind::el1_virtual)));
+    auto uart_src = pic.map_intr(irq_map_data::from_gsi(uart_intid));
+    auto &timer = wakeup_timer.get();
+    if (!timer_src || !uart_src || !timer.try_init() ||
+        !pic.setup_intr(*timer_src, timer.interrupt_config(), on_wakeup) || !pic.setup_intr(*uart_src, level, on_uart))
+      halt("interrupt setup failed");
+    asm volatile("msr daifclr, #2; isb" ::: "memory");
 
-  microview::structo_uart_options options;
-  options.clock = clock_reader;
-  options.rx_interrupt = true;
-  static microview::structo_uart_backend serial(structo::hw::uart_ref(pl011), options);
-  console = &serial;
+    microview::structo_uart_options options;
+    options.clock = clock_reader.get();
+    options.rx_interrupt = true;
+    static const rt::board_static<microview::structo_uart_backend> serial{std::in_place, structo::hw::uart_ref(uart),
+                                                                          options};
+    console.store(&serial.get(), std::memory_order_release);
 
-  static gallery::gallery_app app(serial);
-  static reactor loop;
-  if (!loop.open())
-    halt("cannot open the reactor");
-  static microview::io_driver<reactor> ui(app, loop);
-  const bool ok = ui.start() && loop.run(); // until the application quits
+    static const rt::board_static<gallery::gallery_app> app{std::in_place, serial.get()};
+    static const rt::board_static<reactor> loop{std::in_place};
+    if (!loop.get().open())
+      halt("cannot open the reactor");
+    static const rt::board_static<microview::io_driver<reactor>> ui{std::in_place, app.get(), loop.get()};
+    const bool ok = ui.get().start() && loop.get().run(); // until the application quits
 
-  asm volatile("msr daifset, #2" ::: "memory");
-  rt::print(ok ? "\x1b[0m\nmicroview: bye\n" : "\x1b[0m\nmicroview: the application failed\n");
+    asm volatile("msr daifset, #2" ::: "memory");
+    rt::print(ok ? "\x1b[0m\nmicroview: bye\n" : "\x1b[0m\nmicroview: the application failed\n");
+  }
   rt::power_off();
 }

@@ -94,7 +94,7 @@ public:
   [[nodiscard]] result<void> set(string_view pointer, const reloco::json &value) const noexcept;
 
   /** @brief Binds @p v to @p pointer (instead of anything else it was bound to); see the file comment. */
-  [[nodiscard]] result<void> bind(const view &v RELOCO_LIFETIME_CAPTURE_BY_THIS, string_view pointer) const noexcept;
+  [[nodiscard]] result<void> bind(const view &v, string_view pointer) const noexcept;
   /** @brief Binds every view of @p set whose document gave it a `bind`. */
   [[nodiscard]] result<void> bind_all(const view_set &set) const noexcept;
   void unbind(const view &v) const noexcept;

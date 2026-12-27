@@ -14,6 +14,7 @@
 
 #include <reloco/cell.hpp>
 #include <reloco/io/manual_platform.hpp>
+#include <reloco/mem.hpp>
 
 #include <array>
 #include <string>
@@ -36,6 +37,13 @@ struct ui_fixture {
   io_driver<test_reactor> driver{app, reactor};
 
   ui_fixture() { EXPECT_TRUE(reactor.open()); }
+
+  // Starts the driver on the fixture's own wait object.
+  reloco::result<void> start() {
+    RELOCO_UNSAFE("the fixture cannot move, and rx is declared before the driver, so it outlives the driver's watch") {
+      return driver.start(reloco::unsafe_unbound(&rx));
+    }
+  }
 
   void deliver(const event &e) {
     ASSERT_TRUE(screen.push(e));
@@ -84,7 +92,7 @@ TEST(IoDriver, HandlesInputWhenItsSourceWakes) {
   input_line line({2, 2, 20, 1}, reloco::span<char>(buf.data(), buf.size()));
   w.insert(line);
   f.app.desktop().insert(w);
-  ASSERT_TRUE(f.driver.start(&f.rx));
+  ASSERT_TRUE(f.start());
   EXPECT_TRUE(f.screen.is_open());
   ASSERT_TRUE(f.screen.push(event::character(U'h')));
   ASSERT_TRUE(f.screen.push(event::character(U'i')));
@@ -103,7 +111,7 @@ TEST(IoDriver, RunsDialogsAndPopupsWithoutNestedLoops) {
   input_line line({2, 2, 20, 1}, reloco::span<char>(buf.data(), buf.size()));
   w.insert(line);
   f.app.desktop().insert(w);
-  ASSERT_TRUE(f.driver.start(&f.rx));
+  ASSERT_TRUE(f.start());
   ASSERT_TRUE(line.set_text("hello"));
 
   // A context menu: the right click opens it and returns; the pick comes with the next input.
@@ -128,7 +136,7 @@ TEST(IoDriver, QuitClosesTheBackendAndLetsTheReactorFinish) {
   reloco::cell<bool> quit{false};
   ui_fixture f;
   f.driver.on_quit([&quit]() noexcept { quit.set(true); });
-  ASSERT_TRUE(f.driver.start(&f.rx));
+  ASSERT_TRUE(f.start());
   f.deliver(event::character(U'x', modifiers::alt));
   EXPECT_TRUE(quit.get());
   EXPECT_FALSE(f.app.running());
@@ -399,7 +407,7 @@ TEST(IoDriver, RunsViewTimersFromTheReactor) {
   f.app.desktop().insert(l);
   view_timer t(l);
   t.on_expiry([&fired]() noexcept { fired.set(fired.get() + 1); });
-  ASSERT_TRUE(f.driver.start(&f.rx));
+  ASSERT_TRUE(f.start());
   ASSERT_TRUE(t.start(100));
   f.driver.request_redraw(); // started outside an event: tell the driver
   ASSERT_TRUE(f.reactor.poll());
