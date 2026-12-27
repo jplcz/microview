@@ -126,7 +126,7 @@ private:
 };
 
 /** @brief A data source for microview's item views; see the file comment. */
-class RELOCO_POINTER MICROVIEW_API item_model : public object {
+class RELOCO_PIN_LINK RELOCO_POINTER MICROVIEW_API item_model : public object {
 public:
   MICROVIEW_ABSTRACT(item_model, object);
   explicit item_model(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
