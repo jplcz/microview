@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Needs reloco 0.12.0, microfmt 0.10.0 and structo 0.9.0 or newer.
+- `tree_rows_proxy.hpp`: a lifetime hint for the source of the rows.
+
 ## v0.1.0
 
 First release: a text-mode UI library on reloco, microfmt and structo, from terminals and framebuffers to
