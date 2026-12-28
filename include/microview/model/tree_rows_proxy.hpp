@@ -98,8 +98,8 @@ private:
   [[nodiscard]] result<void> build() const noexcept;
   // The source node after @p node in outline order, opening a node when @p into says so; @p depth follows.
   template <typename Into>
-  [[nodiscard]] model_index next_node(const item_model &source, model_index node, std::size_t &depth,
-                                      Into &&into) const noexcept;
+  [[nodiscard]] model_index next_node(const item_model &source RELOCO_LIFETIMEBOUND, model_index node,
+                                      std::size_t &depth, Into &&into) const noexcept;
 
   reloco::ref_cell<reloco::vector<shown>> rows_ RELOCO_LT(source){};
   reloco::ref_cell<reloco::flat_set<std::uint64_t>> open_{};
