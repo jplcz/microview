@@ -45,6 +45,7 @@ public:
   void clear_source() const noexcept;
 
   /** @brief The model shown; none when it shows none. */
+  RELOCO_LT_RETURN(source)
   [[nodiscard]] reloco::optional<const item_model &> source() const noexcept { return follower_.listened(); }
 
   /** @brief The source's index for proxy index @p proxy; invalid for an invalid one. */
@@ -110,7 +111,7 @@ private:
   void source_changing() const noexcept;
   void source_changed() const noexcept;
 
-  follower follower_;
+  follower follower_ RELOCO_LT(source);
 };
 
 } // namespace microview
