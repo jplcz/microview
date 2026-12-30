@@ -424,6 +424,11 @@ the buffer never shrinks, so undo always fits. The text stays contiguous, becaus
 as one `string_view`; a gap buffer would have to close its gap for every redraw. The gutter takes columns from the
 text area, and the highlighter is called once per line drawn, its marks kept in a fixed array of 32.
 
+Source code (`set_syntax`) needs neither marks nor memory: a `syntax_scanner` walks along with the characters drawn, and
+what a line begins inside of (a comment, a raw string) is a value of 23 bytes. The editor keeps the one of the first line
+shown, scans on from there when the view moves down, and from the start of the text when it moves up or text above it
+changes. A language is a table of words and marks, not a grammar.
+
 ## Saving the desktop
 
 `desktop_state` is plain data with fixed capacities (32 windows, 32-byte ids), described with

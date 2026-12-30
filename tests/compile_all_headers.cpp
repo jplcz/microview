@@ -49,6 +49,7 @@
 #include <microview/views/popup.hpp>
 #include <microview/views/progress.hpp>
 #include <microview/views/scroller.hpp>
+#include <microview/views/syntax.hpp>
 #include <microview/views/table.hpp>
 #include <microview/views/tabs.hpp>
 #include <microview/views/terminal.hpp>

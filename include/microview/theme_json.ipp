@@ -187,6 +187,13 @@ MICROVIEW_INLINE void to_theme_json(const theme &t, theme_json &out) noexcept {
   to_style_json(t.chart, out.chart);
   to_style_json(t.hover, out.hover);
   to_style_json(t.success, out.success);
+  to_style_json(t.syntax_keyword, out.syntax_keyword);
+  to_style_json(t.syntax_type, out.syntax_type);
+  to_style_json(t.syntax_value, out.syntax_value);
+  to_style_json(t.syntax_string, out.syntax_string);
+  to_style_json(t.syntax_comment, out.syntax_comment);
+  to_style_json(t.syntax_directive, out.syntax_directive);
+  to_style_json(t.syntax_key, out.syntax_key);
 }
 
 MICROVIEW_INLINE result<void> from_theme_json(const theme_json &in, theme &result_theme) noexcept {
@@ -228,6 +235,13 @@ MICROVIEW_INLINE result<void> from_theme_json(const theme_json &in, theme &resul
   RELOCO_RETURN_IF_ERROR(from_style_json(in.chart, out.chart));
   RELOCO_RETURN_IF_ERROR(from_style_json(in.hover, out.hover));
   RELOCO_RETURN_IF_ERROR(from_style_json(in.success, out.success));
+  RELOCO_RETURN_IF_ERROR(from_style_json(in.syntax_keyword, out.syntax_keyword));
+  RELOCO_RETURN_IF_ERROR(from_style_json(in.syntax_type, out.syntax_type));
+  RELOCO_RETURN_IF_ERROR(from_style_json(in.syntax_value, out.syntax_value));
+  RELOCO_RETURN_IF_ERROR(from_style_json(in.syntax_string, out.syntax_string));
+  RELOCO_RETURN_IF_ERROR(from_style_json(in.syntax_comment, out.syntax_comment));
+  RELOCO_RETURN_IF_ERROR(from_style_json(in.syntax_directive, out.syntax_directive));
+  RELOCO_RETURN_IF_ERROR(from_style_json(in.syntax_key, out.syntax_key));
   result_theme = out;
   return {};
 }

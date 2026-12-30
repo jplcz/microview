@@ -23,6 +23,8 @@ MICROVIEW_INLINE result<void> editor::set_text(string_view t) const noexcept {
   anchor_.set(0);
   top_.set(0);
   left_.set(0);
+  syntax_at_.set(0);
+  syntax_state_.set({});
   modified_.set(false);
   lines_.set(count_lines());
   {
@@ -285,6 +287,10 @@ MICROVIEW_INLINE void editor::apply_change(std::size_t at, std::size_t remove, s
     (void)buffer->insert(at, insert); // undo and redo restore a text that fitted before
   }
   lines_.set(count_lines());
+  if (at < syntax_at_.get()) {
+    syntax_at_.set(0);
+    syntax_state_.set({});
+  }
 }
 
 MICROVIEW_INLINE bool editor::undo() const noexcept {
@@ -416,6 +422,47 @@ MICROVIEW_INLINE style editor::highlighted(std::size_t at, const style &base) co
   return s;
 }
 
+namespace detail {
+[[nodiscard]] inline const style &syntax_style(const theme &t RELOCO_LIFETIMEBOUND, syntax_kind kind) noexcept {
+  switch (kind) {
+  case syntax_kind::keyword:
+    return t.syntax_keyword;
+  case syntax_kind::type:
+    return t.syntax_type;
+  case syntax_kind::value:
+    return t.syntax_value;
+  case syntax_kind::string:
+    return t.syntax_string;
+  case syntax_kind::comment:
+    return t.syntax_comment;
+  case syntax_kind::directive:
+    return t.syntax_directive;
+  case syntax_kind::key:
+    break;
+  }
+  return t.syntax_key;
+}
+} // namespace detail
+
+MICROVIEW_INLINE syntax_state editor::syntax_before(const syntax_language &language, std::size_t at) const noexcept {
+  const auto buffer = buffer_.borrow();
+  const string_view text = buffer->text();
+  const bool near = syntax_at_.get() <= at;
+  std::size_t from = near ? syntax_at_.get() : 0;
+  syntax_state state = near ? syntax_state_.get() : syntax_state{};
+  while (from < at) {
+    const std::size_t end = line_end(from);
+    syntax_scanner line(language, text.substr(from, end - from), state);
+    while (line.next()) {
+    }
+    state = line.state();
+    from = end + 1;
+  }
+  syntax_at_.set(at);
+  syntax_state_.set(state);
+  return state;
+}
+
 MICROVIEW_INLINE void editor::draw(canvas &c) const noexcept {
   const auto paint = highlighter_.borrow_mut();
   const auto buffer = buffer_.borrow();
@@ -432,6 +479,11 @@ MICROVIEW_INLINE void editor::draw(canvas &c) const noexcept {
   std::size_t highlighted_line = npos;
   bool line_begins = start == line_start(start);
   highlight_count_.set(0);
+  const reloco::optional<const syntax_language &> language = syntax_.get();
+  const string_view text = buffer->text();
+  std::size_t scanned_line = npos;
+  reloco::optional<syntax_scanner> scanner{};
+  reloco::optional<syntax_part> part{};
   for (int y = 0; y < size().height; ++y) {
     if (gutter > 0 && line_begins) {
       int digits = 1;
@@ -448,13 +500,31 @@ MICROVIEW_INLINE void editor::draw(canvas &c) const noexcept {
       highlight_count_.set(sink.count());
       highlighted_line = line;
     }
+    if (language && scanned_line != line) {
+      syntax_state state{};
+      if (scanner) { // the line above: the rest of it
+        while (scanner->next()) {
+        }
+        state = scanner->state();
+      } else {
+        state = syntax_before(*language, first);
+      }
+      scanner.emplace(*language, text.substr(first, line_end(first) - first), state);
+      part = scanner->next();
+      scanned_line = line;
+    }
     const std::size_t end = row_end(start);
     std::size_t at = start;
     int x = -left_.get();
     while (at < end && x < body.size().width) {
       const reloco::utf_decoded d = reloco::decode_utf8(buffer->text(), at);
       const char32_t ch = d.valid ? d.code_point : U'�';
-      const style cs = at >= sel_from && at < sel_to ? t.selection : highlighted(at - first, st);
+      while (part && at - first >= part->to) {
+        part = scanner->next();
+      }
+      const style base =
+          part && at - first >= part->from ? theme::overlay(st, detail::syntax_style(t, part->kind)) : st;
+      const style cs = at >= sel_from && at < sel_to ? t.selection : highlighted(at - first, base);
       x += x >= 0 ? body.put({x, y}, ch, cs) : char_width(ch);
       at += d.length > 0 ? d.length : 1;
     }

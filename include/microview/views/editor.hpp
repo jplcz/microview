@@ -40,6 +40,8 @@
  *   shown (its number and text) and marks byte ranges of it with a colour and attributes, up to 32 a line. The
  *   selection is drawn over them. It sees one line at a time; one that needs state across lines (a block comment)
  *   keeps it itself.
+ * - **Source code** (`set_syntax`) is coloured as C++, JSON, TOML, shell or Python (`syntax.hpp`), in the theme's
+ *   colours; comments and strings over several lines too. What a highlighter marks goes over it.
  *
  * The text lives in a span you provide, which bounds it, or grows from an allocator (`editor(bounds, alloc, limit)`):
  * contiguous, doubling as needed and never shrinking. Positions are byte offsets into `text()`. Finding a line or a
@@ -49,6 +51,7 @@
 #include "../config.hpp"
 #include "list.hpp"
 #include "popup.hpp"
+#include "syntax.hpp"
 #include "text_buffer.hpp"
 #include "view.hpp"
 
@@ -210,6 +213,14 @@ public:
     invalidate();
   }
 
+  /** @brief Colours the text as @p language (`syntax::cpp`, `syntax::language_of(name)`); nothing turns it off. */
+  void set_syntax(reloco::optional<const syntax_language &> language RELOCO_LIFETIME_CAPTURE_BY_THIS) const noexcept {
+    syntax_.set(language);
+    syntax_at_.set(0);
+    syntax_state_.set({});
+    invalidate();
+  }
+
   /**
    * @brief Selects the next match of @p needle after the selection (before it, backwards), going on from the other
    * end if @p options say so. False, with the selection left alone, if there is none.
@@ -282,6 +293,9 @@ private:
   // The style of byte @p at of a line whose spans are in highlights_, over @p base.
   [[nodiscard]] style highlighted(std::size_t at, const style &base) const noexcept;
 
+  // What the line that starts at @p at begins inside of; remembered, as the next question is mostly about a line near.
+  [[nodiscard]] syntax_state syntax_before(const syntax_language &language, std::size_t at) const noexcept;
+
   // Lines: what '\n' separates.
   [[nodiscard]] std::size_t count_lines() const noexcept;
   [[nodiscard]] std::size_t line_start(std::size_t at) const noexcept;
@@ -328,6 +342,9 @@ private:
   reloco::ref_cell<highlighter> highlighter_{};
   reloco::ref_cell<reloco::array<highlight_span, 32>> highlights_{}; // the line being drawn
   reloco::cell<std::size_t> highlight_count_{0};
+  reloco::cell<reloco::optional<const syntax_language &>> syntax_{};
+  reloco::cell<std::size_t> syntax_at_{0}; // the start of a line, and what it begins inside of
+  reloco::cell<syntax_state> syntax_state_{};
   static constexpr std::size_t search_capacity = 64;
   reloco::ref_cell<reloco::array<char, search_capacity>> search_{}; // the text searched for as it is typed
   reloco::cell<std::size_t> search_length_{0};

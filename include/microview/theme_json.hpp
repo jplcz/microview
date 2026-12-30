@@ -9,7 +9,7 @@
  *
  * @code
  * static microview::theme mine = microview::theme::classic();
- * static microview::theme_json work; // some 6 KiB: keep it off the stack
+ * static microview::theme_json work; // some 7 KiB: keep it off the stack
  * if (load_theme(text_of_file, work, mine)) app.set_theme(mine);
  * @endcode
  *
@@ -78,6 +78,13 @@ struct theme_json {
   style_json chart{};
   style_json hover{};
   style_json success{};
+  style_json syntax_keyword{};
+  style_json syntax_type{};
+  style_json syntax_value{};
+  style_json syntax_string{};
+  style_json syntax_comment{};
+  style_json syntax_directive{};
+  style_json syntax_key{};
 };
 
 // reloco's macro declares ADL tag functions taking `const Type *`.
@@ -87,7 +94,9 @@ RELOCO_JSON_FIELDS_WITH_DEFAULTS(theme_json, desktop, window_body, window_frame,
                                  status_hotkey, dialog_body, dialog_frame, dialog_frame_active, button, button_focused,
                                  button_shadow, cluster, cluster_focused, input, input_focused, list, list_focused,
                                  list_selected, scroll_bar, menu, menu_selected, menu_hotkey, shadow, selection,
-                                 progress, tab, tab_active, hotkey, warning, error, muted, chart, hover, success)
+                                 progress, tab, tab_active, hotkey, warning, error, muted, chart, hover, success,
+                                 syntax_keyword, syntax_type, syntax_value, syntax_string, syntax_comment,
+                                 syntax_directive, syntax_key)
 
 /** @brief @p c as text: `default`, a name, a palette index or `#rrggbb`. */
 MICROVIEW_API void color_to_text(color c, reloco::inline_string<16> &out) noexcept;

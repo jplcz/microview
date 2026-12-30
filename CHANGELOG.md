@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `editor::set_syntax` colours source code: C++, JSON, TOML, shell and Python, or a language of your own (`views/syntax.hpp`), in the theme's colours.
+
 ### Fixed
 
 - `view_json.hpp`: the ids in a document are hashed with a random key: nobody can choose ids that make loading slow.

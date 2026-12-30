@@ -36,8 +36,8 @@ A small Turbo Vision-style text UI framework for C++17, built on [reloco](https:
   the reactor is structo's `bare_metal_platform`: it sleeps in a wait-for-interrupt until input or a timer.
 - **More views**: a table with sortable, resizable columns over virtual rows; dashboard views (sparklines, gauges,
   bar charts, a log view); find and replace, date and colour pickers, and toasts (`dialogs.hpp`); context help with
-  linked topics, F1 and status-line hints (`help.hpp`). The editor can number its lines, colour its text through a
-  highlighter, grow its text and undo history from an allocator and search as you type; list boxes and trees jump to
+  linked topics, F1 and status-line hints (`help.hpp`). The editor can number its lines, colour source code
+  (C++, JSON, TOML, shell, Python) or its text through a highlighter, grow its text and undo history from an allocator and search as you type; list boxes and trees jump to
   what is typed; the terminal view keeps a scrollback and selects text. Also a tree table (`views/tree_table.hpp`),
   masked input for dates, phone numbers and addresses (`views/masked_input.hpp`), a hex view and editor
   (`views/hex_view.hpp`) and a side-by-side diff view (`views/diff_view.hpp`).

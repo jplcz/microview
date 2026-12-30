@@ -53,6 +53,14 @@ struct theme {
   style chart;   ///< Bars and lines of charts and gauges (a default `fg`: the `progress` background).
   style hover;   ///< Under the mouse pointer: a button, a status-line key hint.
   style success; ///< Good news: lines a diff adds, a check that passed.
+  // Source code in an editor (`editor::set_syntax`).
+  style syntax_keyword;
+  style syntax_type;
+  style syntax_value; ///< Numbers, named constants and a shell's variables.
+  style syntax_string;
+  style syntax_comment;
+  style syntax_directive; ///< `#include`, decorators, the heads of TOML tables.
+  style syntax_key;       ///< The name before `:` or `=`.
   /** @brief How a `~` hotkey letter differs from its surroundings: its `fg` (unless default) and `attrs` are applied
    * over whatever style the text has. */
   style hotkey;
@@ -72,7 +80,10 @@ struct theme {
            a.menu_hotkey == b.menu_hotkey && a.shadow == b.shadow && a.selection == b.selection &&
            a.progress == b.progress && a.tab == b.tab && a.tab_active == b.tab_active && a.warning == b.warning &&
            a.error == b.error && a.muted == b.muted && a.chart == b.chart && a.hover == b.hover &&
-           a.success == b.success && a.hotkey == b.hotkey;
+           a.success == b.success && a.syntax_keyword == b.syntax_keyword && a.syntax_type == b.syntax_type &&
+           a.syntax_value == b.syntax_value && a.syntax_string == b.syntax_string &&
+           a.syntax_comment == b.syntax_comment && a.syntax_directive == b.syntax_directive &&
+           a.syntax_key == b.syntax_key && a.hotkey == b.hotkey;
   }
   [[nodiscard]] friend constexpr bool operator!=(const theme &a, const theme &b) noexcept { return !(a == b); }
 
@@ -128,6 +139,13 @@ struct theme {
     t.hover = {{}, {}, attr::underline};
     t.success = {color::green(), {}, attr::none};
     t.chart = {color::blue(), {}, attr::none};
+    t.syntax_keyword = {color::white(), {}, attr::bold};
+    t.syntax_type = {color::light_cyan(), {}, attr::none};
+    t.syntax_value = {color::light_magenta(), {}, attr::none};
+    t.syntax_string = {color::light_green(), {}, attr::none};
+    t.syntax_comment = {color::light_gray(), {}, attr::none};
+    t.syntax_directive = {color::light_red(), {}, attr::none};
+    t.syntax_key = {color::light_cyan(), {}, attr::none};
     return t;
   }
 
@@ -170,6 +188,13 @@ struct theme {
     t.hover = {{}, {}, attr::underline};
     t.success = {color::light_green(), {}, attr::none};
     t.chart = {color::cyan(), {}, attr::none};
+    t.syntax_keyword = {color::light_cyan(), {}, attr::bold};
+    t.syntax_type = {color::light_green(), {}, attr::none};
+    t.syntax_value = {color::light_magenta(), {}, attr::none};
+    t.syntax_string = {color::yellow(), {}, attr::none};
+    t.syntax_comment = {color::cyan(), {}, attr::none};
+    t.syntax_directive = {color::light_red(), {}, attr::none};
+    t.syntax_key = {color::light_cyan(), {}, attr::none};
     return t;
   }
 
@@ -216,6 +241,13 @@ struct theme {
     t.hover = {{}, {}, attr::underline | attr::bold};
     t.success = {color::light_green(), {}, attr::bold};
     t.chart = {color::yellow(), {}, attr::none};
+    t.syntax_keyword = {color::light_cyan(), {}, attr::bold};
+    t.syntax_type = {color::light_green(), {}, attr::none};
+    t.syntax_value = {color::light_magenta(), {}, attr::none};
+    t.syntax_string = {color::light_green(), {}, attr::none};
+    t.syntax_comment = {color::light_gray(), {}, attr::none};
+    t.syntax_directive = {color::light_red(), {}, attr::none};
+    t.syntax_key = {color::light_cyan(), {}, attr::none};
     return t;
   }
 
@@ -250,11 +282,13 @@ struct theme {
     t.muted = {{}, {}, attr::dim};
     t.hover = {{}, {}, attr::underline};
     t.success = {{}, {}, attr::bold};
+    t.syntax_keyword = {{}, {}, attr::bold};
+    t.syntax_comment = {{}, {}, attr::dim};
     return t;
   }
 };
 
-static_assert(sizeof(theme) == 36 * sizeof(style), "theme: a style added must be compared in operator==");
+static_assert(sizeof(theme) == 43 * sizeof(style), "theme: a style added must be compared in operator==");
 
 inline constexpr theme default_theme = theme::classic();
 
