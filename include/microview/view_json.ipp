@@ -1007,7 +1007,7 @@ MICROVIEW_INLINE view_type_registration::~view_type_registration() {
 MICROVIEW_INLINE view_builder::view_builder(const reloco::typed_arena<view> &views,
                                             const reloco::typed_arena<detail::view_json::holding> &kept,
                                             reloco::vector<detail::view_json::view_entry> &entries,
-                                            reloco::flat_hash_map<string_view, std::size_t> &ids,
+                                            reloco::flat_hash_map<string_view, std::size_t, reloco::keyed_hash<string_view>> &ids,
                                             reloco::allocator_ref alloc, const view_load_options &options) noexcept
     : views_(views), kept_(kept), entries_(entries), ids_(ids), alloc_(alloc), options_(options), scopes_(alloc),
       links_(alloc) {}

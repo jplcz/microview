@@ -81,6 +81,7 @@
 #include <reloco/inline_string.hpp>
 #include <reloco/json.hpp>
 #include <reloco/json_serialize.hpp>
+#include <reloco/keyed_hash.hpp>
 #include <reloco/pin_list.hpp>
 #include <reloco/ptr.hpp>
 #include <reloco/send_sync.hpp>
@@ -391,12 +392,12 @@ private:
 
   // A builder lives inside view_set::load, which its arguments outlive. It makes views and what they use in the
   // set's arenas, which it borrows shared (what it makes borrows only them), and writes the set's entries and ids.
-  view_builder(const reloco::typed_arena<view> &views RELOCO_LIFETIMEBOUND,
-               const reloco::typed_arena<detail::view_json::holding> &kept RELOCO_LIFETIMEBOUND,
-               reloco::vector<detail::view_json::view_entry> &entries RELOCO_LIFETIMEBOUND,
-               reloco::flat_hash_map<string_view, std::size_t> &ids RELOCO_LIFETIMEBOUND,
-               reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND,
-               const view_load_options &options RELOCO_LIFETIMEBOUND) noexcept;
+  view_builder(
+      const reloco::typed_arena<view> &views RELOCO_LIFETIMEBOUND,
+      const reloco::typed_arena<detail::view_json::holding> &kept RELOCO_LIFETIMEBOUND,
+      reloco::vector<detail::view_json::view_entry> &entries RELOCO_LIFETIMEBOUND,
+      reloco::flat_hash_map<string_view, std::size_t, reloco::keyed_hash<string_view>> &ids RELOCO_LIFETIMEBOUND,
+      reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND, const view_load_options &options RELOCO_LIFETIMEBOUND) noexcept;
 
   RELOCO_LT_RETURN(document) [[nodiscard]] reloco::optional<const reloco::json &> field(string_view key) noexcept;
   [[nodiscard]] result<void> push(const reloco::json &object RELOCO_LIFETIME_CAPTURE_BY_THIS,
@@ -426,7 +427,8 @@ private:
   const reloco::typed_arena<view> &views_ RELOCO_LT(set);
   const reloco::typed_arena<detail::view_json::holding> &kept_ RELOCO_LT(set);
   reloco::vector<detail::view_json::view_entry> &entries_;
-  reloco::flat_hash_map<string_view, std::size_t> &ids_; // a view's id to its place; the ids are kept
+  reloco::flat_hash_map<string_view, std::size_t, reloco::keyed_hash<string_view>>
+      &ids_; // a view's id to its place; the ids are kept
   reloco::allocator_ref alloc_ RELOCO_LT(set);
   view_load_error error_{}; // the mistake told last; the set takes it when the builder is done
   const view_load_options &options_;
@@ -613,7 +615,8 @@ private:
   reloco::typed_arena<detail::view_json::holding> kept_; // before views_: destroyed after them
   reloco::typed_arena<view> views_;
   reloco::vector<entry> entries_;                       // one per view, by its place
-  reloco::flat_hash_map<string_view, std::size_t> ids_; // a view's id to its place; the ids are in kept_
+  reloco::flat_hash_map<string_view, std::size_t, reloco::keyed_hash<string_view>>
+      ids_;                                             // a view's id to its place; the ids are in kept_
   reloco::optional<std::size_t> root_{};                // the last load's root, by its place
 };
 

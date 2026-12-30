@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- `view_json.hpp`: the ids in a document are hashed with a random key: nobody can choose ids that make loading slow.
+
 ## v0.1.1
 
 - Needs reloco 0.12.0, microfmt 0.10.0 and structo 0.9.0 or newer.
