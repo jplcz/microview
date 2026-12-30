@@ -130,7 +130,7 @@ MICROVIEW_INLINE void menu_bar::menu_key(event &e) const noexcept {
   } else if (e.is_key(key::left)) {
     open(open_.get() == 0 ? n - 1 : open_.get() - 1);
   } else if (e.is_key(key::right)) {
-    open(open_.get() + 1 >= n ? 0 : open_.get() + 1);
+    open(reloco::saturating_sum(open_.get(), 1U) >= n ? 0 : open_.get() + 1);
   } else if (e.is_key(key::up) && has_items) {
     popup_.move(false);
   } else if (e.is_key(key::down) && has_items) {

@@ -68,7 +68,7 @@ bool on_screen(const memory_backend &m, const std::string &part) {
 std::string str(string_view s) { return std::string(s.to_std()); }
 std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
-void script(const application &app, const memory_backend &screen, const char *text) {
+void script(const application &app, const memory_backend &screen, string_view text) {
   ASSERT_TRUE(run_input_script(app, screen, text));
 }
 
@@ -439,7 +439,7 @@ TEST(ThemeJson, SavesAndLoadsEveryStyle) {
   const theme hc = theme::high_contrast();
   const result<std::size_t> n = save_theme(hc, *work, reloco::span<char>(text.data(), text.size()));
   ASSERT_TRUE(n);
-  const string_view json(text.data(), *n);
+  const string_view json(reloco::span<const char>(text).first(*n));
   EXPECT_NE(str(json).find(R"("input_focused":{"fg":"yellow","bg":"black","attrs":["bold","underline"]})"),
             std::string::npos);
   theme loaded = theme::monochrome();

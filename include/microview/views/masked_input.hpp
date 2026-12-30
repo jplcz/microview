@@ -29,6 +29,7 @@
 #include "text_buffer.hpp"
 #include "view.hpp"
 
+#include <reloco/int_ops.hpp>
 #include <reloco/lifetime.hpp>
 #include <reloco/span.hpp>
 
@@ -53,7 +54,11 @@ public:
   masked_input &operator=(masked_input &&) = delete;
 
   /** @brief The text with its literals, and the placeholder in empty positions. */
-  [[nodiscard]] string_view text() const noexcept { return {text_.data(), length_}; }
+  [[nodiscard]] string_view text() const noexcept {
+    RELOCO_UNSAFE("the characters are this object's own, and the length counts those written") {
+      return {text_.data(), length_};
+    }
+  }
 
   /** @brief Fills the positions in order from the characters of @p value that fit them (literals in it are skipped). */
   void set_text(string_view value) const noexcept;

@@ -108,7 +108,7 @@ model_index tree_rows_proxy::next_node(const item_model &source, model_index nod
   }
   for (;;) { // the next row, here or further up
     const model_index up = source.parent(node);
-    if (node.row() + 1 < source.row_count(up)) {
+    if (reloco::saturating_sum(node.row(), 1U) < source.row_count(up)) {
       if (const model_index next = source.index(node.row() + 1, 0, up); next.valid()) {
         return next;
       }

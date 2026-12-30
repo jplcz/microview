@@ -29,6 +29,7 @@
 #include "table.hpp"
 #include "tree.hpp"
 
+#include <reloco/int_ops.hpp>
 #include <reloco/lifetime.hpp>
 #include <reloco/span.hpp>
 
@@ -88,7 +89,7 @@ public:
   [[nodiscard]] std::size_t current_node() const noexcept { return node_at(current_row()); }
 
   [[nodiscard]] bool has_children(std::size_t i) const noexcept {
-    return i + 1 < nodes_.get().size() && nodes_.get()[i + 1].depth > nodes_.get()[i].depth;
+    return reloco::saturating_sum(i, 1U) < nodes_.get().size() && nodes_.get()[i + 1].depth > nodes_.get()[i].depth;
   }
 
   /** @brief Opens or closes node @p i; the current row stays on its node, or goes to @p i if that is now hidden. */

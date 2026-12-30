@@ -124,7 +124,7 @@ MICROVIEW_INLINE bool application::fire_timers() const noexcept {
     if (due->repeat_.get()) {
       const std::uint64_t every = reloco::checked_cast<std::uint64_t>(due->interval_ms_.get()).unwrap_or(1U);
       const std::uint64_t at = due->deadline_ms_.get();
-      due->deadline_ms_.set(at + every > now ? at + every : now + every);
+      due->deadline_ms_.set(reloco::saturating_sum(at, every) > now ? at + every : now + every);
       timers_.push_front(*due); // relinked without add_timer's clock check
     }
     // The handler runs taken out of the timer: it may stop, restart or destroy the timer, or set another handler.
@@ -319,7 +319,7 @@ MICROVIEW_INLINE result<void> application::render() const noexcept {
   }
   if (overlaid) {
     const std::uint64_t now = now_ms();
-    const frame_info info{reloco::span<const rect>(areas.data(), count), frames_.get(), now - started, now};
+    const frame_info info{reloco::span<const rect>(areas).first(count), frames_.get(), now - started, now};
     const auto overlay_frame = overlay_frame_.borrow_mut();
     const auto links = links_.borrow_mut();
     canvas screen = canvas(*overlay_frame, colors).with_links(*links);

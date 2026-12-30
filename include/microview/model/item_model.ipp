@@ -122,7 +122,7 @@ MICROVIEW_INLINE model_index item_model::find(item_key k, const model_index &roo
     }
     for (;;) { // the next row, here or further up
       const model_index up = parent(node);
-      if (node.row() + 1 < row_count(up)) {
+      if (reloco::saturating_sum(node.row(), 1U) < row_count(up)) {
         if (const model_index next = index(node.row() + 1, 0, up); next.valid()) {
           node = next;
           break;
@@ -476,7 +476,7 @@ MICROVIEW_INLINE result<item_value> value_from_text(const item_value &like, stri
     return item_value(n->negative ? -static_cast<std::int64_t>(n->magnitude - 1U) - 1
                                   : static_cast<std::int64_t>(n->magnitude));
   }
-  if (like.boolean()) {
+  if (like.boolean().has_value()) {
     const string_view t = trimmed(text);
     const bool yes = t == "true" || t == "1" || t == "yes";
     if (!yes && t != "false" && t != "0" && t != "no") {

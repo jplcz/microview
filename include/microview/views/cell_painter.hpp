@@ -59,7 +59,11 @@ struct cell_text {
   [[nodiscard]] reloco::sink as_sink() & noexcept RELOCO_LIFETIMEBOUND {
     return reloco::sink::to<&cell_text::append>(*this);
   }
-  [[nodiscard]] string_view view() const & noexcept RELOCO_LIFETIMEBOUND { return {bytes.data(), size}; }
+  [[nodiscard]] string_view view() const & noexcept RELOCO_LIFETIMEBOUND {
+    RELOCO_UNSAFE("the characters are this object's own, and the length counts those written") {
+      return {bytes.data(), size};
+    }
+  }
   string_view view() const && = delete;
 };
 

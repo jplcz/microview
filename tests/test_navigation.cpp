@@ -51,7 +51,7 @@ std::string str(const reloco::cell_ref<string_view> &s) { return str(*s); }
 
 char32_t char_at(const memory_backend &m, int x, int y) { return m.frame()->at({x, y}).ch; }
 
-void script(const application &app, const memory_backend &screen, const char *text) {
+void script(const application &app, const memory_backend &screen, string_view text) {
   ASSERT_TRUE(run_input_script(app, screen, text));
 }
 

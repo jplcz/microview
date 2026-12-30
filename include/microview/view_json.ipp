@@ -2039,7 +2039,7 @@ MICROVIEW_INLINE result<void> view_writer::save_common(const view &v) noexcept {
                   (v.tooltip().empty() || text("tooltip", v.tooltip())) &&
                   (v.help_context() == 0 || integer("help", v.help_context())) &&
                   (v.anchors() == (anchor::left | anchor::top) ||
-                   texts("anchors", reloco::span<const string_view>(anchors.data(), n))) &&
+                   texts("anchors", reloco::span<const string_view>(anchors).first(n))) &&
                   save_theme(v);
   return ok ? result<void>{} : result<void>(reloco::unexpected(code_));
 }

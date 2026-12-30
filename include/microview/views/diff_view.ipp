@@ -186,7 +186,7 @@ MICROVIEW_INLINE void diff_view::set_current_row(std::size_t row) const noexcept
   const std::size_t height = to_size(size().height > 0 ? size().height : 1);
   if (current_.get() < top_.get()) {
     top_.set(current_.get());
-  } else if (current_.get() >= top_.get() + height) {
+  } else if (current_.get() >= reloco::saturating_sum(top_.get(), height)) {
     top_.set(current_.get() - height + 1);
   }
   invalidate();
@@ -250,7 +250,9 @@ MICROVIEW_INLINE void diff_view::handle_event(event &e) const noexcept {
     if (e.button == mouse_button::wheel_up || e.button == mouse_button::wheel_down) {
       const std::size_t height = to_size(size().height);
       const std::size_t most = rows->size() > height ? rows->size() - height : 0;
-      top_.set(e.button == mouse_button::wheel_up ? (top_.get() > 3 ? top_.get() - 3 : 0) : (top_.get() + 3 < most ? top_.get() + 3 : most));
+      top_.set(e.button == mouse_button::wheel_up
+                   ? (top_.get() > 3 ? top_.get() - 3 : 0)
+                   : (reloco::saturating_sum(top_.get(), 3U) < most ? top_.get() + 3 : most));
       invalidate();
       e.clear();
     } else if (e.button == mouse_button::left && e.action == mouse_action::press && e.pos.y >= 0) {
@@ -298,7 +300,7 @@ MICROVIEW_INLINE void diff_view::draw(canvas &c) const noexcept {
   c.fill(c.bounds(), U' ', t.list);
   for (int y = 0; y < size().height; ++y) {
     (void)c.put({half, y}, U'│', t.list);
-    const std::size_t i = top_.get() + to_size(y);
+    const std::size_t i = reloco::saturating_sum(top_.get(), to_size(y));
     if (i >= rows->size()) {
       continue;
     }

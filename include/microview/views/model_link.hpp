@@ -28,6 +28,7 @@
 #include "../model/item_model.hpp"
 #include "view.hpp"
 
+#include <reloco/int_ops.hpp>
 #include <reloco/optional.hpp>
 #include <reloco/value_ptr.hpp>
 

@@ -63,7 +63,7 @@ public:
   [[nodiscard]] bool empty() const noexcept { return count_ == 0; }
 
   [[nodiscard]] reloco::span<const rect> rects() const & noexcept RELOCO_LIFETIMEBOUND {
-    return reloco::span<const rect>(rects_.data(), count_);
+    return reloco::span<const rect>(rects_).first(count_);
   }
   reloco::span<const rect> rects() const && = delete;
 

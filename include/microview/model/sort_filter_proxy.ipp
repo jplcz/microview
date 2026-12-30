@@ -45,7 +45,9 @@ struct value_text {
   [[nodiscard]] reloco::sink as_sink() & noexcept RELOCO_LIFETIMEBOUND {
     return reloco::sink::to<&value_text::append>(*this);
   }
-  [[nodiscard]] string_view view() const & noexcept RELOCO_LIFETIMEBOUND { return string_view(bytes.data(), size); }
+  [[nodiscard]] string_view view() const & noexcept RELOCO_LIFETIMEBOUND {
+    return string_view(reloco::span<const char>(bytes).first(size));
+  }
   string_view view() const && = delete;
 };
 

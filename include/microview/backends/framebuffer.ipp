@@ -137,7 +137,7 @@ inline constexpr std::size_t no_pixel = ~std::size_t{0};
     return no_pixel;
   }
   const std::size_t bpp = to_size(bytes_per_pixel(format));
-  const std::size_t i = to_size(y) * to_size(pitch) + to_size(x) * bpp;
+  const std::size_t i = to_size(y) * to_size(pitch) + to_size(x) * std::min<std::size_t>(bpp, 16);
   return size >= bpp && i <= size - bpp ? i : no_pixel;
 }
 
@@ -278,7 +278,7 @@ MICROVIEW_INLINE result<void> framebuffer_surface::resize(int width, int height)
   const int w = cells.width * font_.width;
   const int h = cells.height * font_.height;
   bytes_.clear();
-  const std::size_t size = to_size(w) * to_size(h) * to_size(bytes_per_pixel(format_));
+  const std::size_t size = reloco::saturating_product(to_size(w) * to_size(h), to_size(bytes_per_pixel(format_)));
   if (const auto r = bytes_.try_resize(size, std::uint8_t{0}); !r) {
     cells_ = {};
     pixel_size_ = {};

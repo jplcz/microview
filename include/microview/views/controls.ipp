@@ -458,7 +458,7 @@ MICROVIEW_INLINE bool input_line::accepts_after(text_buffer &buffer, std::size_t
   (void)buffer.insert(from, s);
   const bool ok = validator_.get()->accepts(buffer.text());
   buffer.erase(from, from + s.size());
-  (void)buffer.insert(from, string_view(removed.data(), cut));
+  (void)buffer.insert(from, string_view(reloco::span<const char>(removed).first(cut)));
   return ok;
 }
 

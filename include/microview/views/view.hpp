@@ -78,7 +78,11 @@ public:
   }
   /** @brief Adds the number @p v. */
   void add_number(std::int64_t v) noexcept;
-  [[nodiscard]] string_view text() const & noexcept RELOCO_LIFETIMEBOUND { return {bytes_.data(), length_}; }
+  [[nodiscard]] string_view text() const & noexcept RELOCO_LIFETIMEBOUND {
+    RELOCO_UNSAFE("the characters are this object's own, and the length counts those written") {
+      return {bytes_.data(), length_};
+    }
+  }
   string_view text() const && = delete;
   [[nodiscard]] bool empty() const noexcept { return length_ == 0; }
   void clear() noexcept { length_ = 0; }

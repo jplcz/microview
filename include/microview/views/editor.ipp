@@ -53,7 +53,7 @@ namespace find {
 
 [[nodiscard]] inline bool matches_at(string_view text, string_view needle, std::size_t at,
                                      const find_options &o) noexcept {
-  if (at + needle.size() > text.size()) {
+  if (reloco::saturating_sum(at, needle.size()) > text.size()) {
     return false;
   }
   for (std::size_t i = 0; i < needle.size(); ++i) {
@@ -62,7 +62,7 @@ namespace find {
     }
   }
   if (o.whole_words) {
-    const std::size_t end = at + needle.size();
+    const std::size_t end = reloco::saturating_sum(at, needle.size());
     if ((at > 0 && word_char(text[at - 1])) || (end < text.size() && word_char(text[end]))) {
       return false;
     }
@@ -171,7 +171,7 @@ MICROVIEW_INLINE bool editor::handle_search_key(const event &e) const noexcept {
   const std::size_t from = search_pos_.get() < search_anchor_.get() ? search_pos_.get() : search_anchor_.get();
   if (e.code == key::character && (e.mods == modifiers::none || e.mods == modifiers::shift) && e.ch >= 0x20) {
     const reloco::utf8_encoded enc = reloco::encode_utf8(e.ch);
-    if (search_length_.get() + enc.view().size() <= search_capacity) {
+    if (reloco::saturating_sum(search_length_.get(), enc.view().size()) <= search_capacity) {
       {
         const auto search = search_.borrow_mut();
         for (const char b : enc.view()) {
@@ -488,7 +488,7 @@ MICROVIEW_INLINE reloco::optional<point> editor::cursor() const noexcept {
   if (wrapping() && x >= columns) {
     x = columns - 1; // after the space a row ends on, past the edge
   }
-  if (row < top_.get() || row >= top_.get() + to_size(size().height) || x < 0 || x >= columns) {
+  if (row < top_.get() || row >= reloco::saturating_sum(top_.get(), to_size(size().height)) || x < 0 || x >= columns) {
     return {};
   }
   return point{x + gutter_width(), to_int(row - top_.get())};
@@ -549,8 +549,9 @@ MICROVIEW_INLINE bool editor::handle_movement(const event &e) const noexcept {
     top_.set(top_.get() > page ? top_.get() - page : 0);
     move_to(offset_in_row(row > page ? row - page : 0, want_column_.get()), shift, false);
   } else if (e.code == key::page_down) {
-    top_.set(top_.get() + page < rows ? top_.get() + page : top_.get());
-    move_to(offset_in_row(row + page < rows ? row + page : rows - 1, want_column_.get()), shift, false);
+    top_.set(reloco::saturating_sum(top_.get(), page) < rows ? top_.get() + page : top_.get());
+    move_to(offset_in_row(reloco::saturating_sum(row, page) < rows ? row + page : rows - 1, want_column_.get()), shift,
+            false);
   } else if (e.code == key::home) {
     move_to(ctrl ? 0 : line_start(pos_.get()), shift, true);
   } else if (e.code == key::end) {
@@ -596,14 +597,16 @@ MICROVIEW_INLINE void editor::insert_line_break() const noexcept {
       ++n;
     }
   }
-  (void)replace_selection(string_view(text_in.data(), n), edit_kind::other);
+  (void)replace_selection(string_view(reloco::span<const char>(text_in).first(n)), edit_kind::other);
 }
 
 MICROVIEW_INLINE void editor::handle_mouse(event &e) const noexcept {
   if (e.button == mouse_button::wheel_up || e.button == mouse_button::wheel_down) {
     const std::size_t rows = row_count();
     const std::size_t most = rows > to_size(size().height) ? rows - to_size(size().height) : 0;
-    top_.set(e.button == mouse_button::wheel_up ? (top_.get() > 3 ? top_.get() - 3 : 0) : (top_.get() + 3 < most ? top_.get() + 3 : most));
+    top_.set(e.button == mouse_button::wheel_up
+                 ? (top_.get() > 3 ? top_.get() - 3 : 0)
+                 : (reloco::saturating_sum(top_.get(), 3U) < most ? top_.get() + 3 : most));
     sync_bars();
     invalidate();
     e.clear();
@@ -618,7 +621,7 @@ MICROVIEW_INLINE void editor::handle_mouse(event &e) const noexcept {
     return;
   }
   const std::size_t rows = row_count();
-  const std::size_t row = top_.get() + (e.pos.y > 0 ? to_size(e.pos.y) : 0);
+  const std::size_t row = reloco::saturating_sum(top_.get(), e.pos.y > 0 ? to_size(e.pos.y) : 0);
   const int x = e.pos.x - gutter_width();
   const std::size_t at = offset_in_row(row < rows ? row : rows - 1, (x > 0 ? x : 0) + left_.get());
   if (e.action == mouse_action::press) {
@@ -699,7 +702,7 @@ MICROVIEW_INLINE void editor::changed() const noexcept {
   const std::size_t shown = size().height > 0 ? to_size(size().height) : 1;
   if (row < top_.get()) {
     top_.set(row);
-  } else if (row >= top_.get() + shown) {
+  } else if (row >= reloco::saturating_sum(top_.get(), shown)) {
     top_.set(row - shown + 1);
   }
   if (wrapping()) {

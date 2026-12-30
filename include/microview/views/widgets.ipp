@@ -154,7 +154,7 @@ MICROVIEW_INLINE reloco::optional<event> status_line::key_at(int x) const noexce
           }
         }
       }
-      return key_event_of(string_view(joined.data(), n));
+      return key_event_of(string_view(reloco::span<const char>(joined).first(n)));
     }
     at += width + 1;
     from = to + 1;
@@ -201,7 +201,8 @@ MICROVIEW_INLINE void copied_text::set_text(string_view t) const noexcept {
 }
 
 MICROVIEW_INLINE reloco::cell_ref<string_view> copied_text::text() const noexcept {
-  return text_.borrow().map([](const copy &c) noexcept { return string_view(c.bytes.data(), c.size); });
+  return text_.borrow().map(
+      [](const copy &c) noexcept { return string_view(reloco::span<const char>(c.bytes).first(c.size)); });
 }
 
 MICROVIEW_INLINE void copied_text::describe(description &d) const noexcept { d.add(*text()); }

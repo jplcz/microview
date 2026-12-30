@@ -32,15 +32,15 @@ MICROVIEW_INLINE void edit_history::put(std::size_t at, std::size_t value) noexc
 }
 
 MICROVIEW_INLINE edit_history::change edit_history::read(std::size_t start) const & noexcept {
-  const string_view all(storage().data(), used_);
+  const string_view all(reloco::span<const char>(storage()).first(used_));
   change c;
   c.at = get(start);
   const std::size_t removed = get(start + 4);
   const std::size_t inserted = get(start + 8);
   c.cursor = get(start + 12);
   c.anchor = get(start + 16);
-  c.removed = all.substr(start + header_size, removed);
-  c.inserted = all.substr(start + header_size + removed, inserted);
+  c.removed = all.substr(start).substr(header_size, removed);
+  c.inserted = all.substr(start).substr(header_size).substr(removed, inserted);
   return c;
 }
 
@@ -85,7 +85,7 @@ MICROVIEW_INLINE bool edit_history::grow(std::size_t &start, std::size_t offset,
     drop_oldest();
     start -= dropped;
   }
-  const std::size_t gap = start + offset;
+  const std::size_t gap = reloco::saturating_sum(start, offset);
   for (std::size_t i = used_; i > gap; --i) {
     storage()[i - 1 + n] = storage()[i - 1];
   }

@@ -35,7 +35,7 @@ MICROVIEW_INLINE void table_view::set_current(std::size_t row, std::size_t colum
   const std::size_t visible = body_rows() > 0 ? to_size(body_rows()) : 1;
   if (row_.get() < top_.get()) {
     top_.set(row_.get());
-  } else if (row_.get() >= top_.get() + visible) {
+  } else if (row_.get() >= reloco::saturating_sum(top_.get(), visible)) {
     top_.set(row_.get() - visible + 1);
   }
   if (!columns_.empty()) {
@@ -147,7 +147,7 @@ MICROVIEW_INLINE void table_view::draw(canvas &c) const noexcept {
   const bool has_focus = focused();
   draw_header(c);
   for (int y = 0; y < body_rows(); ++y) {
-    const std::size_t r = top_.get() + to_size(y);
+    const std::size_t r = reloco::saturating_sum(top_.get(), to_size(y));
     const bool is_current = r == row_.get() && r < rows_.get();
     const style &row_style =
         is_current ? (has_focus ? t.list_focused : t.list_selected) : (r < rows_.get() && marked(r) ? t.selection : t.list);
@@ -243,7 +243,7 @@ MICROVIEW_INLINE void table_view::handle_mouse(event &e) const noexcept {
     e.clear();
     return;
   }
-  const std::size_t r = top_.get() + to_size(e.pos.y - 1);
+  const std::size_t r = reloco::saturating_sum(top_.get(), to_size(e.pos.y - 1));
   if (e.pos.y < 0 || e.pos.y > body_rows() || r >= rows_.get()) {
     e.clear();
     return;

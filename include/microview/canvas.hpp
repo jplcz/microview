@@ -393,7 +393,8 @@ private:
       if (pending_len < sequence_length(pending[0])) {
         return;
       }
-      const reloco::utf_decoded d = reloco::decode_utf8(string_view(pending.data(), pending_len), 0);
+      const reloco::utf_decoded d =
+          reloco::decode_utf8(string_view(reloco::span<const char>(pending).first(pending_len)), 0);
       emit(d.valid ? d.code_point : U'\uFFFD');
       pending_len = 0;
     }

@@ -359,7 +359,7 @@ MICROVIEW_INLINE bool terminal_session::pump() noexcept {
     if (!n || *n == 0) {
       break;
     }
-    view_.write(string_view(buffer_.data(), *n));
+    view_.write(string_view(reloco::span<const char>(buffer_).first(*n)));
     total += *n;
   }
   if (!process_.ended()) {

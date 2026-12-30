@@ -224,7 +224,7 @@ private:
   [[nodiscard]] std::size_t parent_length() const noexcept {
     const auto dir_ref = directory();
     const string_view dir = *dir_ref;
-    if (dir.empty() || dir == "/" || dir == "." || dir.substr(dir.rfind('/') + 1) == "..") {
+    if (dir.empty() || dir == "/" || dir == "." || dir == ".." || dir.ends_with("/..")) {
       return string_view::npos;
     }
     const std::size_t slash = dir.rfind('/');

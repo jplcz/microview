@@ -41,7 +41,7 @@ MICROVIEW_INLINE void history::remove(std::size_t i) noexcept {
     const char ch = text_[j];
     text_[j - gone] = ch;
   }
-  for (std::size_t j = i; j + 1 < count_; ++j) {
+  for (std::size_t j = i; reloco::saturating_sum(j, 1U) < count_; ++j) {
     const string_view next = entries_[j + 1];
     entries_[j] = next;
   }

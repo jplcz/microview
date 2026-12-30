@@ -24,6 +24,7 @@
 
 #include <reloco/array.hpp>
 #include <reloco/cell.hpp>
+#include <reloco/int_ops.hpp>
 #include <reloco/unique_ptr.hpp>
 
 #include <array>
@@ -113,7 +114,7 @@ struct RELOCO_OWNER paged final : table_model {
     return {};
   }
   void deliver() const noexcept {
-    const std::size_t n = loaded.get() + page < total ? page : total - loaded.get();
+    const std::size_t n = reloco::saturating_sum(loaded.get(), page) < total ? page : total - loaded.get();
     asked.set(false);
     begin_insert_rows({}, loaded.get(), loaded.get() + n - 1);
     loaded.set(loaded.get() + (n));

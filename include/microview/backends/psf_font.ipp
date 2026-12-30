@@ -22,7 +22,7 @@ MICROVIEW_INLINE result<layout> read_layout(reloco::span<const std::uint8_t> byt
     l.font.height = bytes[3];
     l.font.count = (bytes[2] & 0x01U) != 0 ? 512U : 256U;
     const std::size_t need = std::size_t{l.font.count} * to_size(l.font.height);
-    if (l.font.height == 0 || bytes.size() < 4 + need) {
+    if (l.font.height == 0 || bytes.size() < reloco::saturating_sum(4U, need)) {
       return reloco::unexpected(error::invalid_argument);
     }
     l.font.bits = bytes.subspan(4, need);

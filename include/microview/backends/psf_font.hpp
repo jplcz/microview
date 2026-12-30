@@ -24,6 +24,7 @@
 
 #include "framebuffer.hpp"
 
+#include <reloco/int_ops.hpp>
 #include <reloco/span.hpp>
 
 #include <cstddef>
@@ -77,7 +78,7 @@ template <typename F> void for_each_mapping(reloco::span<const std::uint8_t> byt
         len = 4;
         cp = b & 0x07U;
       }
-      if (i + len > bytes.size()) {
+      if (reloco::saturating_sum(i, len) > bytes.size()) {
         return;
       }
       for (std::size_t k = 1; k < len; ++k) {
@@ -88,7 +89,7 @@ template <typename F> void for_each_mapping(reloco::span<const std::uint8_t> byt
         f(cp, glyph);
       }
     } else {
-      if (i + 2 > bytes.size()) {
+      if (reloco::saturating_sum(i, 2U) > bytes.size()) {
         return;
       }
       const char32_t u = char32_t{bytes[i]} | (char32_t{bytes[i + 1]} << 8U);

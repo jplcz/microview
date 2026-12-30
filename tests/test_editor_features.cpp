@@ -42,7 +42,7 @@ TEST(TextBuffer, GrowsFromAnAllocatorUpToItsLimit) {
   ASSERT_TRUE(b.insert(5, string_view(big.data(), big.size())));
   EXPECT_EQ(b.capacity(), 605U); // past 512 at once: just what it needs
   EXPECT_EQ(b.text().substr(0, 6), "hellox");
-  ASSERT_TRUE(b.insert(0, string_view(big.data(), 395)));
+  ASSERT_TRUE(b.insert(0, string_view(reloco::span<const char>(big).first(395))));
   EXPECT_EQ(b.size(), 1000U);
   EXPECT_EQ(b.capacity(), 1000U); // doubled, but held to the limit
   EXPECT_FALSE(b.insert(0, "!"));

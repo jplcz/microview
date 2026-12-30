@@ -139,7 +139,11 @@ public:
   /** @brief Reads the file and applies it; `not_found` when it cannot be read, or what `apply` gives. */
   [[nodiscard]] result<void> reload() noexcept;
 
-  [[nodiscard]] string_view path() const & noexcept RELOCO_LIFETIMEBOUND { return {path_.data(), length_}; }
+  [[nodiscard]] string_view path() const & noexcept RELOCO_LIFETIMEBOUND {
+    RELOCO_UNSAFE("the characters are this object's own, and the length counts those written") {
+      return {path_.data(), length_};
+    }
+  }
   string_view path() const && = delete;
   /** @brief The document shown, read-only: this file holds it to change it, so reach it through here meanwhile. */
   [[nodiscard]] const live_document &document() const & noexcept RELOCO_LIFETIMEBOUND { return doc_; }

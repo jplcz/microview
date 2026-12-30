@@ -60,7 +60,7 @@ public:
   }
   /** @brief The completions, in the order added; valid until the next `clear`. */
   [[nodiscard]] reloco::span<const string_view> entries() const noexcept {
-    return reloco::span<const string_view>(entries_.data(), count_);
+    return reloco::span<const string_view>(entries_).first(count_);
   }
   [[nodiscard]] bool empty() const noexcept { return count_ == 0; }
 

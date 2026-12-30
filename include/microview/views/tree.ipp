@@ -171,7 +171,7 @@ MICROVIEW_INLINE void tree_view::handle_event(event &e) const noexcept {
   const std::size_t row = current();
   if (e.kind == event_kind::mouse && e.button == mouse_button::left && e.action == mouse_action::press &&
       e.pos.y >= 0 && e.pos.y < size().height) {
-    const std::size_t clicked = top() + to_size(e.pos.y);
+    const std::size_t clicked = reloco::saturating_sum(top(), to_size(e.pos.y));
     if (clicked < count() && row_can_open(clicked) && (e.pos.x == 1 + 2 * row_depth(clicked) || e.clicks == 2)) {
       open_row(clicked, !row_is_open(clicked));
       e.clear();

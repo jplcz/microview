@@ -60,7 +60,8 @@ MICROVIEW_INLINE result<std::size_t> structo_uart_backend::read_some(reloco::spa
     }
     if (timeout_ms > 0) {
       const std::uint64_t limit = reloco::checked_cast<std::uint64_t>(timeout_ms).unwrap_or(0U);
-      const bool over = options_.clock ? now_ms() - start >= limit : ++polls >= limit * options_.polls_per_ms;
+      const bool over = options_.clock ? now_ms() - start >= limit
+                                       : ++polls >= reloco::saturating_product(limit, options_.polls_per_ms);
       if (over) {
         return std::size_t{0};
       }

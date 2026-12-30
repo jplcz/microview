@@ -155,7 +155,7 @@ struct RELOCO_POINTER block {
   }
   if (is_fence(t, pos, e)) {
     out.kind = role::code_block;
-    out.begin = e + 1 < t.size() ? e + 1 : t.size();
+    out.begin = e < t.size() ? e + 1 : t.size();
     std::size_t b = out.begin;
     while (b < t.size()) {
       const std::size_t le = line_end(t, b);
@@ -185,7 +185,7 @@ struct RELOCO_POINTER block {
   }
   if (is_quote(t, pos, e)) {
     out.kind = role::quote;
-    const std::size_t s = skip_spaces(t, pos, e) + 1;
+    const std::size_t s = reloco::saturating_sum(skip_spaces(t, pos, e), 1U);
     out.begin = s < e && t[s] == ' ' ? s + 1 : s;
     out.end = continued(t, e, true);
     out.next = out.end + 1;
@@ -310,7 +310,7 @@ private:
       return true;
     }
     const reloco::array<char, 2> pair{{c, c}}; // the marker, to find its closing twin
-    const string_view marker(pair.data(), n);
+    const string_view marker(reloco::span<const char>(pair).first(n));
     if (!on && after != ' ' && t_.find(marker, pos_ + n) < end_) {
       on = true;
       mark = c;
@@ -332,7 +332,7 @@ private:
     }
     link_ = links_++;
     link_close_ = close;
-    url_ = t_.substr(close + 2, paren - close - 2);
+    url_ = t_.substr(close).substr(2, paren - close - 2);
     url_end_ = paren;
     ++pos_;
     return true;

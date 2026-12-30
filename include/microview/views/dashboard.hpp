@@ -46,6 +46,7 @@
 
 #include <reloco/array.hpp>
 #include <reloco/fmt.hpp>
+#include <reloco/int_ops.hpp>
 #include <reloco/lifetime.hpp>
 #include <reloco/span.hpp>
 

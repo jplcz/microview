@@ -24,6 +24,7 @@
 #include "../pixmap.hpp"
 #include "../screen.hpp"
 
+#include <reloco/int_ops.hpp>
 #include <reloco/lifetime.hpp>
 #include <reloco/span.hpp>
 #include <reloco/value_ptr.hpp>
@@ -176,7 +177,7 @@ public:
 
   /** @brief The pixel rectangles the last `render` and `draw_cursor` changed (they cover it, sometimes a bit more). */
   [[nodiscard]] reloco::span<const rect> dirty() const & noexcept RELOCO_LIFETIMEBOUND {
-    return reloco::span<const rect>(dirty_.data(), dirty_count_);
+    return reloco::span<const rect>(dirty_).first(dirty_count_);
   }
   reloco::span<const rect> dirty() const && = delete;
 

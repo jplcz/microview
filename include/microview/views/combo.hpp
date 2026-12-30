@@ -46,7 +46,7 @@ public:
 
   /** @brief The entries, newest first; valid until the next `add`. */
   [[nodiscard]] reloco::span<const string_view> entries() const noexcept {
-    return reloco::span<const string_view>(entries_.data(), count_);
+    return reloco::span<const string_view>(entries_).first(count_);
   }
 
   /** @brief Puts @p s first. Empty texts and texts longer than the storage are not kept. */

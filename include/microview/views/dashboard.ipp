@@ -215,7 +215,7 @@ MICROVIEW_INLINE void log_view::append(string_view text, log_level level) const 
   const std::size_t room = bytes_.size() - 5U;
   n = n < room ? n : room;
   n = n < 0xFFFFU ? n : 0xFFFFU;
-  while (used_.get() + n + 5U > bytes_.size()) {
+  while (reloco::saturating_sum(used_.get(), n, 5U) > bytes_.size()) {
     drop_oldest();
   }
   const std::size_t at = used_.get();
@@ -232,7 +232,9 @@ MICROVIEW_INLINE void log_view::append(string_view text, log_level level) const 
   used_.set(used_.get() + (n + 5U));
   lines_.set(lines_.get() + 1);
   if (back_.get() > 0) {
-    back_.set(back_.get() + 1 < scroll_limit() ? back_.get() + 1 : scroll_limit()); // a scrolled-back view stays on its lines
+    back_.set(reloco::saturating_sum(back_.get(), 1U) < scroll_limit()
+                  ? back_.get() + 1
+                  : scroll_limit()); // a scrolled-back view stays on its lines
   }
   invalidate();
 }
@@ -240,7 +242,7 @@ MICROVIEW_INLINE void log_view::append(string_view text, log_level level) const 
 MICROVIEW_INLINE std::size_t log_view::record_of(std::size_t i) const noexcept {
   // Walk back from the end: the trailing lengths lead from one record to the one before.
   std::size_t end = used_.get();
-  for (std::size_t k = lines_.get(); k > i + 1; --k) {
+  for (std::size_t k = lines_.get(); k > reloco::saturating_sum(i, 1U); --k) {
     end -= length_at(end - 2) + 5U;
   }
   return end - length_at(end - 2) - 5U;
@@ -267,7 +269,8 @@ MICROVIEW_INLINE void log_view::scroll_back(std::ptrdiff_t lines) const noexcept
   if (lines >= 0) {
     want += reloco::checked_cast<std::size_t>(lines).unwrap_or(SIZE_MAX - want);
   } else {
-    const std::size_t down = reloco::checked_cast<std::size_t>(-(lines + 1)).unwrap_or(0) + 1U; // INT_MIN-safe
+    const std::size_t down =
+        reloco::saturating_sum(reloco::checked_cast<std::size_t>(-(lines + 1)).unwrap_or(0), 1U); // INT_MIN-safe
     want = down < want ? want - down : 0;
   }
   want = want < limit ? want : limit;

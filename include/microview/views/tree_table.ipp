@@ -205,7 +205,7 @@ MICROVIEW_INLINE bool tree_table::handle_tree_event(const event &e) const noexce
     if (e.action != mouse_action::press || e.button != mouse_button::left || e.pos.y < 1) {
       return false;
     }
-    const std::size_t clicked = top_row() + to_size(e.pos.y - 1);
+    const std::size_t clicked = reloco::saturating_sum(top_row(), to_size(e.pos.y - 1));
     if (clicked >= row_count() || !row_can_open(clicked)) {
       return false;
     }

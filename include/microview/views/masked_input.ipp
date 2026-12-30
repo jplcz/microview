@@ -77,11 +77,12 @@ MICROVIEW_INLINE void masked_input::clear() const noexcept {
 
 MICROVIEW_INLINE void masked_input::commit(std::size_t at, string_view bytes) const noexcept {
   const auto history = history_.borrow_mut();
-  if (bytes.empty() || string_view(&text_[at], bytes.size()) == bytes) {
+  if (bytes.empty() || string_view(reloco::span<const char>(text_).subspan(at, bytes.size())) == bytes) {
     return;
   }
   history->seal(); // positions are replaced, never inserted: each change is a step of its own
-  history->record(at, string_view(&text_[at], bytes.size()), bytes, cursor_.get(), cursor_.get(), edit_kind::other);
+  history->record(at, string_view(reloco::span<const char>(text_).subspan(at, bytes.size())), bytes, cursor_.get(),
+                  cursor_.get(), edit_kind::other);
   reloco::span<char>(text_).subspan(at, bytes.size()).copy_from(reloco::span<const char>(bytes));
   invalidate();
   value_changed();
@@ -96,7 +97,7 @@ MICROVIEW_INLINE void masked_input::clear_recorded() const noexcept {
     for (std::size_t i = 0; i < n; ++i) {
       chunk[i] = is_slot(at + i) ? placeholder_.get() : mask_[at + i];
     }
-    commit(at, string_view(chunk.data(), n));
+    commit(at, string_view(reloco::span<const char>(chunk).first(n)));
   }
   cursor_.set(next_slot(0));
 }
@@ -110,7 +111,7 @@ MICROVIEW_INLINE void masked_input::paste(string_view text) const noexcept {
     const std::size_t n = length_ - start < chunk.size() ? length_ - start : chunk.size();
     reloco::span<char>(chunk).first(n).copy_from(reloco::span<const char>(text_).subspan(start, n));
     // Places characters until the chunk or the text runs out: literals in the text are skipped, as in set_text.
-    while (at < start + n && from < text.size()) {
+    while (at < reloco::saturating_sum(start, n) && from < text.size()) {
       if (!is_slot(at)) {
         ++at;
         continue;
@@ -121,7 +122,7 @@ MICROVIEW_INLINE void masked_input::paste(string_view text) const noexcept {
         ++at;
       }
     }
-    commit(start, string_view(chunk.data(), at - start));
+    commit(start, string_view(reloco::span<const char>(chunk).first(at - start)));
   }
   const std::size_t n = next_slot(at);
   cursor_.set(n < length_ ? n : previous_slot(length_));
@@ -133,7 +134,7 @@ MICROVIEW_INLINE bool masked_input::undo() const noexcept {
   if (!history->undo(c)) {
     return false;
   }
-  for (std::size_t i = 0; i < c.removed.size() && c.at + i < length_; ++i) {
+  for (std::size_t i = 0; i < c.removed.size() && reloco::saturating_sum(c.at, i) < length_; ++i) {
     text_[c.at + i] = c.removed[i];
   }
   cursor_.set(c.cursor < length_ ? c.cursor : previous_slot(length_));
@@ -148,7 +149,7 @@ MICROVIEW_INLINE bool masked_input::redo() const noexcept {
   if (!history->redo(c)) {
     return false;
   }
-  for (std::size_t i = 0; i < c.inserted.size() && c.at + i < length_; ++i) {
+  for (std::size_t i = 0; i < c.inserted.size() && reloco::saturating_sum(c.at, i) < length_; ++i) {
     text_[c.at + i] = c.inserted[i];
   }
   const std::size_t n = next_slot(c.at + c.inserted.size());

@@ -45,6 +45,7 @@
 #include <reloco/cell.hpp>
 #include <reloco/default_allocator.hpp>
 #include <reloco/fmt.hpp>
+#include <reloco/int_ops.hpp>
 #include <reloco/optional.hpp>
 #include <reloco/ordering.hpp>
 #include <reloco/pin_list.hpp>

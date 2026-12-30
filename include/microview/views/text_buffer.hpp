@@ -16,6 +16,7 @@
 
 #include <reloco/allocator.hpp>
 #include <reloco/array.hpp>
+#include <reloco/int_ops.hpp>
 #include <reloco/lifetime.hpp>
 #include <reloco/span.hpp>
 #include <reloco/utf.hpp>
@@ -41,7 +42,7 @@ public:
 
   /** @brief The text, valid until the next change. */
   [[nodiscard]] string_view text() const & noexcept RELOCO_LIFETIMEBOUND {
-    return string_view(storage().data(), length_);
+    return string_view(reloco::span<const char>(storage()).first(length_));
   }
   string_view text() const && = delete;
   [[nodiscard]] std::size_t size() const noexcept { return length_; }

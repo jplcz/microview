@@ -39,9 +39,10 @@ MICROVIEW_INLINE void model_link::show_rows(std::size_t first, std::size_t visib
   fetching_.set(true);
   const std::size_t page = visible > 0 ? visible : 1;
   const std::size_t rows = m->row_count({});
-  m->rows_shown(first < rows ? first : rows, first + page < rows ? first + page : rows);
+  m->rows_shown(first < rows ? first : rows, reloco::saturating_sum(first, page) < rows ? first + page : rows);
   // Until a page past what shows is there: each fetch must add rows now, or the rest comes when they arrive.
-  for (std::size_t n = m->row_count({}); n < first + 2 * page && m->can_fetch_more({}); n = m->row_count({})) {
+  for (std::size_t n = m->row_count({}); n < reloco::saturating_sum(first, page, page) && m->can_fetch_more({});
+       n = m->row_count({})) {
     // A model that cannot load now is asked again the next time rows show.
     if (!m->fetch_more({}) || m->row_count({}) <= n) {
       break;

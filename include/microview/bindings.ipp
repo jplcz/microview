@@ -49,7 +49,7 @@ using key_buffer = reloco::array<char, 128>;
     }
     buf[n++] = c;
   }
-  key = string_view(buf.data(), n);
+  key = string_view(reloco::span<const char>(buf).first(n));
   return true;
 }
 

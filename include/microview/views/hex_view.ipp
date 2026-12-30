@@ -94,7 +94,7 @@ MICROVIEW_INLINE void hex_view::scroll_to_cursor() const noexcept {
   const std::size_t height = to_size(size().height > 0 ? size().height : 1);
   if (row < top_.get()) {
     top_.set(row);
-  } else if (row >= top_.get() + height) {
+  } else if (row >= reloco::saturating_sum(top_.get(), height)) {
     top_.set(row - height + 1);
   }
 }
@@ -159,7 +159,7 @@ MICROVIEW_INLINE bool hex_view::redo() const noexcept {
 
 MICROVIEW_INLINE bool hex_view::handle_key(const event &e) const noexcept {
   const std::size_t per = bytes_per_row();
-  const std::size_t page = per * to_size(size().height > 1 ? size().height - 1 : 1);
+  const std::size_t page = reloco::saturating_product(per, to_size(size().height > 1 ? size().height - 1 : 1));
   const std::size_t last = data_.get().empty() ? 0 : data_.get().size() - 1;
   if (e.is_key(key::left)) {
     set_offset(offset_.get() > 0 ? offset_.get() - 1 : 0);
@@ -168,11 +168,11 @@ MICROVIEW_INLINE bool hex_view::handle_key(const event &e) const noexcept {
   } else if (e.is_key(key::up)) {
     set_offset(offset_.get() >= per ? offset_.get() - per : offset_.get());
   } else if (e.is_key(key::down)) {
-    set_offset(offset_.get() + per <= last ? offset_.get() + per : offset_.get());
+    set_offset(reloco::saturating_sum(offset_.get(), per) <= last ? offset_.get() + per : offset_.get());
   } else if (e.is_key(key::page_up)) {
     set_offset(offset_.get() >= page ? offset_.get() - page : offset_.get() % per);
   } else if (e.is_key(key::page_down)) {
-    set_offset(offset_.get() + page <= last ? offset_.get() + page : last);
+    set_offset(reloco::saturating_sum(offset_.get(), page) <= last ? offset_.get() + page : last);
   } else if (e.is_key(key::home)) {
     set_offset(offset_.get() - offset_.get() % per);
   } else if (e.is_key(key::end)) {
@@ -219,7 +219,9 @@ MICROVIEW_INLINE void hex_view::handle_mouse(event &e) const noexcept {
     const std::size_t n = rows();
     const std::size_t height = to_size(size().height);
     const std::size_t most = n > height ? n - height : 0;
-    top_.set(e.button == mouse_button::wheel_up ? (top_.get() > 3 ? top_.get() - 3 : 0) : (top_.get() + 3 < most ? top_.get() + 3 : most));
+    top_.set(e.button == mouse_button::wheel_up
+                 ? (top_.get() > 3 ? top_.get() - 3 : 0)
+                 : (reloco::saturating_sum(top_.get(), 3U) < most ? top_.get() + 3 : most));
     invalidate();
     e.clear();
     return;
@@ -267,8 +269,8 @@ MICROVIEW_INLINE void hex_view::draw(canvas &c) const noexcept {
   c.fill(c.bounds(), U' ', body);
   const std::size_t per = bytes_per_row();
   for (int y = 0; y < size().height; ++y) {
-    const std::size_t row = top_.get() + to_size(y);
-    const std::size_t start = row * per;
+    const std::size_t row = reloco::saturating_sum(top_.get(), to_size(y));
+    const std::size_t start = reloco::saturating_product(row, per);
     if (start >= data_.get().size()) {
       break;
     }
@@ -292,7 +294,7 @@ MICROVIEW_INLINE reloco::optional<point> hex_view::cursor() const noexcept {
   }
   const std::size_t per = bytes_per_row();
   const std::size_t row = offset_.get() / per;
-  if (row < top_.get() || row >= top_.get() + to_size(size().height)) {
+  if (row < top_.get() || row >= reloco::saturating_sum(top_.get(), to_size(size().height))) {
     return reloco::nullopt;
   }
   const int y = reloco::checked_cast<int>(row - top_.get()).unwrap_or(0);

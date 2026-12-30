@@ -56,6 +56,7 @@
 #include <structo/hw/vt100.hpp>
 
 #include <reloco/default_allocator.hpp>
+#include <reloco/int_ops.hpp>
 #include <reloco/vector.hpp>
 
 #include <cstddef>

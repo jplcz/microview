@@ -454,7 +454,7 @@ std::string json_rows(const item_model &m, const model_index &parent = {}) {
   return out;
 }
 
-reloco::json parsed(const char *text) {
+reloco::json parsed(string_view text) {
   result<reloco::json> doc = reloco::json::parse(text);
   EXPECT_TRUE(doc.has_value());
   return doc ? std::move(*doc) : reloco::json{};

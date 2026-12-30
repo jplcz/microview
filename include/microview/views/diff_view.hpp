@@ -23,6 +23,7 @@
 #include "view.hpp"
 
 #include <reloco/allocator.hpp>
+#include <reloco/int_ops.hpp>
 #include <reloco/lifetime.hpp>
 #include <reloco/span.hpp>
 #include <reloco/vector.hpp>

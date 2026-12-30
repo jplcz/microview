@@ -34,6 +34,7 @@
 #include "../model/tree_rows_proxy.hpp"
 #include "list.hpp"
 
+#include <reloco/int_ops.hpp>
 #include <reloco/lifetime.hpp>
 #include <reloco/span.hpp>
 
@@ -95,7 +96,7 @@ public:
 
   /** @brief Whether node @p i has children. */
   [[nodiscard]] bool has_children(std::size_t i) const noexcept {
-    return i + 1 < nodes_.get().size() && nodes_.get()[i + 1].depth > nodes_.get()[i].depth;
+    return reloco::saturating_sum(i, 1U) < nodes_.get().size() && nodes_.get()[i + 1].depth > nodes_.get()[i].depth;
   }
 
   /** @brief Opens or closes node @p i; the current row stays on the same node. */

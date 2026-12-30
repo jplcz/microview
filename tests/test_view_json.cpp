@@ -53,9 +53,9 @@ std::string what(const view_load_error &e) {
 }
 
 // Loads @p text, expecting a mistake: "where: what".
-std::string mistake(view_set &views, const char *text, const view_load_options &options = {}) {
+std::string mistake(view_set &views, string_view text, const view_load_options &options = {}) {
   view_load_error error;
-  const result<const view &> r = views.load(string_view(text), error, options);
+  const result<const view &> r = views.load(text, error, options);
   return r ? std::string("loaded") : where(error) + ": " + what(error);
 }
 
@@ -626,11 +626,10 @@ TEST(ViewJson, AViewsThemeColorsItAndWhatIsInside) {
 
 namespace {
 
-std::vector<std::string> mistakes_in(view_set &views, const char *text, const view_load_options &options = {}) {
+std::vector<std::string> mistakes_in(view_set &views, string_view text, const view_load_options &options = {}) {
   std::vector<std::string> told;
   const result<std::size_t> n = views.check(
-      string_view(text), [&told](const view_load_error &e) noexcept { told.push_back(where(e) + ": " + what(e)); },
-      options);
+      text, [&told](const view_load_error &e) noexcept { told.push_back(where(e) + ": " + what(e)); }, options);
   EXPECT_TRUE(n);
   EXPECT_EQ(n ? *n : 0U, told.size());
   return told;

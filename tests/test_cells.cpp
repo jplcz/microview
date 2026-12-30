@@ -74,7 +74,7 @@ const reloco::array<vector_column<task>, 3> task_columns{{
      },
      [](task &t, const item_value &value, item_role role) noexcept -> result<void> {
        const reloco::optional<bool> on = value.boolean();
-       if (role != item_role::checked || !on) {
+       if (role != item_role::checked || !on.has_value()) {
          return reloco::unexpected(error::invalid_argument);
        }
        t.finished = *on;

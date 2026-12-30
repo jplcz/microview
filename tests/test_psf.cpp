@@ -85,7 +85,7 @@ TEST(Psf, Psf2UnicodeTable) {
   auto n = build_psf_unicode_map(as_bytes(bytes), reloco::span<glyph_map_entry>(map.data(), map.size()));
   ASSERT_TRUE(n);
   EXPECT_EQ(*n, 4U); // the second S dropped
-  font->map = reloco::span<const glyph_map_entry>(map.data(), *n);
+  font->map = reloco::span<const glyph_map_entry>(map).first(*n);
   EXPECT_EQ(font->glyph_of(U'?'), 0U);
   EXPECT_EQ(font->glyph_of(U'ś'), 1U);
   EXPECT_EQ(font->glyph_of(U'─'), 2U);
@@ -121,7 +121,7 @@ TEST(Psf, Psf1UnicodeTable) {
   ASSERT_EQ(map.size(), 2U);
   auto n = build_psf_unicode_map(as_bytes(v), reloco::span<glyph_map_entry>(map.data(), map.size()));
   ASSERT_TRUE(n);
-  font->map = reloco::span<const glyph_map_entry>(map.data(), *n);
+  font->map = reloco::span<const glyph_map_entry>(map).first(*n);
   EXPECT_EQ(font->glyph_of(U'A'), 1U);
   EXPECT_EQ(font->glyph_of(U'░'), 0U);
 }

@@ -25,6 +25,7 @@
 #include "model_link.hpp"
 #include "view.hpp"
 #include <reloco/array.hpp>
+#include <reloco/int_ops.hpp>
 #include <reloco/lifetime.hpp>
 #include <reloco/pin_list.hpp>
 #include <reloco/span.hpp>
@@ -282,7 +283,8 @@ public:
   /** @brief What was typed to find an item, until the pause that forgets it. */
   [[nodiscard]] reloco::cell_ref<string_view> typed() const & noexcept RELOCO_LIFETIMEBOUND {
     const std::size_t n = typed_length_.get();
-    return typed_.borrow().map([n](const reloco::array<char, 32> &t) noexcept { return string_view(t.data(), n); });
+    return typed_.borrow().map(
+        [n](const reloco::array<char, 32> &t) noexcept { return string_view(reloco::span<const char>(t).first(n)); });
   }
   reloco::cell_ref<string_view> typed() const && = delete;
 

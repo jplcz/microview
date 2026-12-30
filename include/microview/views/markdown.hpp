@@ -28,6 +28,7 @@
 #include "list.hpp"
 #include "view.hpp"
 
+#include <reloco/int_ops.hpp>
 #include <reloco/lifetime.hpp>
 #include <reloco/value_ptr.hpp>
 

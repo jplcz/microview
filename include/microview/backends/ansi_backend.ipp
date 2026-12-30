@@ -233,7 +233,7 @@ MICROVIEW_INLINE void ansi_writer::set_style(const style &st, color_depth depth)
 
 MICROVIEW_INLINE void ansi_writer::flush() noexcept {
   if (len_ > 0) {
-    out_.write(string_view(buf_.data(), len_));
+    out_.write(string_view(reloco::span<const char>(buf_).first(len_)));
     len_ = 0;
   }
 }
@@ -1088,9 +1088,9 @@ MICROVIEW_INLINE void detail::ansi::backend_state::send_kitty(const detail::ansi
       bytes[(i * 4) + 2] = static_cast<std::byte>(p & 0xFFU);
       bytes[(i * 4) + 3] = static_cast<std::byte>((p >> 24U) & 0xFFU);
     }
-    const result<std::size_t> made = reloco::base64_encode(bytes.as_span().first(n * 4), chars.as_span());
+    const result<std::size_t> made = reloco::base64_encode(bytes.as_span().first_chunks(n, 4), chars.as_span());
     const std::size_t len = made ? *made : 0;
-    writer_.raw(string_view(chars.data(), len));
+    writer_.raw(string_view(reloco::span<const char>(chars).first(len)));
     written += len;
   }
   writer_.raw("\x1b\\");

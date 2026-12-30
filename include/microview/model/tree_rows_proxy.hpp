@@ -26,6 +26,7 @@
 #include "proxy_model.hpp"
 
 #include <reloco/flat_set.hpp>
+#include <reloco/int_ops.hpp>
 #include <reloco/vector.hpp>
 
 #include <cstddef>

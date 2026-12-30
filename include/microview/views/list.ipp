@@ -149,7 +149,7 @@ MICROVIEW_INLINE void list_box::set_current(std::size_t i) const noexcept {
   const std::size_t rows = size().height > 0 ? to_size(size().height) : 1;
   if (current_.get() < top_.get()) {
     top_.set(current_.get());
-  } else if (current_.get() >= top_.get() + rows) {
+  } else if (current_.get() >= reloco::saturating_sum(top_.get(), rows)) {
     top_.set(current_.get() - rows + 1);
   }
   if (current_.get() != old || top_.get() != old_top) {
@@ -226,7 +226,8 @@ MICROVIEW_INLINE reloco::cell_ref<string_view> list_box::item_text(std::size_t i
       return text_ref::unborrowed({});
     }
   }
-  return text_.borrow().map([](const scratch &s) noexcept { return string_view(s.bytes.data(), s.size); });
+  return text_.borrow().map(
+      [](const scratch &s) noexcept { return string_view(reloco::span<const char>(s.bytes).first(s.size)); });
 }
 
 MICROVIEW_INLINE void list_box::set_model(const item_model &model) const noexcept {
@@ -259,7 +260,7 @@ MICROVIEW_INLINE bool list_box::type_ahead(char32_t ch) const noexcept {
   const string_view more = enc.view();
   {
     const auto typed = typed_.borrow_mut();
-    if (typed_length_.get() + more.size() > typed->size()) {
+    if (reloco::saturating_sum(typed_length_.get(), more.size()) > typed->size()) {
       typed_length_.set(0);
     }
     for (const char b : more) {
@@ -291,7 +292,7 @@ MICROVIEW_INLINE void list_box::draw(canvas &c) const noexcept {
   const bool has_focus = focused();
   const std::size_t n = count();
   for (int y = 0; y < size().height; ++y) {
-    const std::size_t i = top_.get() + to_size(y);
+    const std::size_t i = reloco::saturating_sum(top_.get(), to_size(y));
     const bool is_current = i == current_.get() && i < n;
     const style &st = is_current ? (has_focus ? t.list_focused : t.list_selected) : (marked(i) ? t.selection : t.list);
     canvas row = c.sub({0, y, size().width, 1});
@@ -362,7 +363,7 @@ MICROVIEW_INLINE void list_box::handle_mouse(event &e) const noexcept {
       e.pos.y < 0 || e.pos.y >= size().height) {
     return;
   }
-  const std::size_t i = top_.get() + to_size(e.pos.y);
+  const std::size_t i = reloco::saturating_sum(top_.get(), to_size(e.pos.y));
   if (i >= count()) {
     e.clear();
     return;

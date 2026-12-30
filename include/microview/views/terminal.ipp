@@ -28,7 +28,11 @@ struct small_text {
   reloco::array<char, 48> bytes{};
   std::size_t len{0};
 
-  [[nodiscard]] string_view view() const & noexcept RELOCO_LIFETIMEBOUND { return {bytes.data(), len}; }
+  [[nodiscard]] string_view view() const & noexcept RELOCO_LIFETIMEBOUND {
+    RELOCO_UNSAFE("the characters are this object's own, and the length counts those written") {
+      return {bytes.data(), len};
+    }
+  }
   string_view view() const && = delete;
   [[nodiscard]] reloco::sink as_sink() & noexcept RELOCO_LIFETIMEBOUND {
     return reloco::sink::to<&small_text::append>(*this);
@@ -280,7 +284,9 @@ MICROVIEW_INLINE void terminal_view::keep_row(std::size_t row, const terminal_sc
     (*sb)[slot * to_size(sb_width_.get()) + to_size(x)] = screen.contains({x, y}) ? screen.at({x, y}) : cell{};
   }
   if (offset_.get() > 0) {
-    offset_.set(offset_.get() + 1 < sb_count_.get() ? offset_.get() + 1 : sb_count_.get()); // a scrolled-back view stays on its rows
+    offset_.set(reloco::saturating_sum(offset_.get(), 1U) < sb_count_.get()
+                    ? offset_.get() + 1
+                    : sb_count_.get()); // a scrolled-back view stays on its rows
   }
 }
 
@@ -298,7 +304,8 @@ MICROVIEW_INLINE bool terminal_view::set_scrollback(std::size_t lines) const noe
     sb_capacity_.set(lines);
     return true;
   }
-  if (!sb->try_resize(lines * to_size(width), cell{})) {
+  const auto cells = reloco::checked_mul(lines, to_size(width));
+  if (!cells || !sb->try_resize(*cells, cell{})) {
     return false;
   }
   sb_capacity_.set(lines);
@@ -315,7 +322,8 @@ MICROVIEW_INLINE void terminal_view::rewidth_scrollback(int width) const noexcep
     return;
   }
   reloco::vector<cell> fresh(sb->get_allocator());
-  if (width <= 0 || !fresh.try_resize(sb_capacity_.get() * to_size(width), cell{})) {
+  const auto cells = reloco::checked_mul(sb_capacity_.get(), to_size(width));
+  if (width <= 0 || !cells || !fresh.try_resize(*cells, cell{})) {
     sb->clear();
     sb_count_.set(0);
     sb_head_.set(0);

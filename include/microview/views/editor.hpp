@@ -53,6 +53,7 @@
 #include "view.hpp"
 
 #include <reloco/array.hpp>
+#include <reloco/int_ops.hpp>
 #include <reloco/lifetime.hpp>
 #include <reloco/span.hpp>
 #include <reloco/utf.hpp>
@@ -230,7 +231,9 @@ public:
   /** @brief The text searched for, so far. */
   [[nodiscard]] reloco::cell_ref<string_view> search_text() const & noexcept RELOCO_LIFETIMEBOUND {
     const std::size_t n = search_length_.get();
-    return search_.borrow().map([n](const reloco::array<char, search_capacity> &s) noexcept { return string_view(s.data(), n); });
+    return search_.borrow().map([n](const reloco::array<char, search_capacity> &s) noexcept {
+      return string_view(reloco::span<const char>(s).first(n));
+    });
   }
   reloco::cell_ref<string_view> search_text() const && = delete;
   /** @brief Whether the search text matches nowhere. */

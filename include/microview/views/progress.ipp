@@ -98,7 +98,7 @@ MICROVIEW_INLINE void spin_box::draw(canvas &c) const noexcept {
   reloco::array<char, 24> digits{};
   const std::size_t n = format(digits);
   const int w = size().width;
-  (void)c.text({w - 2 - to_int(n), 0}, string_view(digits.data(), n), st);
+  (void)c.text({w - 2 - to_int(n), 0}, string_view(reloco::span<const char>(digits).first(n)), st);
   (void)c.put({w - 2, 0}, U'▲', t.button);
   (void)c.put({w - 1, 0}, U'▼', t.button);
 }
