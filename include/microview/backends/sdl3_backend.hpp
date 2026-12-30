@@ -20,6 +20,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <cstdint>
+
 namespace microview {
 
 struct RELOCO_POINTER sdl3_options {
@@ -247,18 +249,18 @@ private:
   }
 
   // Window coordinates to cells (the window may be scaled or high-DPI).
-  [[nodiscard]] point cell_at(float x, float y) const noexcept {
+  [[nodiscard]] point cell_at(int x, int y) const noexcept {
+    int ww = 0;
+    int wh = 0;
     RELOCO_UNSAFE("window_ is live while open; SDL writes the two ints it is given") {
-      int ww = 0;
-      int wh = 0;
       (void)SDL_GetWindowSize(window_, &ww, &wh);
-      const extent cells = surface_.cells();
-      if (ww <= 0 || wh <= 0) {
-        return {};
-      }
-      return {static_cast<int>(x * static_cast<float>(cells.width) / static_cast<float>(ww)),
-              static_cast<int>(y * static_cast<float>(cells.height) / static_cast<float>(wh))};
     }
+    const extent cells = surface_.cells();
+    if (ww <= 0 || wh <= 0) {
+      return {};
+    }
+    return {static_cast<int>(std::int64_t{x} * cells.width / ww),
+            static_cast<int>(std::int64_t{y} * cells.height / wh)};
   }
 
   void translate(const SDL_Event &e) noexcept {
@@ -306,13 +308,13 @@ private:
         } else if (e.button.button == SDL_BUTTON_RIGHT) {
           b = mouse_button::right;
         }
-        (void)queue_.push(
-            event::mouse(e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? mouse_action::press : mouse_action::release, b,
-                         cell_at(e.button.x, e.button.y), mods_of(SDL_GetModState())));
+        (void)queue_.push(event::mouse(
+            e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? mouse_action::press : mouse_action::release, b,
+            cell_at(static_cast<int>(e.button.x), static_cast<int>(e.button.y)), mods_of(SDL_GetModState())));
         break;
       }
       case SDL_EVENT_MOUSE_MOTION: {
-        const point p = cell_at(e.motion.x, e.motion.y);
+        const point p = cell_at(static_cast<int>(e.motion.x), static_cast<int>(e.motion.y));
         if (p != last_mouse_) { // one event per cell: a drag, or the pointer passing over (hover)
           last_mouse_ = p;
           (void)queue_.push(
@@ -321,10 +323,10 @@ private:
         break;
       }
       case SDL_EVENT_MOUSE_WHEEL:
-        if (e.wheel.y != 0.0F) {
-          (void)queue_.push(event::mouse(mouse_action::press,
-                                         e.wheel.y > 0.0F ? mouse_button::wheel_up : mouse_button::wheel_down,
-                                         cell_at(e.wheel.mouse_x, e.wheel.mouse_y)));
+        if (e.wheel.y != 0) {
+          (void)queue_.push(
+              event::mouse(mouse_action::press, e.wheel.y > 0 ? mouse_button::wheel_up : mouse_button::wheel_down,
+                           cell_at(static_cast<int>(e.wheel.mouse_x), static_cast<int>(e.wheel.mouse_y))));
         }
         break;
       default:

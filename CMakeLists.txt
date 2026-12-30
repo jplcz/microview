@@ -204,6 +204,12 @@ endfunction()
 
 if(JPLCZ_MICROVIEW_BUILD_TESTS)
     enable_testing()
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_FOUND)
+        add_test(NAME jplcz_microview_no_floats
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check-no-floats.py"
+                --include-dir "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    endif()
     FetchContent_Declare(googletest
         URL https://github.com/google/googletest/archive/refs/tags/v1.18.0.zip
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
