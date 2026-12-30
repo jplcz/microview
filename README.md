@@ -257,4 +257,5 @@ that exports its own package.
 The SDL demos take an uncompressed PSF console font:
 `gunzip -c /usr/share/consolefonts/Lat2-Terminus16.psf.gz > font.psf && ./build/microview_demo_sdl3 font.psf`.
 
-See [docs/design.md](docs/design.md) for the architecture and what comes next.
+See [docs/design.md](docs/design.md) for the architecture and what comes next. [docs/fuzzing.md](docs/fuzzing.md) says how
+the parsers are fuzzed.

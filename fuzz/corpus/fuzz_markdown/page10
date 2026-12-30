@@ -1,0 +1,3 @@
+{"type": "group", "children": [
+      {"type": "markdown", "id": "help", "bounds": [0, 0, 20, 5], "text": "# Hi\n\n[x](y)", "scroll_bar": "bar"},
+      {"type": "scroll_bar", "id": "bar", "bounds": [20, 0, 1, 5]}]}

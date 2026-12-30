@@ -19,6 +19,7 @@ set(JPLCZ_MICROVIEW_DEVELOPMENT_DEFAULT ${JPLCZ_MICROVIEW_IS_TOP_LEVEL})
 
 option(JPLCZ_MICROVIEW_BUILD_TESTS "Build the test suite" ${JPLCZ_MICROVIEW_DEVELOPMENT_DEFAULT})
 option(JPLCZ_MICROVIEW_BUILD_EXAMPLES "Build the examples" ${JPLCZ_MICROVIEW_DEVELOPMENT_DEFAULT})
+option(JPLCZ_MICROVIEW_BUILD_FUZZERS "Build the fuzz harnesses (see docs/fuzzing.md)" OFF)
 option(JPLCZ_MICROVIEW_ENABLE_STRICT_WARNINGS "Build tests and examples with strict warnings"
     ${JPLCZ_MICROVIEW_DEVELOPMENT_DEFAULT})
 option(JPLCZ_MICROVIEW_ENABLE_WERROR "Treat warnings as errors in tests and examples"
@@ -199,6 +200,13 @@ function(jplcz_microview_warnings target)
         target_compile_options(${target} PRIVATE -Werror)
     endif()
 endfunction()
+
+# ---- fuzzing ----------------------------------------------------------------------------------------------------
+
+if(JPLCZ_MICROVIEW_BUILD_FUZZERS)
+    enable_testing()
+    add_subdirectory(fuzz)
+endif()
 
 # ---- tests ------------------------------------------------------------------------------------------------------
 

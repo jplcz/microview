@@ -1,0 +1,42 @@
+'# microview
+
+A small Turbo Vision-style text UI framework for C++17, built on [reloco](https://github.com/jplcz/reloco),
+[microfmt](https://github.com/jplcz/microfmt) and [structo](https://github.com/jplcz/structo).
+
+- **Header-only**, no exceptions, no RTTI, nothing allocated except the screen buffers (through the
+  `reloco::allocator_ref` you pass).
+- **Its own backends, no libraries needed**: VT100/xterm escape sequences over any byte stream (a POSIX tty, a UART
+  on a microcontroller, a socket; the size is asked from the terminal when the line cannot tell), and a framebuffer
+  renderer for LCDs (32-bit XRGB or 16-bit RGB565, reporting the dirty rectangles a display driver must upload).
+- **Fonts**: PSF console fonts with their Unicode tables, or structo's Terminus and Spleen (some 900 characters each,
+  `backends/structo_font.hpp`) for framebuffers and SDL.
+- **structo consoles and UARTs** (VGA text, framebuffer consoles, input devices, serial lines), with no OS needed,
+  and **optional backends** for ncurses and SDL2/SDL3, each behind its own CMake target, so nothing links a library
+  you did not ask for.
+- **Turbo Vision-style views**: a desktop of windows that move, resize, zoom and cast shadows, modal dialogs, a menu
+  bar with pull-down menus, context menus, message boxes and a file dialog (POSIX).
+- **Controls**: buttons, check boxes, radio buttons, input lines with selection and validators, a multi-line editor
+  with word wrap (both editing UTF-8 in a buffer you provide, with undo and redo in a second one), combo boxes with a history, list boxes with multiple selection, a
+  tree view, tab views, a scroller, scroll bars, progress bars, spin boxes, labels whose `~` hotkey focuses the
+  control they name, wrapped static text and a status line. Text can be formatted straight into cells with microfmt.
+- **A terminal view** (`views/terminal.hpp`): a VT100/xterm emulator in a window, driven by structo's
+  `vt100_terminal`, with Unicode, 256 and RGB colors, attributes, the alternate screen, mouse reports and bracketed
+  paste; you connect its input and output to a program, a serial line or a socket, or run a program in it on a
+  pseudo-terminal (`terminal_session`, POSIX).
+- **Themes**: classic, dark, high contrast and monochrome (`builtin_themes`), switched at run time, and saved to or
+  loaded from JSON (`theme_json.hpp`).
+- **Input**: Tab focus order, arrow keys between controls, Ctrl+G marks to jump to any control, a context-menu key,
+  hover and tooltips (`view::set_tooltip`), a clickable status line, mouse capture, the wheel, double and triple
+  clicks, and cut, copy and paste through the
+  application's clipboard, handed to the terminal with OSC 52 or to SDL's clipboard. On terminals: bracketed paste,
+  focus events, the Kitty keyboard protocol, OSC 52 clipboard reads (opt-in) and synchronized output.
+- **Runs on a reloco::io reactor**, and never blocks in a loop of its own: `app.run()` makes one for you, or put the
+  application on yours (`<microview/io.hpp>`) beside sockets, timers and signals. Dialogs, popups and message boxes
+  answer by callback, and with C++20 you can `co_await` them (`<microview/coroutine.hpp>`). On a microcontroller
+  the reactor is structo's `bare_metal_platform`: it sleeps in a wait-for-interrupt until input or a timer.
+- **More views**: a table with sortable, resizable columns over virtual rows; dashboard views (sparklines, gauges,
+  bar charts, line charts that zoom, a log view); find and replace, date and colour pickers, and toasts (`dialogs.hpp`); context help with
+  linked topics, F1 and status-line hints (`help.hpp`). The editor can number its lines, colour source code
+  (C++, JSON, TOML, shell, Python) or its text through a highlighter, grow its text and undo history from an allocator and search as you type; list boxes and trees jump to
+  what is typed; the terminal view keeps a scrollback and selects text. Also a tree table (`views/tree_table.hpp`),
+  masked input for dates, phone n
