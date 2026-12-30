@@ -5,6 +5,7 @@
 ### Added
 
 - `editor::set_syntax` colours source code: C++, JSON, TOML, shell and Python, or a language of your own (`views/syntax.hpp`), in the theme's colours.
+- `line_chart`: values over time as lines that the user zooms, scrolls and reads, also counters of `reloco::metrics`.
 
 ### Fixed
 

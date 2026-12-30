@@ -35,7 +35,7 @@ A small Turbo Vision-style text UI framework for C++17, built on [reloco](https:
   answer by callback, and with C++20 you can `co_await` them (`<microview/coroutine.hpp>`). On a microcontroller
   the reactor is structo's `bare_metal_platform`: it sleeps in a wait-for-interrupt until input or a timer.
 - **More views**: a table with sortable, resizable columns over virtual rows; dashboard views (sparklines, gauges,
-  bar charts, a log view); find and replace, date and colour pickers, and toasts (`dialogs.hpp`); context help with
+  bar charts, line charts that zoom, a log view); find and replace, date and colour pickers, and toasts (`dialogs.hpp`); context help with
   linked topics, F1 and status-line hints (`help.hpp`). The editor can number its lines, colour source code
   (C++, JSON, TOML, shell, Python) or its text through a highlighter, grow its text and undo history from an allocator and search as you type; list boxes and trees jump to
   what is typed; the terminal view keeps a scrollback and selects text. Also a tree table (`views/tree_table.hpp`),

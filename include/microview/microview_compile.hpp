@@ -60,6 +60,7 @@
 #include "views/editor.hpp"
 #include "views/hex_view.hpp"
 #include "views/image.hpp"
+#include "views/line_chart.hpp"
 #include "views/list.hpp"
 #include "views/markdown.hpp"
 #include "views/masked_input.hpp"

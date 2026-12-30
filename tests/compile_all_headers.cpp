@@ -43,6 +43,7 @@
 #include <microview/views/dashboard.hpp>
 #include <microview/views/dialog.hpp>
 #include <microview/views/editor.hpp>
+#include <microview/views/line_chart.hpp>
 #include <microview/views/list.hpp>
 #include <microview/views/menu.hpp>
 #include <microview/views/palette.hpp>

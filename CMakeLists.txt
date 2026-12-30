@@ -243,6 +243,7 @@ if(JPLCZ_MICROVIEW_BUILD_TESTS)
         tests/test_dialogs.cpp
         tests/test_editor_features.cpp
         tests/test_syntax.cpp
+        tests/test_line_chart.cpp
         tests/test_desktop_state.cpp
         tests/test_more_features.cpp
         tests/test_model.cpp
