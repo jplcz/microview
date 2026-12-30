@@ -97,7 +97,7 @@ template <typename F> void for_each_wrapped_line(string_view text, int width, F 
     std::size_t space = string_view::npos; // the last space on this line
     int col = 0;
     for (;;) {
-      if (i == text.size()) {
+      if (i >= text.size()) {
         f(text.substr(pos));
         return;
       }
