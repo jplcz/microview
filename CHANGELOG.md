@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Saving a theme as JSON takes temporary memory from the given allocator only.
+
 ## v0.2.0
 
 Needs reloco 0.15.0, microfmt 0.11.0 and structo 0.12.0 or newer.

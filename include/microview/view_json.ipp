@@ -838,7 +838,7 @@ inline constexpr reloco::array<view_type, 19> built_in{{
   }
   to_theme_json(t, **work);
   reloco::string text(alloc);
-  if (const result<void> r = reloco::write_json(**work, text); !r) {
+  if (const result<void> r = reloco::write_json(**work, text, -1, alloc); !r) {
     return reloco::unexpected(r.error());
   }
   return reloco::json::parse(string_view(text.data(), text.size()), alloc);
