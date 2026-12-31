@@ -857,7 +857,9 @@ detail::ansi::backend_state::present(const screen_buffer &frame, reloco::optiona
   }
   std::uint16_t link = 0; // the hyperlink the terminal is in, while options_.hyperlinks
   links = options_.hyperlinks ? links : reloco::nullopt;
-  for_each_change(previous_, frame, [this, &at, &link, links](point p, const cell &c) noexcept {
+  // Drawing changes this object, so the loop has the previous frame for itself.
+  screen_buffer previous = std::exchange(previous_, screen_buffer(previous_.get_allocator()));
+  for_each_change(previous, frame, [this, &at, &link, links](point p, const cell &c) noexcept {
     if (p != at) {
       move(p);
     }
@@ -874,6 +876,7 @@ detail::ansi::backend_state::present(const screen_buffer &frame, reloco::optiona
     }
     at = {p.x + (c.width == 2 ? 2 : 1), p.y};
   });
+  previous_ = std::move(previous);
   if (link != 0) {
     write_link(0, {}); // what is written next is no link
   }

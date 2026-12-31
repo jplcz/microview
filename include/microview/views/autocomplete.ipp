@@ -133,11 +133,16 @@ MICROVIEW_INLINE bool autocomplete::open() noexcept {
   if (popup_.is_open()) {
     return true;
   }
-  h->open_popup(popup_, l->screen_origin() + point{0, 1}, [this](command_id c) noexcept {
-    if (c == commands::ok) {
-      accept(popup_.current());
-    }
-  });
+  // The handler reaches this object through a raw pointer, as its popup's host holds it (Rust: Pin + Drop).
+  RELOCO_UNSAFE("this object does not move (moves are deleted), and its destructor closes the popup, which ends the "
+                "handler") {
+    autocomplete *const self = this;
+    h->open_popup(popup_, l->screen_origin() + point{0, 1}, [self](command_id c) noexcept {
+      if (c == commands::ok) {
+        self->accept(self->popup_.current());
+      }
+    });
+  }
   return true;
 }
 

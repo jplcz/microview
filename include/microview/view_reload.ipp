@@ -96,7 +96,11 @@ MICROVIEW_INLINE document_file::document_file(live_document &doc, string_view pa
     : doc_(doc), timer_(doc.place()), interval_ms_(interval_ms) {
   length_ = path.size() < path_.size() - 1 ? path.size() : path_.size() - 1;
   reloco::span<char>(path_).first(length_).copy_from(reloco::span<const char>(path).first(length_));
-  timer_.on_expiry([this]() noexcept { (void)poll(); });
+  // The handler reaches this object through a raw pointer, as its member holds it (Rust: Pin + Drop).
+  RELOCO_UNSAFE("the file does not move (moves are deleted), and its timer dies with it") {
+    document_file *const self = this;
+    timer_.on_expiry([self]() noexcept { (void)self->poll(); });
+  }
 }
 
 MICROVIEW_INLINE document_file::stamp document_file::look() const noexcept {

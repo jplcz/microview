@@ -47,7 +47,10 @@ MICROVIEW_INLINE capabilities detail::console::backend_state::caps() const noexc
 MICROVIEW_INLINE result<void>
 detail::console::backend_state::present(const screen_buffer &frame,
                                         reloco::optional<const link_table &> /*links*/) noexcept {
-  for_each_change(previous_, frame, [this](point p, const cell &c) noexcept { put_cell(p, c, false); });
+  // Drawing changes this object, so the loop has the previous frame for itself.
+  screen_buffer previous = std::exchange(previous_, screen_buffer(previous_.get_allocator()));
+  for_each_change(previous, frame, [this](point p, const cell &c) noexcept { put_cell(p, c, false); });
+  previous_ = std::move(previous);
   if (pointer_shown_ && frame.contains(pointer_)) {
     put_cell(pointer_, frame.at(pointer_), true); // the frame may have drawn over it
     drawn_pointer_ = pointer_;

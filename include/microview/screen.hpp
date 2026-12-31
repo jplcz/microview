@@ -32,6 +32,7 @@ public:
   explicit screen_buffer(reloco::allocator_ref alloc RELOCO_LIFETIMEBOUND = reloco::default_allocator()) noexcept
       : cells_(alloc) {}
 
+  [[nodiscard]] reloco::allocator_ref get_allocator() const noexcept { return cells_.get_allocator(); }
   /** @brief Resizes to @p size and fills every cell with @p fill. Fails (keeping the old contents) without memory. */
   [[nodiscard]] result<void> resize(extent size, const cell &fill = {}) noexcept {
     const int w = size.width > 0 ? size.width : 0;
