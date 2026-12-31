@@ -264,8 +264,8 @@ MICROVIEW_INLINE void tree_table::describe(description &d) const noexcept {
     (void)m->write_text(m->index(row, 0, {}), reloco::sink::to<&detail::tree_rows_text::append_cut>(text),
                         item_role::display); // a value it cannot write: no name
     d.add(text.view());
-  } else {
-    d.add(nodes_.get()[node_at(row)].text);
+  } else if (const std::size_t n = node_at(row); n != none) {
+    d.add(nodes_.get()[n].text);
   }
   if (row_can_open(row)) {
     d.add(row_is_open(row) ? "open" : "closed");
