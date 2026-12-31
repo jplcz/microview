@@ -181,7 +181,7 @@ MICROVIEW_INLINE result<item_ref> json_tree_model::data(const model_index &at, i
     const reloco::json &v = n.node.value();
     switch (at.column()) {
     case name_column:
-      return entries[n.parent].node->is_object() ? make_value(n.name) : make_value(n.row);
+      return n.parent != none && entries[n.parent].node->is_object() ? make_value(n.name) : make_value(n.row);
     case type_column:
       return make_value(detail::json_tree::type_name(v.type()));
     default:
