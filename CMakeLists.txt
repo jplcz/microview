@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 
 cmake_minimum_required(VERSION 3.20)
-project(jplcz_microview VERSION 0.1.1 LANGUAGES CXX)
+project(jplcz_microview VERSION 0.2.0 LANGUAGES CXX)
 
 # The oldest releases of the dependencies that work.
 set(JPLCZ_MICROVIEW_RELOCO_VERSION 0.15.0)
