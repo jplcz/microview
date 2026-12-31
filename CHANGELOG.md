@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.2.1
+
 Needs reloco 0.16.0, microfmt 0.11.0 and structo 0.13.0 or newer.
 
 ### Fixed
