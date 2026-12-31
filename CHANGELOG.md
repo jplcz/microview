@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Needs reloco 0.15.0, microfmt 0.11.0 and structo 0.12.0 or newer.
+
 ### Added
 
 - `editor::set_syntax` colours source code: C++, JSON, TOML, shell and Python, or a language of your own (`views/syntax.hpp`), in the theme's colours.
